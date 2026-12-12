@@ -1,4 +1,5 @@
 #include "uart.h"
+#include "cli.h"
 
 
 #ifdef _USE_HW_UART
@@ -13,6 +14,9 @@
  * cli · log 는 uart 함수만 부르므로 채널 뒤가 USB 인지 실제 UART 인지 모른다 (NUCLEO 와 같은 구조).
  * D6 · D7(USART1)에 실제 UART 를 둘 때 여기에 하드웨어 채널을 더한다.
  *
+ * CLI : uart info · uart test ch (NUCLEO-C5A3ZG 와 같다). test 는 RTOS 가 있을 때만 —
+ *       부트로더는 한 루프라 test 가 도는 동안 USB 를 돌릴 수 없다.
+ *
  * uartLock(ch) : 한 채널에 여러 곳이 패킷을 쓸 때(CDC 1 의 log · cmd, 43) 패킷 단위로 잡는다.
  *                RTOS 가 없으면(부트로더) 한 루프에서만 쓰므로 비어 있다.
  */
@@ -25,12 +29,23 @@ typedef struct
   uart_driver_t *p_driver;
 } uart_tbl_t;
 
+#if CLI_USE(HW_UART)
+static void cliCmd(cli_args_t *args);
+#endif
 
 static bool is_init = false;
 static uart_tbl_t uart_tbl[UART_MAX_CH];
 #ifdef _USE_HW_RTOS
 static SemaphoreHandle_t mutex_tx[UART_MAX_CH];
 #endif
+
+static const char *uart_name[UART_MAX_CH] =
+{
+  "USB CDC 0 (CLI) ",
+#if UART_MAX_CH >= 2
+  "USB CDC 1 (DATA)",
+#endif
+};
 
 
 
@@ -49,6 +64,10 @@ bool uartInit(void)
 #endif
   }
   is_init = true;
+
+#if CLI_USE(HW_UART)
+  cliAdd("uart", cliCmd);
+#endif
   return true;
 }
 
@@ -180,5 +199,78 @@ uint32_t uartGetTxCnt(uint8_t ch)
   if (ch >= UART_MAX_CH) return 0;
   return uart_tbl[ch].tx_cnt;
 }
+
+
+
+#if CLI_USE(HW_UART)
+void cliCmd(cli_args_t *args)
+{
+  bool ret = false;
+
+
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    for (int i = 0; i < UART_MAX_CH; i++)
+    {
+      cliPrintf("_DEF_UART%d : %s, %d bps, %s, rx %d, tx %d\n",
+                i + 1, uart_name[i], (int)uartGetBaud(i),
+                uart_tbl[i].is_open ? "open " : "close",
+                (int)uartGetRxCnt(i), (int)uartGetTxCnt(i));
+    }
+    ret = true;
+  }
+
+#ifdef _USE_HW_RTOS
+  if (args->argc == 2 && args->isStr(0, "test"))
+  {
+    uint8_t uart_ch;
+
+    uart_ch = constrain(args->getData(1), 1, UART_MAX_CH) - 1;
+
+    if (uart_ch != cliGetPort())
+    {
+      uint8_t rx_data;
+
+      while (1)
+      {
+        if (uartAvailable(uart_ch) > 0)
+        {
+          rx_data = uartRead(uart_ch);
+          cliPrintf("<- _DEF_UART%d RX : 0x%X\n", uart_ch + 1, rx_data);
+        }
+
+        if (cliAvailable() > 0)
+        {
+          rx_data = cliRead();
+          if (rx_data == 'q')
+          {
+            break;
+          }
+          else
+          {
+            uartWrite(uart_ch, &rx_data, 1);
+            cliPrintf("-> _DEF_UART%d TX : 0x%X\n", uart_ch + 1, rx_data);
+          }
+        }
+        delay(1);
+      }
+    }
+    else
+    {
+      cliPrintf("This is cliPort\n");
+    }
+    ret = true;
+  }
+#endif
+
+  if (ret == false)
+  {
+    cliPrintf("uart info\n");
+#ifdef _USE_HW_RTOS
+    cliPrintf("uart test ch[1~%d]\n", UART_MAX_CH);
+#endif
+  }
+}
+#endif
 
 #endif

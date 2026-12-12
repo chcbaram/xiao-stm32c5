@@ -9,24 +9,28 @@
 /*
  * hw_info — 디버거 대신 쓰는 확인 명령 (22)
  *
- *   hwinfo        보드 · 펌웨어 · 클럭 · UID · 리셋 원인
- *   handoff       TinyUF2 가 넘겨줄 때의 상태 (20 에서 기록)
- *   clock         클럭 상태 (21)
- *   ram fill      남는 RAM 에 무늬를 채운다 → 리셋 → ram check
- *   ram check     바뀐 범위를 찍는다 = TinyUF2 가 쓰는 RAM (02 4절)
- *   swtimer       1 ms swtimer 가 millis 와 같은 빠르기로 도는지, 주기 콜백 횟수 (23)
+ *   hwinfo                보드 · 펌웨어 · 클럭 · UID · 리셋 원인
+ *   hwinfo handoff        TinyUF2 가 넘겨줄 때의 상태 (20 에서 기록)
+ *   hwinfo clock          클럭 상태 (21)
+ *   hwinfo ram fill       남는 RAM 에 무늬를 채운다 → 리셋 → hwinfo ram check
+ *   hwinfo ram check      바뀐 범위를 찍는다 = TinyUF2 가 쓰는 RAM (02 4절)
+ *   hwinfo swtimer        1 ms swtimer 가 millis 와 같은 빠르기로 도는지, 주기 콜백 횟수 (23)
+ *
+ * 명령은 hwinfo 하나에 하위 명령으로 둔다 (FRDM 과 같다. 처음에는 최상위 명령 다섯 개였다).
  *
  * 최근 프로젝트(NUCLEO · FRDM)처럼 모듈이 아니라 hw 드라이버에 둔다. reset 명령은 24(reset.c).
  */
 
 
 #if CLI_USE(HW_INFO)
-static void cliCmdHwinfo(cli_args_t *args);
-static void cliCmdHandoff(cli_args_t *args);
-static void cliCmdClock(cli_args_t *args);
-static void cliCmdRam(cli_args_t *args);
+static void cliCmd(cli_args_t *args);
+static void hwInfoShowBoard(void);
+static void hwInfoShowHandoff(void);
+static void hwInfoShowClock(void);
+static void hwInfoRamFill(void);
+static void hwInfoRamCheck(void);
 #ifdef _USE_HW_SWTIMER
-static void cliCmdSwtimer(cli_args_t *args);
+static void hwInfoSwtimerTest(void);
 #endif
 #endif
 
@@ -60,13 +64,7 @@ static volatile ram_test_t ram_test __attribute__((section(".noinit")));
 bool hwInfoInit(void)
 {
 #if CLI_USE(HW_INFO)
-  cliAdd("hwinfo",  cliCmdHwinfo);
-  cliAdd("handoff", cliCmdHandoff);
-  cliAdd("clock",   cliCmdClock);
-  cliAdd("ram",     cliCmdRam);
-#ifdef _USE_HW_SWTIMER
-  cliAdd("swtimer", cliCmdSwtimer);
-#endif
+  cliAdd("hwinfo", cliCmd);
 #endif
   return true;
 }
@@ -99,9 +97,8 @@ static const char *hwInfoSwsStr(uint32_t cfgr1)
   }
 }
 
-void cliCmdHwinfo(cli_args_t *args)
+void hwInfoShowBoard(void)
 {
-  (void)args;
   uint32_t uid[3];
   char     rsr_buf[48];
 
@@ -125,9 +122,8 @@ void cliCmdHwinfo(cli_args_t *args)
 #endif
 }
 
-void cliCmdHandoff(cli_args_t *args)
+void hwInfoShowHandoff(void)
 {
-  (void)args;
   char rsr_buf[48];
 
   cliPrintf("magic        : 0x%08X %s\n", (int)handoff.magic, handoff.magic == HANDOFF_MAGIC ? "OK" : "NG");
@@ -172,9 +168,8 @@ void cliCmdHandoff(cli_args_t *args)
   cliPrintf("USB BCDR     : 0x%08X\n", (int)handoff.usb_bcdr);
 }
 
-void cliCmdClock(cli_args_t *args)
+void hwInfoShowClock(void)
 {
-  (void)args;
   const bsp_clock_t *clk = bspGetClock();
   bool lse_ready = bspLseIsReady();
 
@@ -211,82 +206,68 @@ static uint32_t hwInfoRamPattern(uint32_t addr)
   return 0xA5000000U ^ addr ^ (addr << 7);
 }
 
-void cliCmdRam(cli_args_t *args)
+void hwInfoRamFill(void)
 {
-  bool ret = false;
+  uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
 
-
-  if (args->argc == 1 && args->isStr(0, "fill"))
+  hwInfoRamRange(r_begin, r_end);
+  for (int r = 0; r < RAM_RANGE_CNT; r++)
   {
-    uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
-
-    hwInfoRamRange(r_begin, r_end);
-    for (int r = 0; r < RAM_RANGE_CNT; r++)
-    {
-      ram_test.r_begin[r] = r_begin[r];
-      ram_test.r_end[r]   = r_end[r];
-    }
-
-    for (int r = 0; r < RAM_RANGE_CNT; r++)
-    {
-      for (uint32_t a = ram_test.r_begin[r]; a < ram_test.r_end[r]; a += 4)
-      {
-        *(volatile uint32_t *)a = hwInfoRamPattern(a);
-      }
-      cliPrintf("fill   : 0x%08X ~ 0x%08X (%d KB)\n", (int)ram_test.r_begin[r], (int)ram_test.r_end[r],
-                (int)((ram_test.r_end[r] - ram_test.r_begin[r]) / 1024));
-    }
-    ram_test.magic = RAM_TEST_MAGIC;
-    cliPrintf("now press RESET once, then run 'ram check'\n");
-    ret = true;
+    ram_test.r_begin[r] = r_begin[r];
+    ram_test.r_end[r]   = r_end[r];
   }
 
-  if (args->argc == 1 && args->isStr(0, "check"))
+  for (int r = 0; r < RAM_RANGE_CNT; r++)
   {
-    uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
-
-    hwInfoRamRange(r_begin, r_end);
-    cliPrintf("record : magic 0x%08X (%s)\n", (int)ram_test.magic,
-              ram_test.magic == RAM_TEST_MAGIC ? "kept" : "lost - NO_INIT overwritten after fill");
+    for (uint32_t a = ram_test.r_begin[r]; a < ram_test.r_end[r]; a += 4)
     {
-      for (int r = 0; r < RAM_RANGE_CNT; r++)
-      {
-        uint32_t changed = 0;
-        uint32_t run_begin = 0;
-        uint32_t runs = 0;
-        bool     in_run = false;
+      *(volatile uint32_t *)a = hwInfoRamPattern(a);
+    }
+    cliPrintf("fill   : 0x%08X ~ 0x%08X (%d KB)\n", (int)ram_test.r_begin[r], (int)ram_test.r_end[r],
+              (int)((ram_test.r_end[r] - ram_test.r_begin[r]) / 1024));
+  }
+  ram_test.magic = RAM_TEST_MAGIC;
+  cliPrintf("now press RESET once, then run 'hwinfo ram check'\n");
+}
 
-        cliPrintf("check  : 0x%08X ~ 0x%08X\n", (int)r_begin[r], (int)r_end[r]);
-        for (uint32_t a = r_begin[r]; a <= r_end[r]; a += 4)
+void hwInfoRamCheck(void)
+{
+  uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
+
+  hwInfoRamRange(r_begin, r_end);
+  cliPrintf("record : magic 0x%08X (%s)\n", (int)ram_test.magic,
+            ram_test.magic == RAM_TEST_MAGIC ? "kept" : "lost - NO_INIT overwritten after fill");
+  {
+    for (int r = 0; r < RAM_RANGE_CNT; r++)
+    {
+      uint32_t changed = 0;
+      uint32_t run_begin = 0;
+      uint32_t runs = 0;
+      bool     in_run = false;
+
+      cliPrintf("check  : 0x%08X ~ 0x%08X\n", (int)r_begin[r], (int)r_end[r]);
+      for (uint32_t a = r_begin[r]; a <= r_end[r]; a += 4)
+      {
+        bool diff = (a < r_end[r]) && (*(volatile uint32_t *)a != hwInfoRamPattern(a));
+
+        if (diff)
         {
-          bool diff = (a < r_end[r]) && (*(volatile uint32_t *)a != hwInfoRamPattern(a));
-
-          if (diff)
-          {
-            changed += 4;
-            if (!in_run) { run_begin = a; in_run = true; }
-          }
-          else if (in_run)
-          {
-            if (runs < 16)
-              cliPrintf("  changed 0x%08X ~ 0x%08X (%d B)\n", (int)run_begin, (int)a, (int)(a - run_begin));
-            runs++;
-            in_run = false;
-          }
+          changed += 4;
+          if (!in_run) { run_begin = a; in_run = true; }
         }
-        if (runs > 16) cliPrintf("  ... %d more runs\n", (int)(runs - 16));
-        cliPrintf("  total changed : %d B\n", (int)changed);
+        else if (in_run)
+        {
+          if (runs < 16)
+            cliPrintf("  changed 0x%08X ~ 0x%08X (%d B)\n", (int)run_begin, (int)a, (int)(a - run_begin));
+          runs++;
+          in_run = false;
+        }
       }
+      if (runs > 16) cliPrintf("  ... %d more runs\n", (int)(runs - 16));
+      cliPrintf("  total changed : %d B\n", (int)changed);
     }
-    ram_test.magic = 0;
-    ret = true;
   }
-
-  if (ret == false)
-  {
-    cliPrintf("ram fill\n");
-    cliPrintf("ram check\n");
-  }
+  ram_test.magic = 0;
 }
 
 #ifdef _USE_HW_SWTIMER
@@ -298,12 +279,10 @@ static void hwInfoSwtimerFunc(void *arg)
   swtimer_test_cnt++;     // ISR 문맥 (틱 훅)
 }
 
-void cliCmdSwtimer(cli_args_t *args)
+void hwInfoSwtimerTest(void)
 {
   static swtimer_handle_t h = -1;
   uint32_t cnt_begin, ms_begin, cnt_end, ms_end;
-
-  (void)args;
 
   if (h < 0)
   {
@@ -331,6 +310,60 @@ void cliCmdSwtimer(cli_args_t *args)
 }
 #endif
 
+void cliCmd(cli_args_t *args)
+{
+  bool ret = false;
+
+
+  if (args->argc == 0)
+  {
+    hwInfoShowBoard();
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "handoff"))
+  {
+    hwInfoShowHandoff();
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "clock"))
+  {
+    hwInfoShowClock();
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "ram") && args->isStr(1, "fill"))
+  {
+    hwInfoRamFill();
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "ram") && args->isStr(1, "check"))
+  {
+    hwInfoRamCheck();
+    ret = true;
+  }
+
+#ifdef _USE_HW_SWTIMER
+  if (args->argc == 1 && args->isStr(0, "swtimer"))
+  {
+    hwInfoSwtimerTest();
+    ret = true;
+  }
+#endif
+
+  if (ret == false)
+  {
+    cliPrintf("hwinfo\n");
+    cliPrintf("hwinfo handoff\n");
+    cliPrintf("hwinfo clock\n");
+    cliPrintf("hwinfo ram fill|check\n");
+#ifdef _USE_HW_SWTIMER
+    cliPrintf("hwinfo swtimer\n");
+#endif
+  }
+}
 #endif
 
 #endif

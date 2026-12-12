@@ -69,7 +69,7 @@ stm32h7-gfx · NUCLEO-C5A3ZG 와 같은 방식이다. 묶음 하나가 폴더 �
 
 **이름 · 배치 · include 규칙은 [13](13-coding-rules.md) 에 모았다** (파일 = 폴더 이름, `xxxModuleInit` · `xxxModuleUpdate` · `xxxThread`, 공개 헤더 `boot/boot.h`, 함수 포인터 구조체를 쓰는 조건).
 
-- 확인용 명령(`hwinfo` · `handoff` · `clock` · `ram`)은 최근 프로젝트(NUCLEO · FRDM)처럼 `system` 모듈이 아니라 hw 드라이버 `hw_info.c` 에 둔다.
+- 확인용 명령(`hwinfo` 와 하위 명령 `handoff` · `clock` · `ram` · `swtimer`)은 최근 프로젝트(NUCLEO · FRDM)처럼 `system` 모듈이 아니라 hw 드라이버 `hw_info.c` 에 둔다.
 
 ## 3. 빌드 타깃
 

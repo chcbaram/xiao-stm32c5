@@ -14,7 +14,7 @@
 | hw | `hw/driver/cdc.c` | 채널 번호를 받는 CDC API (`cdcWrite(ch, …)`), DTR 로 "열렸다" 세기, CDC 두 채널을 uart 가상 채널로 꽂는다 |
 | hw | `hw/driver/uart.c` | 가상 채널 표. 지금은 `HW_UART_CH_CLI → CDC 0`, `HW_UART_CH_DATA → CDC 1`. 실제 UART(D6 · D7)는 필요할 때 더한다 |
 | hw | `hw/driver/log.c` | 로그 버퍼 세 개(boot · list · 보낼 것), LOG 패킷, CLI `log` |
-| hw | `hw/driver/hw_info.c` | 확인용 CLI — `hwinfo` · `handoff` · `clock` · `ram` |
+| hw | `hw/driver/hw_info.c` | 확인용 CLI — `hwinfo` · `handoff` · `clock` · `ram` (2026-12-12 에 `hwinfo handoff` 처럼 `hwinfo` 의 하위 명령으로 묶었다. 아래 기록은 그때의 명령 이름이다) |
 | common | `common/hw/src/cli.c` · `cli_gui.c`, `common/core/qbuffer.c` · `util_core.c` | NUCLEO 에서 그대로 |
 | ap | `ap/modules/common/usb/usb.c` | `tud_task()` 스레드 (AboveNormal, 2 KB) |
 | ap | `ap/modules/common/log/log.c` | 쌓인 로그를 CDC 1 로 보내는 스레드 (BelowNormal, 1.5 KB) |

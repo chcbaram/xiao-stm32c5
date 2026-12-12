@@ -88,7 +88,7 @@
 #define _USE_CLI_HW_UPD             1
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_USB             1
-#define _USE_CLI_HW_UART            0
+#define _USE_CLI_HW_UART            1
 #define _USE_CLI_HW_LOG             1
 #define _USE_CLI_HW_MODULE          1
 #define _USE_CLI_HW_BOOT            1

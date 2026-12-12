@@ -25,7 +25,7 @@
 | 원본 | `common/hw/src/swtimer.c` (NUCLEO · FRDM 과 같은 파일), 8 채널 |
 | 1 ms 원천 | FreeRTOS **틱 훅** `vApplicationTickHook` (`bsp/rtos/cpu_utils.c`) → `swtimerISR()` — FRDM 과 같은 방식. 콜백은 **ISR 문맥**에서 돈다 (짧게, FreeRTOS `FromISR` API 만) |
 | 스케줄러 전 | 틱 훅이 돌지 않으므로 swtimer 도 멈춰 있다. `hwInit` 은 스케줄러가 돈 뒤 main 스레드에서 부르므로 문제 없다 |
-| CLI | `swtimer` — 1 초 동안 카운터가 millis 와 같이 가는지, 100 ms 주기 콜백이 10 번인지 (`hw_info.c`) |
+| CLI | `swtimer` (지금은 `hwinfo swtimer`) — 1 초 동안 카운터가 millis 와 같이 가는지, 100 ms 주기 콜백이 10 번인지 (`hw_info.c`) |
 
 ## 3. 확인한 것
 

@@ -199,6 +199,22 @@ bool qspiErase(uint32_t addr, uint32_t length)
   return true;
 }
 
+bool qspiEraseBlock(uint32_t block_addr)
+{
+  block_addr -= block_addr % QSPI_BLOCK_SIZE;
+
+  if (!qspiCheckRange(block_addr, QSPI_BLOCK_SIZE)) return false;
+  return qspiEraseUnit(CMD_BLOCK_ERASE, block_addr, TIMEOUT_BLOCK_MS);
+}
+
+bool qspiEraseSector(uint32_t sector_addr)
+{
+  sector_addr -= sector_addr % QSPI_SECTOR_SIZE;
+
+  if (!qspiCheckRange(sector_addr, QSPI_SECTOR_SIZE)) return false;
+  return qspiEraseUnit(CMD_SECTOR_ERASE, sector_addr, TIMEOUT_SECTOR_MS);
+}
+
 bool qspiEnableMemoryMapped(bool enable)
 {
   hal_xspi_regular_cmd_t cmd;
@@ -241,6 +257,16 @@ bool qspiEnableMemoryMapped(bool enable)
 bool qspiIsMemoryMapped(void)
 {
   return is_mmap;
+}
+
+uint32_t qspiGetAddr(void)
+{
+  return QSPI_MMAP_ADDR;
+}
+
+uint32_t qspiGetLength(void)
+{
+  return QSPI_FLASH_SIZE;
 }
 
 
