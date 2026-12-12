@@ -7,7 +7,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R12"
+#define _DEF_FIRMWATRE_VERSION    "V261212R15"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 
@@ -52,6 +52,10 @@
 //-- 내장 플래시 (25)
 //
 #define _USE_HW_FLASH
+
+//-- 외부 QSPI 플래시 PY25Q128HA 16 MB (30)
+//
+#define _USE_HW_QSPI
 
 //-- 버튼 · swtimer (23)
 //
@@ -110,6 +114,7 @@ typedef enum
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_FAULT           1
 #define _USE_CLI_HW_FLASH           1
+#define _USE_CLI_HW_QSPI            1
 
 
 #endif

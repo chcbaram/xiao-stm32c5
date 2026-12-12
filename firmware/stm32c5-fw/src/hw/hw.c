@@ -33,6 +33,7 @@ bool hwInit(void)
   uartInit();
   ledInit();
   flashInit();
+  qspiInit();
   buttonInit();     // threadCreate() 를 쓰므로 threadInit() 뒤
   hwInfoInit();
 

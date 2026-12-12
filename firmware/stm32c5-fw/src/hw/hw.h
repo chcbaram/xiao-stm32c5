@@ -13,6 +13,7 @@ extern "C" {
 #include "reset.h"
 #include "fault.h"
 #include "flash.h"
+#include "qspi.h"
 #include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"

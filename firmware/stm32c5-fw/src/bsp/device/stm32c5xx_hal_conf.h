@@ -673,7 +673,7 @@ extern "C" {
   * @{
   */
 /* ########################## HAL_XSPI Config ################################### */
-#define USE_HAL_XSPI_MODULE                     0U
+#define USE_HAL_XSPI_MODULE                     1U
 #define USE_HAL_XSPI_CLK_ENABLE_MODEL           HAL_CLK_ENABLE_NO
 #define USE_HAL_XSPI_REGISTER_CALLBACKS         0U
 #define USE_HAL_XSPI_USER_DATA                  0U
