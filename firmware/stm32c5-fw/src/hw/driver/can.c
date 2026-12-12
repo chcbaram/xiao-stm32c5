@@ -1152,10 +1152,10 @@ void canInfoPrint(uint8_t ch)
       canPrintf("125K\n");
       break;
     case CAN_250K:
-      canPrintf("250\n");
+      canPrintf("250K\n");
       break;
     case CAN_500K:
-      canPrintf("250\n");
+      canPrintf("500K\n");
       break;
     case CAN_1M:
       canPrintf("1M\n");
@@ -1174,10 +1174,10 @@ void canInfoPrint(uint8_t ch)
       canPrintf("125K\n");
       break;
     case CAN_250K:
-      canPrintf("250\n");
+      canPrintf("250K\n");
       break;
     case CAN_500K:
-      canPrintf("250\n");
+      canPrintf("500K\n");
       break;
     case CAN_1M:
       canPrintf("1M\n");

@@ -82,5 +82,5 @@ diff ~/hdd/git/stm32g4-fdcan/firmware/stm32g4-fdcan-fw/src/common/hw/include/can
 - [ ] `can read_test` · `can send_test` — 키를 누를 때까지 도는 명령이라 이번 스크립트로는 돌리지 않았다. 보드에서 직접.
 - [ ] 송신 확인(`canSetTxConfirm`) · 필터 바꾸기 · `canSetTiming` · bus-off 자동 복구 — 코드는 G4 그대로지만 C5 에서 돌려 보지 않았다. 66b 에서 PC 명령으로.
 - [ ] PSI 80 MHz 의 지터가 실제 버스 5M 에서 문제 없는지.
-- [ ] G4 `canInfoPrint` 의 오타 (250K · 500K 를 "250" 으로 찍음) 를 그대로 옮겼다 — 고칠지는 사용자가 (모든 보드에 같이).
+- [ ] G4 `canInfoPrint` 의 오타 (250K · 500K 를 "250" 으로 찍음) 는 이 저장소에서만 고쳤다 (사용자 결정, 2026-12-13). stm32g4-fdcan 쪽은 그대로.
 - [ ] FDCAN1 (확장 핀, 트랜시버 없음) — 트랜시버를 붙일 때.
