@@ -27,6 +27,8 @@ extern "C" {
 #include "i2c.h"
 #include "imu.h"
 #include "heater.h"
+#include "gpio.h"
+#include "can.h"
 #include "hw_info.h"
 #include "qbuffer.h"
 #include "cmd.h"

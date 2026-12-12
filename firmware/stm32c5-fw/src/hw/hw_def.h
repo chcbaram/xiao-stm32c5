@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R37"
+#define _DEF_FIRMWATRE_VERSION    "V261213R39"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_BOARD_MODEL          "XIAO-STM32C5"   // DEV_INFO.model (61 4절)
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
@@ -71,6 +71,13 @@
 #define      HW_IMU_FIFO            1                 // 1: 스트림을 칩 FIFO 로 묶어 읽는다 (64-3). 0: INT1 마다 14 B (64-1)
 #define _USE_HW_LSM6DS3TR                             // IMU 칩 (I2C2 0x6A, INT1 PC13)
 #define _USE_HW_HEATER                                // IMU 히터 (PA8, 켜고 끄기만. PWM 은 34)
+
+#define _USE_HW_GPIO                                  // 이름 붙은 GPIO (CAN_STB, 32)
+#define      HW_GPIO_MAX_CH         GPIO_PIN_MAX
+
+#define _USE_HW_CAN                                   // FDCAN2 + TCAN3403 (PB5 RX · PB13 TX, STB 는 gpio CAN_STB, 32)
+#define      HW_CAN_MAX_CH          1
+#define      HW_CAN_MSG_RX_BUF_MAX  32
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      8
@@ -139,6 +146,8 @@
 #define _USE_CLI_HW_IMU             1
 #define _USE_CLI_HW_LSM6DS3TR       1
 #define _USE_CLI_HW_HEATER          1
+#define _USE_CLI_HW_GPIO            1
+#define _USE_CLI_HW_CAN             1
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            1
 #define _USE_CLI_HW_LOG             1
@@ -150,5 +159,12 @@ typedef enum
 
   BUTTON_PIN_MAX
 } ButtonPinName_t;
+
+typedef enum
+{
+  CAN_STB,                // TCAN3403 STB (PB14), on = High = 대기. 기본 off (동작)
+
+  GPIO_PIN_MAX
+} GpioPinName_t;
 
 #endif

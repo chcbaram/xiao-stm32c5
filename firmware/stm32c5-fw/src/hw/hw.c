@@ -49,6 +49,8 @@ bool hwInit(void)
   i2cInit();
   imuInit();
   heaterInit();
+  gpioInit();
+  canInit();
   hwInfoInit();
 
   usbInit();

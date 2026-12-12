@@ -43,8 +43,8 @@
 | 신호 | MCU 핀 | 내용 |
 |---|---|---|
 | D11 / D12 | PB8 / PB9 | FDCAN1 RX / TX (트랜시버 없음) |
-| D13 / D14 | PB5 / PB13 | FDCAN2 RX / TX → TCAN3403. 0 Ω(R45 · R46) 경유 |
-| D15 | PB14 | CAN_STB — TCAN3403 대기 모드 |
+| D13 / D14 | PB5 / PB13 | FDCAN2 RX / TX → TCAN3403 (AF9). 0 Ω(R45 · R46) 경유 |
+| D15 | PB14 | CAN_STB — TCAN3403 대기 모드. **High = 대기** (32 에서 확인: High 면 BIT0 오류). gpio `CAN_STB`, 기본 Low (동작) |
 | CAN_H / CAN_L | — | TCAN3403 버스. 120 Ω 종단(JP1)이 기본으로 붙어 있다. 끊으려면 JP1 을 자른다 |
 | BAT+ / BAT- | — | 3.7 V 리튬 배터리 |
 | TP1 · TP11 | PA14 · PA13 | **SWCLK · SWDIO** (테스트 패드) |
