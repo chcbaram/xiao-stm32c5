@@ -3,6 +3,19 @@
 > 2026-12-13 (사용자 요청: 공용 API 가 계속 바뀌어 왔으므로 직접 본다). 읽기만 해서 만든 표 — 아무것도 고치지 않았다.
 > **기준 = 헤더마다 가장 최근에 고친 판** (사용자 판단: 최근에 많이 작업한 프로젝트가 최신). 무엇을 되돌릴지는 사용자가 정한다.
 
+## 정리 기록 (12)
+
+| 날짜 · 판 | 헤더 | 한 것 | 보드 확인 |
+|---|---|---|---|
+| 2026-12-13 R40 | `qspi.h` | nu40dk-kit · NUCLEO-C5 판 그대로. 크기 · 주소 define 은 `qspi.c` 로, 동작은 stm32h563-core 판 ([30](30-qspi.md)) | 앱 · 부트로더(B261213R16) 슬롯 옮기기 |
+| 2026-12-13 R41 | `flash.h` | nu40dk-kit 판 그대로. `flashIsAllowed` 는 `flash.c` 안의 static ([25](25-flash.md)) | `flash allow` |
+| 2026-12-13 R43 | `cmd.h` · `cmd.c` | stm32g4-fdcan-fw 판 (사용자 선택). `PKT_TYPE_STREAM = 0x07` 한 줄만 더함 (사용자 결정). 보내는 버퍼 `tx_buffer` 분리 · 길이 검사가 들어옴. G4 의 `cmd show` CLI 는 가져오지 않음 (아무것도 하지 않는 명령, 사용자 결정) | `flash-cdc` (앱) · `--direct` (부트로더 B261213R17) · STREAM 2 초 210 표본/s, 놓친 패킷 0 |
+| 2026-12-13 R44 | `rtc.h` | nu40dk-kit 판에 가드만 `RTC_H_` (사용자 요청). `RTC_REG_MAX` 대신 NUCLEO-C5 처럼 `LL_TAMP_BKP_NUMBER` (`rtc.c` · `reset.c`), 달력 선언은 늘 보인다 (정의는 `HW_RTC_CALENDAR` 일 때만) | `rtc info` · `reset bkp` |
+| 2026-12-13 | `reset.h` | **보류** (사용자 결정): 예전 판의 기능을 모두 담고 있다. 가까운 판은 FRDM (업데이트 · 되돌리기 카운터가 같고, 우리는 `RESET_BIT_FAULT` · `JUMP` · `resetToUf2` · `resetToResetBy` · `resetMarkReason` 을 더함, ECC 함수 둘은 없음) | - |
+| 2026-12-13 | `log.h` | **보류** (사용자 결정): 예전 판 함수를 모두 담고, LOG 패킷용 `LOG_PEND_BUF_MAX` · `logIsOpen` · `logUpdate` · `logWait` 를 더함 | - |
+| 2026-12-13 | `cdc.h` | **보류** (사용자 결정): CDC 두 채널이라 모든 함수에 `ch` 가 붙는다. 예전 프로젝트에 두 채널 판이 없다 | - |
+| 2026-12-13 R45 | `hw_info.h` · `assert_def.h` · `cli.h` | `hw_info.h` FRDM 판, `assert_def.h` weact-h750-boot 판(최근 판, 사용자 결정) 그대로. `cli.h` 는 **새 판** (사용자 결정): NUCLEO-C5 의 `((_USE_CLI_ ## module) && defined(_USE_HW_CLI))` 는 매크로가 펼쳐진 뒤 `defined` 가 나와 GCC 15 `-Wextra` · clang 21 `-pedantic` 에서 `-Wexpansion-to-defined` 경고(표준에서 정의되지 않은 동작). 최근 판 `(_USE_CLI_ ## module)` 은 `_USE_HW_CLI` 만 끄면 `cliAdd` 선언이 없어 빌드가 멈춘다. 그래서 `#ifdef _USE_HW_CLI` 로 `CLI_USE` 를 `(_USE_CLI_ ## module)` / `0` 로 나눴다 — 동작은 NUCLEO-C5 판과 같고 경고가 없다 (`-Wall -Wextra -pedantic`, CLI 끈 경우도 시험). 다른 프로젝트에 옮길 기준 판 | `hwinfo info` · `assert info` · `help`. 부트로더는 빌드만 |
+
 - 판 수: `~/hdd/git` 의 `*/common/hw/include/<이름>` 을 md5 로 묶은 것. 날짜: 그 파일의 마지막 git 커밋
 - diff 는 공백 · 빈 줄 차이를 뺐다 (`diff -u -w -B`). `-` = 기준(최근 판), `+` = 우리
 - CLI: 기준 판이 있는 프로젝트의 같은 이름 드라이버에서 `cliAdd` 이름과 `isStr(0, …)` 하위 명령을 뽑았다

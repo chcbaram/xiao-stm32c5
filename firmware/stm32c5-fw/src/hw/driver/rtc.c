@@ -20,8 +20,6 @@
 #include "stm32c5xx_ll_rtc.h"
 #endif
 
-_Static_assert(RTC_REG_MAX == LL_TAMP_BKP_NUMBER, "RTC_REG_MAX");
-
 
 #if CLI_USE(HW_RTC)
 static void cliCmd(cli_args_t *args);
@@ -62,7 +60,7 @@ bool rtcInit(void)
 
 bool rtcSetReg(uint32_t index, uint32_t data)
 {
-  if (index >= RTC_REG_MAX)
+  if (index >= LL_TAMP_BKP_NUMBER)
     return false;
 
   LL_TAMP_BKP_SetRegister(index, data);
@@ -71,7 +69,7 @@ bool rtcSetReg(uint32_t index, uint32_t data)
 
 bool rtcGetReg(uint32_t index, uint32_t *p_data)
 {
-  if (index >= RTC_REG_MAX)
+  if (index >= LL_TAMP_BKP_NUMBER)
     return false;
 
   *p_data = LL_TAMP_BKP_GetRegister(index);
@@ -267,8 +265,8 @@ void cliCmd(cli_args_t *args)
     cliPrintf("calendar : %d  (LSE ready %d, src %d)\n",
               is_calendar, (int)LL_RCC_LSE_IsReady(), (int)(LL_RCC_GetRTCClockSource() >> RCC_RTCCR_RTCSEL_Pos));
 #endif
-    cliPrintf("reg      : %d (TAMP BKPxR, not 0 only)\n", RTC_REG_MAX);
-    for (uint32_t i = 0; i < RTC_REG_MAX; i++)
+    cliPrintf("reg      : %d (TAMP BKPxR, not 0 only)\n", LL_TAMP_BKP_NUMBER);
+    for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
     {
       rtcGetReg(i, &data);
       if (data != 0)
@@ -285,7 +283,7 @@ void cliCmd(cli_args_t *args)
     if (rtcSetReg(index, data) == true)
       cliPrintf("%d : 0x%08X\n", (int)index, (unsigned)data);
     else
-      cliPrintf("index 0 ~ %d\n", RTC_REG_MAX - 1);
+      cliPrintf("index 0 ~ %d\n", LL_TAMP_BKP_NUMBER - 1);
     ret = true;
   }
 

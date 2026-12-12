@@ -9,7 +9,8 @@ extern "C" {
 
 #ifdef _USE_HW_INFO
 
-bool hwInfoInit(void);      // CLI: hwinfo · handoff · clock · ram
+
+bool hwInfoInit(void);
 
 #endif
 

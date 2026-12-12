@@ -8,7 +8,11 @@ extern "C" {
 #include "hw_def.h"
 
 
-#define CLI_USE(module)       ((_USE_CLI_ ## module) && defined(_USE_HW_CLI))
+#ifdef _USE_HW_CLI
+#define CLI_USE(module)       (_USE_CLI_ ## module)
+#else
+#define CLI_USE(module)       0
+#endif
 
 #ifdef _USE_HW_CLI
 

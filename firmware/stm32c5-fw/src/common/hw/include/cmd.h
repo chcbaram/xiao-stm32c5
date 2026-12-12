@@ -8,14 +8,6 @@
 #include "hw_def.h"
 
 
-/*
- * cmd 패킷 (43, [61](../../../../docs/61-device-protocol.md) 1절) — FRDM-IMXRT1186 cmd.h 를 가져왔다.
- *   02 FD | TYPE | CMD u16 | ERR u16 | LEN u16 | DATA | CHECKSUM
- * 전송 계층은 cmd_driver_t 함수 포인터로 받는다 (CDC 1 · UART, 13 3절).
- * 보율 명령(BOOT_CMD_BAUD)은 USB CDC 라 쓰지 않아 set_baud · get_baud 를 뺐다.
- */
-
-
 #ifdef _USE_HW_CMD
 
 
@@ -26,7 +18,6 @@
 
 
 
-// clang-format off
 typedef enum CmdType
 {
   PKT_TYPE_CMD        = 0x00,
@@ -34,9 +25,10 @@ typedef enum CmdType
   PKT_TYPE_EVENT      = 0x02,
   PKT_TYPE_LOG        = 0x03,
   PKT_TYPE_PING       = 0x04,
-  PKT_TYPE_STREAM     = 0x07,   // CMD = 스트림 번호 (61 7절, 64)
+  PKT_TYPE_CAN        = 0x05,
+  PKT_TYPE_UART       = 0x06,
+  PKT_TYPE_STREAM     = 0x07,
 } CmdType_t;
-// clang-format on
 
 
 typedef struct
@@ -79,6 +71,8 @@ typedef struct
   cmd_driver_t *p_driver;
 
   cmd_packet_t  packet;
+  // 보내는 패킷은 따로 만든다. 받는 버퍼(packet.buffer)를 쓰면 긴 패킷을 받는 도중 보낸 패킷이 덮어쓴다.
+  uint8_t       tx_buffer[CMD_MAX_DATA_LENGTH + 10];
 } cmd_t;
 
 

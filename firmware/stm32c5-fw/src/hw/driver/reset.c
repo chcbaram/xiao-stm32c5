@@ -4,6 +4,7 @@
 
 #ifdef _USE_HW_RESET
 #include "rtc.h"
+#include "stm32c5xx_ll_tamp.h"
 
 
 /*
@@ -38,7 +39,7 @@ static bool     is_init     = false;
 static uint32_t reset_bits  = 0;
 static uint32_t boot_mode   = 0;
 static uint32_t reset_count = 0;
-static uint32_t bkp_snap[RTC_REG_MAX];
+static uint32_t bkp_snap[LL_TAMP_BKP_NUMBER];
 
 static const char *reset_bit_str[RESET_BIT_MAX] =
   {
@@ -67,7 +68,7 @@ bool resetInit(void)
   uint32_t magic = 0;
 
 
-  for (uint32_t i = 0; i < RTC_REG_MAX; i++)
+  for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
   {
     rtcGetReg(i, &bkp_snap[i]);
   }
@@ -251,7 +252,7 @@ void cliCmd(cli_args_t *args)
   if (args->argc == 1 && args->isStr(0, "bkp"))
   {
     cliPrintf("TAMP BKPxR  (snapshot at boot / now)\n");
-    for (uint32_t i = 0; i < RTC_REG_MAX; i++)
+    for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
     {
       uint32_t now = 0;
 

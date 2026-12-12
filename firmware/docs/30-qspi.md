@@ -37,7 +37,7 @@
 
 `hw/driver/qspi.c`, `common/hw/include/qspi.h`.
 
-> 2026-12-13 (V261213R40): `qspi.h` 를 예전 프로젝트의 최근 판(nu40dk-kit · NUCLEO-C5 `995641`)으로 되돌렸다 (사용자 요청, [14](14-common-api-review.md)). 칩 크기 · 페이지 · 섹터 · 블록 · 메모리 맵 주소 define 은 `qspi.c` 안으로. 동작은 stm32h563-core 판을 따른다: 메모리 맵 중의 `qspiRead` 는 메모리 맵에서 복사, 쓰기 · 지우기 · 리셋은 잠깐 풀고 되돌린다. 보드에서 `flash-cdc` 두 번(새 앱이 슬롯에 받음) · `qspi bench 0xF00000` 확인. 부트로더도 같은 파일로 바꿨지만 UF2 로 다시 쓰지는 않았다 (확인 필요)
+> 2026-12-13 (V261213R40): `qspi.h` 를 예전 프로젝트의 최근 판(nu40dk-kit · NUCLEO-C5 `995641`)으로 되돌렸다 (사용자 요청, [14](14-common-api-review.md)). 칩 크기 · 페이지 · 섹터 · 블록 · 메모리 맵 주소 define 은 `qspi.c` 안으로. 동작은 stm32h563-core 판을 따른다: 메모리 맵 중의 `qspiRead` 는 메모리 맵에서 복사, 쓰기 · 지우기 · 리셋은 잠깐 풀고 되돌린다. 보드에서 `flash-cdc` 두 번(새 앱이 슬롯에 받음) · `qspi bench 0xF00000` 확인. 부트로더(B261213R16)도 같은 파일로 바꿔 UF2 로 썼고, 다른 이미지(V261213R42)를 `flash-cdc` 로 보내 새 부트로더가 slot1 → 내장 플래시로 옮기고 confirmed 까지 가는 것을 확인했다 (같은 이미지는 `bootIsSameImage` 로 건너뛰므로 버전을 올려 시험)
 
 | API | 내용 |
 |---|---|

@@ -1,6 +1,7 @@
 #ifndef RTC_H_
 #define RTC_H_
 
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -9,9 +10,6 @@ extern "C" {
 
 
 #ifdef _USE_HW_RTC
-
-#define RTC_REG_MAX         32
-
 
 typedef struct
 {
@@ -22,10 +20,10 @@ typedef struct
 
 typedef struct
 {
-  uint8_t year;           // 2000 + year
+  uint8_t year;
   uint8_t month;
   uint8_t day;
-  uint8_t week;           // 1(월) ~ 7(일)
+  uint8_t week;
 } rtc_date_t;
 
 typedef struct
@@ -36,16 +34,14 @@ typedef struct
 
 
 bool rtcInit(void);
-bool rtcSetReg(uint32_t index, uint32_t data);
-bool rtcGetReg(uint32_t index, uint32_t *p_data);
-
-#ifdef HW_RTC_CALENDAR
 bool rtcGetInfo(rtc_info_t *rtc_info);
 bool rtcGetTime(rtc_time_t *rtc_time);
 bool rtcGetDate(rtc_date_t *rtc_date);
 bool rtcSetTime(rtc_time_t *rtc_time);
 bool rtcSetDate(rtc_date_t *rtc_date);
-#endif
+
+bool rtcSetReg(uint32_t index, uint32_t data);
+bool rtcGetReg(uint32_t index, uint32_t *p_data);
 
 #endif
 
@@ -53,4 +49,4 @@ bool rtcSetDate(rtc_date_t *rtc_date);
 }
 #endif
 
-#endif
+#endif 
