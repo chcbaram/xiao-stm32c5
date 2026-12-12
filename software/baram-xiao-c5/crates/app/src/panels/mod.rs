@@ -1,8 +1,9 @@
-//! 화면의 큰 패널 (60 3절). CLI 터미널(69), 모듈 패널(64): 범용 스트림 그래프 · IMU · 모듈 정보.
+//! 화면의 큰 패널 (60 3절). CLI 터미널(69), 모듈 패널(64): 범용 스트림 그래프 · IMU · 모듈 정보, CAN-FD 탭(66b).
 //!
 //! 스트림 하나 = `ModulePanel` 하나. 종류(kind)로 전용 패널을 고르고, 없으면 범용 `StreamPanel` (60 4절).
 
 pub mod attitude_box;
+pub mod can;
 pub mod form;
 pub mod imu;
 pub mod info;

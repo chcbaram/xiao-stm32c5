@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod boot;
+pub mod can;
 pub mod cmd;
 pub mod dev;
 pub mod err;

@@ -20,6 +20,7 @@
 //! | `BARAM_XIAO_C5_SCREENSHOT_STREAM` | `1` 이면 연결 뒤 스트림을 모두 켠다 (64) |
 //! | `BARAM_XIAO_C5_SCREENSHOT_OPEN` | 연결 뒤 열어 둘 모듈 탭 이름 (예: `LED`, 64-2) |
 //! | `BARAM_XIAO_C5_SCREENSHOT_BOTTOM` | `0` 이면 아래 패널(터미널 · 로그)을 숨긴다 (64-2, 모듈 패널을 크게) |
+//! | `BARAM_XIAO_C5_SCREENSHOT_CAN` | `1` 이면 연결 뒤 CAN 버스를 열고 송신 줄 0 주기 송신 · 줄 1 을 한 번 보낸다 (66b). `loopback` 이면 내부 루프백으로 |
 //!
 //! 캡처 모드에서는 설정을 저장하지 않는다.
 //! 출처: baram-can-studio `crates/app/src/dev.rs` 의 틀 (변수는 이 앱에 필요한 것만).
@@ -51,6 +52,8 @@ pub struct Shot {
     pub open: Option<String>,
     /// 아래 패널을 보인다 (기본 true).
     pub bottom: bool,
+    /// 연결 뒤 CAN 버스를 열고 보낸다: Some(루프백인가).
+    pub can: Option<bool>,
     wait: Duration,
     size: Option<[f32; 2]>,
     start: Instant,
@@ -73,6 +76,7 @@ impl Shot {
             stream: var("STREAM").is_some_and(|v| v == "1"),
             open: var("OPEN"),
             bottom: var("BOTTOM").is_none_or(|v| v != "0"),
+            can: var("CAN").map(|v| v == "loopback"),
             wait: var("WAIT")
                 .and_then(|v| v.parse::<f64>().ok())
                 .map_or(SETTLE, |s| Duration::from_secs_f64(s.clamp(0.5, 60.0))),

@@ -10,9 +10,10 @@
 //! 스레드:
 //! - 화면: `Job` 을 보내고 매 프레임 `Event` 를 비운다. 블로킹 I/O 없음.
 //! - 작업 스레드 (장치 하나): `Job` 을 하나씩. 응답을 기다리는 명령은 여기서만.
-//! - 수신 스레드 (`Link` 가 띄움): 바이트를 패킷으로 잘라 RESP 는 작업 스레드로, LOG · STREAM 은 `Event` 로.
+//! - 수신 스레드 (`Link` 가 띄움): 바이트를 패킷으로 잘라 RESP 는 작업 스레드로, LOG · STREAM · CAN 은 `Event` 로.
 //! - CLI 수신 · 송신 스레드 (`CliLink`, 69): 받은 바이트는 `Event::Cli` 로, 화면은 `CliOpened` 의 `Sender` 로 바로 보낸다.
 
+pub mod virtual_can;
 pub mod virtual_dev;
 pub mod xiao;
 
@@ -27,7 +28,7 @@ use baram_xiao_c5_proto::boot::{BootInfo, Version};
 use baram_xiao_c5_proto::dev::{DevInfo, ModEntry, ModList};
 use baram_xiao_c5_proto::param::{ParamDesc, ParamIdValue, ParamValue};
 use baram_xiao_c5_proto::stream::StreamDesc;
-use baram_xiao_c5_proto::{cmd, err, PacketType, Parser, MAX_RX_DATA};
+use baram_xiao_c5_proto::{can, cmd, err, PacketType, Parser, MAX_RX_DATA};
 
 /// 장치에서 읽는 쪽 · 쓰는 쪽. 실제 보드(시리얼)와 가상 장치가 같은 모양으로 낸다.
 pub type Rd = Box<dyn Read + Send>;
@@ -88,6 +89,10 @@ pub enum Job {
     /// 파라미터 쓰기 (61 6절). 응답 값으로 `Event::Param`, 그다음 스트림 설명을 다시 읽는다 (범위 · 주기가 바뀔 수 있다).
     /// 거절되면 보드 값을 다시 읽어 되돌린다.
     ParamSet(u16, ParamValue),
+    /// CAN 명령 (66b, 0x0300 대역). 응답을 `Event::CanResp` 로.
+    Can(u16, Vec<u8>),
+    /// `CAN_DATA` 한 프레임. 펌웨어가 응답하지 않으므로 보내기만 한다.
+    CanSend(Vec<u8>),
 }
 
 /// 로그 한 줄의 종류. 화면이 색으로 구분한다.
@@ -145,6 +150,10 @@ pub enum Event {
     Stream(u8, Vec<u8>),
     /// 파라미터 값 (보드가 돌려준 · 다시 읽은 값).
     Param(u16, ParamValue),
+    /// CAN 명령의 응답 (명령, ERR, DATA). 응답이 없으면 ERR = `CMD_RX_TIMEOUT`.
+    CanResp(u16, u16, Vec<u8>),
+    /// 보드가 먼저 보낸 CAN 패킷: TYPE=CAN (`CAN_RX` · `CAN_DATA`) 또는 TYPE=EVENT (`CAN_STAT` · `CAN_ERR_INFO` · `CAN_PERIODIC_STAT`).
+    Can(u16, Vec<u8>),
 }
 
 /// 화면으로 보내고 깨운다. 수신 스레드가 복제해서 쓴다.
@@ -231,6 +240,26 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
             }
             Job::ParamSet(id, _) if link.is_none() => {
                 em.log(Lvl::Warn, format!("param {id}: not connected"));
+            }
+            Job::Can(c, _) if link.is_none() => {
+                em.log(Lvl::Warn, format!("{}: not connected", can::name(c)));
+            }
+            Job::CanSend(_) if link.is_none() => {}
+            Job::Can(c, d) => {
+                let l = link.as_mut().expect("link");
+                match l.request(c, &d) {
+                    Ok((e, d)) => em.send(Event::CanResp(c, e, d)),
+                    Err(e) => {
+                        em.log(Lvl::Err, e);
+                        em.send(Event::CanResp(c, err::CMD_RX_TIMEOUT, Vec::new()));
+                    }
+                }
+            }
+            Job::CanSend(d) => {
+                let l = link.as_mut().expect("link");
+                if let Err(e) = l.send(can::DATA, &d) {
+                    em.log(Lvl::Err, format!("CAN_DATA: {e}"));
+                }
             }
             Job::ParamSet(id, value) => {
                 let l = link.as_mut().expect("link");
@@ -417,6 +446,10 @@ impl Link {
                                 }
                                 PacketType::Log => em.send(Event::BoardLog(pk.data.to_vec())),
                                 PacketType::Stream => em.send(Event::Stream(pk.cmd as u8, pk.data.to_vec())),
+                                PacketType::Can => em.send(Event::Can(pk.cmd, pk.data.to_vec())),
+                                PacketType::Event if can::is_can(pk.cmd) => {
+                                    em.send(Event::Can(pk.cmd, pk.data.to_vec()))
+                                }
                                 _ => {
                                     cnt2.other.fetch_add(1, Ordering::Relaxed);
                                 }
@@ -437,14 +470,20 @@ impl Link {
         self.lost.load(Ordering::Relaxed)
     }
 
-    /// 명령을 보내고 같은 번호의 응답을 기다린다. (ERR, DATA).
-    pub fn request(&mut self, cmd: u16, data: &[u8]) -> Result<(u16, Vec<u8>), String> {
-        // 늦게 온 지난 응답은 버린다
-        while self.resp.try_recv().is_ok() {}
+    /// 명령을 보내기만 한다 (응답이 없는 명령).
+    pub fn send(&mut self, cmd: u16, data: &[u8]) -> Result<(), String> {
         let mut out = vec![0u8; baram_xiao_c5_proto::encoded_len(data.len())];
         let n = baram_xiao_c5_proto::encode(&mut out, PacketType::Cmd, cmd, 0, data).map_err(|e| format!("{e:?}"))?;
         self.wr.write_all(&out[..n]).and_then(|_| self.wr.flush()).map_err(|e| e.to_string())?;
         self.cnt.tx.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// 명령을 보내고 같은 번호의 응답을 기다린다. (ERR, DATA).
+    pub fn request(&mut self, cmd: u16, data: &[u8]) -> Result<(u16, Vec<u8>), String> {
+        // 늦게 온 지난 응답은 버린다
+        while self.resp.try_recv().is_ok() {}
+        self.send(cmd, data)?;
         let until = Instant::now() + RESP_TIMEOUT;
         loop {
             let left = until.saturating_duration_since(Instant::now());

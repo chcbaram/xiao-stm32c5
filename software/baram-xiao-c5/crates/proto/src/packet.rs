@@ -8,7 +8,7 @@
 //! CHECKSUM = STX0 부터 DATA 끝까지 바이트 합의 2의 보수 (하위 8비트).
 //!
 //! 출처: baram-can-studio `crates/proto/src/packet.rs` (커밋 1c8b318) 를 복사했다. 바이트 형식은 같고,
-//! 패킷 종류만 61-device-protocol.md 1절에 맞췄다 (STREAM 0x07 을 더하고 쓰지 않는 Ping · Can · Uart 를 뺐다).
+//! 패킷 종류만 61-device-protocol.md 1절에 맞췄다 (STREAM 0x07 을 더하고 쓰지 않는 Ping · Uart 를 뺐다. CAN 0x05 는 66b).
 
 pub const STX0: u8 = 0x02;
 pub const STX1: u8 = 0xFD;
@@ -21,6 +21,8 @@ pub enum PacketType {
     Resp,
     Event,
     Log,
+    /// CAN 프레임 (66b): `CAN_DATA` 한 프레임 · `CAN_RX` 레코드 묶음. baram-can-studio 와 같은 값.
+    Can,
     /// 스트림 표본 묶음 (61 7절). CMD 자리가 스트림 번호.
     Stream,
     Unknown(u8),
@@ -33,6 +35,7 @@ impl PacketType {
             PacketType::Resp => 0x01,
             PacketType::Event => 0x02,
             PacketType::Log => 0x03,
+            PacketType::Can => 0x05,
             PacketType::Stream => 0x07,
             PacketType::Unknown(v) => v,
         }
@@ -44,6 +47,7 @@ impl PacketType {
             0x01 => PacketType::Resp,
             0x02 => PacketType::Event,
             0x03 => PacketType::Log,
+            0x05 => PacketType::Can,
             0x07 => PacketType::Stream,
             v => PacketType::Unknown(v),
         }
@@ -254,6 +258,7 @@ mod tests {
     fn roundtrip_empty_and_data() {
         roundtrip(PacketType::Cmd, 0x0001, 0, &[]);
         roundtrip(PacketType::Stream, 0x0002, 0x0021, &[1, 2, 3, 4, 5]);
+        roundtrip(PacketType::Can, 0x0311, 0, &[1, 2, 3]);
         roundtrip(PacketType::Resp, 0xFFFF, 0xFFFF, &[0xFF; 64]);
     }
 

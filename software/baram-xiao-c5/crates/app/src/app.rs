@@ -26,6 +26,7 @@ use eframe::egui::{self, RichText};
 use crate::backend::{self, Counters, DevDesc, Event, Job, Kind, Lvl, Target};
 use crate::dev as shot;
 use crate::i18n::{self, Tr};
+use crate::panels::can::CanPanel;
 use crate::panels::stream::Action;
 use crate::panels::terminal::{Port, Terminal};
 use crate::panels::{self, info, param, ModulePanel};
@@ -120,6 +121,8 @@ pub struct App {
     tabs: Vec<Tab>,
     /// 메인 화면에서 고른 탭 (모듈 이름).
     tab: Option<String>,
+    /// CAN-FD 탭 (66b). 모듈 목록에 CAN 이 있으면 만든다. 설정 · 송신 줄은 다시 연결돼도 남긴다.
+    can: Option<CanPanel>,
     start: Instant,
     last_try: Instant,
     /// 초당 받은 바이트 (상태 줄): (지난 표본 시각, 그때 rx, 속도).
@@ -171,6 +174,7 @@ impl App {
             streams: Vec::new(),
             tabs: Vec::new(),
             tab: None,
+            can: None,
             start: now,
             last_try: now,
             rate: (now, 0, 0.0),
@@ -247,6 +251,17 @@ impl App {
                     }
                     self.state = State::Online;
                     self.set_streams(&d);
+                    if d.mods.iter().any(|m| m.kind == kind::CAN) {
+                        let c = self.can.get_or_insert_with(CanPanel::new);
+                        c.reset_link();
+                        if let Some(lb) = self.shot.as_ref().and_then(|s| s.can) {
+                            for j in c.demo(lb) {
+                                let _ = self.jobs.send(j);
+                            }
+                        }
+                    } else {
+                        self.can = None;
+                    }
                     self.cur = Some((t, d));
                     self.sync_tabs();
                     if let Some(n) = self.shot.as_ref().and_then(|s| s.open.clone()) {
@@ -264,6 +279,9 @@ impl App {
                     self.tabs.clear();
                     self.tab = None;
                     self.term.detached();
+                    if let Some(c) = &mut self.can {
+                        c.reset_link();
+                    }
                 }
                 Event::Lost(why) => {
                     self.log.flush_board(now);
@@ -272,6 +290,9 @@ impl App {
                     self.last_try = Instant::now();
                     for p in &mut self.streams {
                         p.graph_mut().on = false;
+                    }
+                    if let Some(c) = &mut self.can {
+                        c.reset_link();
                     }
                     self.term.detached();
                 }
@@ -302,6 +323,16 @@ impl App {
                 Event::Param(id, v) => {
                     if let Some(p) = self.cur.as_mut().and_then(|(_, d)| d.params.get_mut(id as usize)) {
                         p.value = Some(v);
+                    }
+                }
+                Event::CanResp(c, e, d) => {
+                    if let Some(m) = self.can.as_mut().and_then(|p| p.on_resp(c, e, &d)) {
+                        self.app_log(Lvl::Err, &m);
+                    }
+                }
+                Event::Can(c, d) => {
+                    if let Some(Err(e)) = self.can.as_mut().map(|p| p.feed(c, &d)) {
+                        self.app_log(Lvl::Err, &e);
                     }
                 }
                 Event::Stream(id, data) => {
@@ -341,7 +372,7 @@ impl App {
         self.tabs.retain(|t| names.contains(&t.name));
         if self.tabs.is_empty() {
             for m in self.mod_list() {
-                if self.streams.iter().any(|p| p.graph().desc.mod_idx == m.idx) {
+                if m.kind == kind::CAN || self.streams.iter().any(|p| p.graph().desc.mod_idx == m.idx) {
                     self.open_tab(m.name.as_str());
                 }
             }
@@ -724,6 +755,15 @@ impl App {
                 ui.add_space(2.0);
             }
         };
+        if m.kind == kind::CAN {
+            if let Some(p) = &mut self.can {
+                board(ui, false);
+                for j in p.ui(ui, t, online) {
+                    let _ = jobs.send(j);
+                }
+                return;
+            }
+        }
         if ids.is_empty() {
             board(ui, false);
             theme::inset(ui, |ui| info::ui(ui, t, &m));

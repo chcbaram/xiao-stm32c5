@@ -10,6 +10,8 @@ rust-version.workspace = true
 [dependencies]
 baram-xiao-c5-proto.workspace = true
 baram-xiao-c5-core.workspace = true
+baram-can-proto.workspace = true
+baram-can-core.workspace = true
 eframe = { version = "0.37", features = ["persistence"] }
 serialport = { version = "4.10", features = ["usbportinfo-interface"] }
 # 개발용 화면 캡처 저장 (dev.rs)

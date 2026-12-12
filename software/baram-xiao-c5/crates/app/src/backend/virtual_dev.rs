@@ -6,7 +6,7 @@
 //!
 //! 지금 흉내 내는 것: INFO · VERSION, 63 의 DEV_INFO · MOD_LIST (실제 펌웨어보다 먼저), 부팅 로그와 2 초마다 로그 한 줄,
 //! CLI 포트 (69, `cli.c` 와 같은 줄 편집 · 이력 바이트), 64 의 IMU 스트림 (천천히 기울고 도는 움직임 + 잡음).
-//! 파라미터는 65 에서 더한다.
+//! 65 의 IMU 파라미터, 66b 의 CAN (`virtual_can`: 가상 버스 + 가짜 ECU).
 
 use super::{Rd, Wr};
 use std::io::{self, Read, Write};
@@ -21,6 +21,7 @@ use baram_xiao_c5_proto::param::{ParamDesc, ParamIdValue, ParamType, ParamValue}
 use baram_xiao_c5_proto::stream::{ChDesc, SampleType, StreamData, StreamDesc, CH_MAX};
 use baram_xiao_c5_proto::{cmd, encode, encoded_len, err, PacketType, Parser, Text, MAX_RX_DATA, MAX_TX_DATA};
 
+use super::virtual_can::VCan;
 use super::{Kind, Target};
 
 pub const VERSION_STR: &str = "V-VIRTUAL";
@@ -101,7 +102,7 @@ fn uid() -> [u8; 12] {
     *b"VIRTUAL-C5\0\0"
 }
 
-fn modules() -> [ModEntry; 4] {
+fn modules() -> [ModEntry; 5] {
     let m = |idx: u8, k: u16, flags: u8, name: &str, pin: u8| ModEntry {
         idx,
         kind: k,
@@ -116,6 +117,7 @@ fn modules() -> [ModEntry; 4] {
         m(1, kind::LED, dev::M_HAS_PARAM, "LED", dev::NO_PIN),
         m(2, kind::BUTTON, dev::M_HAS_EVENT, "BUTTON", dev::NO_PIN),
         m(3, kind::IMU, dev::M_HAS_STREAM | dev::M_HAS_PARAM, "IMU", dev::NO_PIN),
+        m(4, kind::CAN, dev::M_HAS_CMD | dev::M_HAS_EVENT, "CAN", dev::NO_PIN),
     ]
 }
 
@@ -161,11 +163,22 @@ struct Board {
     param: [i32; 3],
     /// 정답이 있는 가상 IMU (64b-1): 표준 시나리오를 되풀이. ODR 이 바뀌면 새로 만든다.
     sim: Option<Sim>,
+    can: VCan,
 }
 
 impl Board {
     fn new() -> Self {
-        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678, param: [4, 1, 4], sim: None }
+        Self {
+            start: Instant::now(),
+            on: false,
+            seq: 0,
+            k: 0,
+            on_us: 0,
+            rng: 0x1234_5678,
+            param: [4, 1, 4],
+            sim: None,
+            can: VCan::new(),
+        }
     }
 
     fn rate_hz(&self) -> f32 {
@@ -388,12 +401,22 @@ fn board(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
     let mut tick = 0u32;
     loop {
         // 스트림을 켜면 실제 보드처럼 10 ms 마다 묶어 보낸다
-        let wait = if st.on { Duration::from_millis(10) } else { Duration::from_millis(100) };
+        let wait = if st.on || st.can.is_open() { Duration::from_millis(10) } else { Duration::from_millis(100) };
         match from_pc.recv_timeout(wait) {
             Ok(bytes) => {
                 for b in bytes {
                     if let Some(Ok(pk)) = p.push(b) {
                         if pk.ptype != PacketType::Cmd {
+                            continue;
+                        }
+                        // CAN 명령 (CAN_DATA 는 응답이 없다)
+                        let now = st.now_us();
+                        if let Some(r) = st.can.reply(pk.cmd, pk.data, now) {
+                            if let Some((e, d)) = r {
+                                if to_pc.send(packet(PacketType::Resp, pk.cmd, e, &d)).is_err() {
+                                    return;
+                                }
+                            }
                             continue;
                         }
                         let (e, d) = reply(&mut st, pk.cmd, pk.data);
@@ -405,6 +428,12 @@ fn board(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
+        }
+        let now = st.now_us();
+        for pk in st.can.packets(now, |t, c, d| packet(t, c, 0, d)) {
+            if to_pc.send(pk).is_err() {
+                return;
+            }
         }
         for pk in st.stream_packets() {
             if to_pc.send(pk).is_err() {
@@ -608,9 +637,10 @@ mod tests {
         assert_eq!(BootInfo::decode(&d).unwrap().version.as_str(), VERSION_STR);
         let (_, d) = reply(st, cmd::MOD_LIST, &[2]);
         let l = ModList::decode(&d).unwrap();
-        assert_eq!(l.count(), 2);
+        assert_eq!(l.count(), 3);
         assert_eq!(l.entry(1).unwrap().kind, kind::IMU);
-        let (_, d) = reply(st, cmd::MOD_LIST, &[4]);
+        assert_eq!(l.entry(2).unwrap().kind, kind::CAN);
+        let (_, d) = reply(st, cmd::MOD_LIST, &[5]);
         assert_eq!(ModList::decode(&d).unwrap().count(), 0);
         assert_eq!(reply(st, 0x0999, &[]).0, err::CMD_NO_CMD);
     }

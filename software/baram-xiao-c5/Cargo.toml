@@ -12,6 +12,9 @@ rust-version = "1.85"
 [workspace.dependencies]
 baram-xiao-c5-proto = { path = "crates/proto" }
 baram-xiao-c5-core = { path = "crates/core" }
+# CAN-FD 탭 (66b): baram-can-studio 의 proto · core 를 그대로 쓴다 (페이로드가 같다, 61 3절). 커밋을 고정한다
+baram-can-proto = { git = "https://github.com/chcbaram/baram-can-studio", rev = "1c8b318fe09d4c96f0f0ea716f005740168f9ddc" }
+baram-can-core = { git = "https://github.com/chcbaram/baram-can-studio", rev = "1c8b318fe09d4c96f0f0ea716f005740168f9ddc" }
 vte = { version = "0.15", default-features = false }
 libm = "0.2"
 

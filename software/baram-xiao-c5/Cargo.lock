@@ -417,9 +417,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "baram-can-core"
+version = "1.0.0"
+source = "git+https://github.com/chcbaram/baram-can-studio?rev=1c8b318fe09d4c96f0f0ea716f005740168f9ddc#1c8b318fe09d4c96f0f0ea716f005740168f9ddc"
+dependencies = [
+ "baram-can-proto",
+]
+
+[[package]]
+name = "baram-can-proto"
+version = "1.0.0"
+source = "git+https://github.com/chcbaram/baram-can-studio?rev=1c8b318fe09d4c96f0f0ea716f005740168f9ddc#1c8b318fe09d4c96f0f0ea716f005740168f9ddc"
+
+[[package]]
 name = "baram-xiao-c5"
 version = "0.1.0"
 dependencies = [
+ "baram-can-core",
+ "baram-can-proto",
  "baram-xiao-c5-core",
  "baram-xiao-c5-proto",
  "eframe",

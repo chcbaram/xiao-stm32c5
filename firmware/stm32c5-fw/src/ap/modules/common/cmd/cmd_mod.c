@@ -11,7 +11,7 @@
  * cmd — CDC 1 으로 온 cmd 패킷을 받아 처리하는 스레드 (앱, 43)
  *
  * CDC 1 은 log 모듈의 LOG 패킷과 같이 쓴다. 받기는 여기서만, 보내기는 uartLock() 으로 나눈다.
- * 명령 처리는 process/ 가 한다: 장치 공통(0x01xx)은 cmd_dev (cmd → dev, 63), 나머지는 cmd_boot (cmd → boot).
+ * 명령 처리는 process/ 가 한다: 장치 공통(0x01xx)과 모듈 명령은 cmd_dev (cmd → dev, 63 · 66b), 나머지는 cmd_boot (cmd → boot).
  * 스트림 (64): 매 바퀴 cmdDevUpdate 가 dev 의 찬 묶음을 STREAM 패킷으로 보낸다. 받기 쪽 cmd_t 의 버퍼는
  * 반쯤 받은 패킷을 쥐고 있을 수 있어서, 스트림은 같은 드라이버에 꽂은 보내기 전용 cmd_tx 로 보낸다.
  * CDC 1 이 닫히거나 다시 열리면 모든 스트림을 멈춘다 (61 7절).

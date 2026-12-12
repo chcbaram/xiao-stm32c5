@@ -15,7 +15,9 @@
  *   PARAM_DESC [u16 id] → 42 B + 선택지(0 으로 끝) (61 6절)
  *   PARAM_GET  [u16 id] → u16 id + 값 8 B. PARAM_SET [u16 id + 값 8 B] → 들어간 값.
  *              없는 id ERR_PARAM_ID, 읽기 전용 ERR_PARAM_RO, set 이 거절하면 ERR_PARAM_RANGE
- *   그 밖      false — cmd_boot 이 받아 ERR_CMD_NO_CMD (download.py 의 옛 앱 판별이 그대로)
+ *   그 밖      모듈 process 콜백 (HAS_CMD, 66b — CAN 0x03xx). 아무도 맡지 않으면 false — cmd_boot 이 받아
+ *              ERR_CMD_NO_CMD (download.py 의 옛 앱 판별이 그대로)
+ *   cmdDevUpdate  매 바퀴 모듈 update 콜백, 그다음 찬 스트림 묶음
  */
 #define CMD_DEV_MOD_ENTRY_SIZE 26
 #define CMD_DEV_CH_SIZE        (DEV_CH_NAME_LEN + DEV_CH_UNIT_LEN + 4 + 4)
@@ -72,8 +74,18 @@ bool cmdDevProcess(cmd_t *p_cmd)
       return true;
 
     default:
-      return false;
+      break;
   }
+
+  // 모듈 명령 (HAS_CMD): 맡는 모듈이 응답한다
+  for (uint8_t i = 0; i < devGetModCount(); i++)
+  {
+    const dev_mod_t *p_mod = devGetMod(i);
+
+    if (p_mod->process != NULL && p_mod->process(p_cmd) == true)
+      return true;
+  }
+  return false;
 }
 
 void cmdDevUpdate(cmd_t *p_cmd, bool is_connected)
@@ -81,6 +93,14 @@ void cmdDevUpdate(cmd_t *p_cmd, bool is_connected)
   const uint8_t *p_data;
   uint32_t       len;
 
+
+  for (uint8_t i = 0; i < devGetModCount(); i++)
+  {
+    const dev_mod_t *p_mod = devGetMod(i);
+
+    if (p_mod->update != NULL)
+      p_mod->update(p_cmd, is_connected);
+  }
 
   if (is_connected != true)
   {

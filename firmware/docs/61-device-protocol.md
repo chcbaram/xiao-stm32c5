@@ -37,6 +37,7 @@ offset  0     1     2     3..4     5..6     7..8     9..9+N-1   9+N
 | RESP | 0x01 | 보드 → PC | 응답 (`ERR` 0 = 성공) |
 | EVENT | 0x02 | 보드 → PC | 알림 (요청 없이) |
 | LOG | 0x03 | 보드 → PC | 사람이 읽는 로그 글자 |
+| CAN | 0x05 | 보드 → PC | CAN 프레임 (`CAN_DATA` 한 프레임 · `CAN_RX` 레코드 묶음, 66b). baram-can-studio 와 같은 값 |
 | **STREAM** | **0x07** | 보드 → PC | 스트림 표본 묶음 (7절). baram-can-studio 에서 쓰지 않는 값을 골랐다 |
 
 ## 2. 전송 — USB 컴포짓, CDC 두 채널
@@ -187,6 +188,7 @@ PC 는 뒤에 더 붙은 바이트를 무시한다. 판을 올리지 않고 필�
 ## 8. 모듈 전용 명령과 알림
 
 - **`MOD_CMD` (0x0200)**: 요청 `u8 mod_idx` + `u8 op` + payload. 응답 `u8 mod_idx` + `u8 op` + payload. op 와 payload 는 모듈 종류마다 정하고, 그 모듈의 펌웨어 헤더와 `proto` 에 함께 적는다. 3 단계 전용 패널만 쓴다.
+- 펌웨어에서는 모듈 전용 명령(`MOD_CMD`, 그리고 CAN 처럼 자기 번호 대역을 갖는 명령)을 모듈이 `dev_mod_t` 의 `process` · `update` 콜백으로 받는다 ([63](63-dev-module.md) 3절, 66b).
 - **`MOD_EVENT` (0x0130, TYPE=EVENT)**: `u8 mod_idx` + `u8 code` + payload. 공통 code: 0 `DESC_CHANGED`, 1 `VALUE_CHANGED` (u16 param id), 2 `ERROR` (u16 오류 번호). 0x10 부터 모듈마다 (예: 버튼 `PRESSED` · `RELEASED`).
 
 ## 9. 모듈 종류 (`kind`)

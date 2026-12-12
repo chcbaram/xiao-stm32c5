@@ -122,6 +122,14 @@ uint32_t cdcGetBaud(uint8_t ch)
   return cdc_baud[ch];
 }
 
+uint32_t cdcTxFree(uint8_t ch)
+{
+  if (ch >= CDC_MAX_CH) return 0;
+  if (cdcIsConnect(ch) != true) return 0;
+
+  return tud_cdc_n_write_available(ch);
+}
+
 uint32_t cdcGetOpenCount(uint8_t ch)
 {
   if (ch >= CDC_MAX_CH) return 0;

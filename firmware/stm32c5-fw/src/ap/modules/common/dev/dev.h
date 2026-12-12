@@ -12,6 +12,7 @@
  *   cmd (process/cmd_dev.c) 가 DEV_INFO · MOD_LIST 를 받으면 여기서 읽는다.
  *   파라미터 (61 6절): 모듈이 dev_param_t 표를 p_param 에 걸면 devAdd 가 등록 순서대로 번호를 매긴다.
  *   값을 읽고 쓰는 것은 모듈의 get · set 콜백 (cmd 스레드 문맥). set 은 실제로 들어간 값을 돌려준다.
+ *   모듈 명령 (66b): 모듈이 dev_mod_t 의 process · update 콜백을 걸면 cmd_dev 가 cmd 스레드에서 부른다.
  *   dev 는 기능 모듈도 cmd 도 부르지 않는다 (63 3절).
  */
 #define DEV_PROTO_VER        1
@@ -148,6 +149,10 @@ typedef struct
   dev_stream_t      *p_stream;              // 없으면 NULL (HAS_STREAM 비트와 같이)
   const dev_param_t *p_param;               // 없으면 NULL (HAS_PARAM 비트와 같이)
   uint8_t            param_count;
+
+  // 모듈 명령 (HAS_CMD, 66b). cmd 스레드 문맥에서 cmd_dev 가 부른다 — 모듈은 cmd 를 부르지 않는다
+  bool (*process)(cmd_t *p_cmd);                  // 맡는 명령이면 응답하고 true
+  void (*update)(cmd_t *p_tx, bool is_connected); // 매 바퀴. 모듈이 먼저 보내는 패킷 (EVENT · 데이터)
 } dev_mod_t;
 
 // DEV_INFO 응답 그대로 (61 4절, 88 B)

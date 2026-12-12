@@ -25,6 +25,7 @@ pub const PARAM_SET: u16 = 0x0122;
 /// TYPE=EVENT 로 온다.
 pub const MOD_EVENT: u16 = 0x0130;
 pub const MOD_CMD: u16 = 0x0200;
+// CAN (0x0300 대역) 은 `can` 모듈
 
 /// 로그에 찍을 이름.
 pub const fn name(cmd: u16) -> &'static str {
@@ -50,6 +51,6 @@ pub const fn name(cmd: u16) -> &'static str {
         PARAM_SET => "PARAM_SET",
         MOD_EVENT => "MOD_EVENT",
         MOD_CMD => "MOD_CMD",
-        _ => "?",
+        _ => crate::can::name(cmd),
     }
 }

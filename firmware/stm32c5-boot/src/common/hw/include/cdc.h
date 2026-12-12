@@ -25,6 +25,7 @@ uint8_t  cdcRead(uint8_t ch);
 uint32_t cdcReadBuf(uint8_t ch, uint8_t *p_data, uint32_t length);
 uint32_t cdcWrite(uint8_t ch, uint8_t *p_data, uint32_t length);
 uint32_t cdcGetBaud(uint8_t ch);
+uint32_t cdcTxFree(uint8_t ch);
 uint32_t cdcGetOpenCount(uint8_t ch);     // DTR 이 켜진 횟수 (다시 열림 감지)
 
 #endif
