@@ -1,0 +1,125 @@
+# 13. 코드 규칙
+
+> 앱(`stm32c5-fw`)과 부트로더(`stm32c5-boot`)에 같이 쓰는 이름 · 배치 · include 규칙. **목표는 일관되고 예측 가능한 코드**다 — 이름만 보고 어디에 있는지, 어떻게 도는지, 밖에서 불러도 되는지 알 수 있어야 한다(사용자, 2026-12-12). 디버거가 없으므로 `.map` · `nm` · `grep` · 로그에 찍힌 함수 이름이 곧 위치 정보다.
+> 관련: [12](12-project-skeleton.md) 디렉터리 · 계층 · 빌드
+
+---
+
+## 1. 계층
+
+| 계층 | 할 일 | 부를 수 있는 것 |
+|---|---|---|
+| `ap` | 기능 · 모듈 · CLI 명령 | `hw` 의 공개 헤더 (`common/hw/include`), 다른 모듈의 공개 헤더 |
+| `hw` | 드라이버. HAL 을 감싼다 | `bsp`, `lib`, `common` |
+| `bsp` | 클럭 · 시간 · 점프 · 장치 파일 | `lib` |
+| `common` | 칩과 무관한 코드 | 표준 C 만 |
+
+- `ap` 에서 `stm32c5xx_hal_*.h` 를 include 하지 않는다.
+- 부트로더와 앱은 **독립된 프로젝트**다. 소스를 경로로 나눠 쓰지 않고 복사해 가진다 ([41](41-boot-skeleton.md) 1절).
+
+## 2. hw 드라이버
+
+| 항목 | 규칙 | 예 |
+|---|---|---|
+| 파일 | `hw/driver/<이름>.c`, 공개 헤더 `common/hw/include/<이름>.h` | `qspi.c` · `qspi.h` |
+| 켜기 | `hw_def.h` 의 `_USE_HW_<이름>`, CLI 는 `_USE_CLI_HW_<이름> 1` → `#if CLI_USE(HW_<이름>)` | `_USE_HW_QSPI` |
+| 설정값 | `hw_def.h` 의 `HW_<이름>_…` | `HW_LOG_CH` |
+| 함수 | 모두 `<이름>` 으로 시작, 공개 함수는 `<이름>` + 동작 | `qspiInit` · `qspiRead` · `qspiIsInit` |
+| 초기화 | 공개 `<이름>Init()` 을 `hwInit()` 이 순서대로 부른다 | `hw.c` |
+| 배치 | static 프로토타입 → **공개 함수** → static 내부 함수 → CLI (사용자 요청, 2026-12-12) | `qspi.c` |
+| 초기화 로그 | `[OK] <이름>Init()` / `[E_] <이름>Init() …`, 아래 줄에 들여 써서 세부 | `[OK] qspiInit()` |
+
+## 3. ap 모듈
+
+### 파일
+
+| 규칙 | 예 |
+|---|---|
+| 묶음 하나 = 폴더 하나, **폴더 이름 = 파일 이름** | `common/log/log.c` · `common/cli/cli.c` · `boot/boot.c` · `cmd/cmd.c` |
+| 스레드인지 update 인지는 파일 이름에 넣지 않는다 | `log_thread.c` ✗ · `log_update.c` ✗ |
+| 큰 묶음의 하위 파일은 역할 접두어 | `cmd/process/cmd_boot.c` · `cmd/driver/drv_usb.c` |
+| 모듈 이름은 `ap/modules` 전체에서 하나뿐 | `ap/modules/event` 와 `ap/modules/common/event` 를 같이 두지 않는다 |
+
+파일 안 배치는 드라이버와 같다: static 프로토타입 → `MODULE_DEF` → 공개 함수 → static 함수(`ModuleInit` · `ModuleUpdate` · `Thread` · 내부) → CLI.
+
+파일 이름에 도는 방식을 넣지 않는 까닭 (사용자 결정, 2026-12-12, 로드맵 41):
+
+- 22 에서는 hw 드라이버와 같은 이름의 스레드 모듈에 `_thread`(그 전 다수 규칙은 `_task`)를 붙였다. 41 에서 부트로더가 같은 모듈을 update 로 돌리게 되자 `_update` 를 붙일지가 문제가 됐다.
+- 모듈 폴더가 이미 hw 드라이버와 구분해 준다(`ap/modules/common/log/log.c` ↔ `hw/driver/log.c`). `grep` · 컴파일 오류 · 오브젝트 파일에 경로가 같이 나온다.
+- 스레드냐 update 냐는 바뀔 수 있는 구현이다. 파일 이름에 넣으면 바꿀 때마다, 앱 ↔ 부트로더로 옮길 때마다 이름이 바뀐다. 도는 방식은 함수 이름에 드러난다.
+- 이 규칙은 내 git 프로젝트 98 개의 `ap/modules` 다수 규칙(`boot/boot.c` 16, `system/system.c` 15, CLI `cli.c` 36)에서 출발했다.
+
+### 함수
+
+모든 함수는 모듈 이름으로 시작한다. `static` 이어도 `init` · `update` 같은 맨 이름은 쓰지 않는다.
+
+| 자리 | 이름 | 예 |
+|---|---|---|
+| `MODULE_DEF` 의 `.init` (static) | `xxxModuleInit` | `logModuleInit` — 앱은 여기서 `threadCreate` |
+| `MODULE_DEF` 의 `.update` (static) | `xxxModuleUpdate` | `logModuleUpdate` (부트로더) |
+| `threadCreate` 에 넘기는 스레드 본체 (static) | `xxxThread` | `logThread` (앱) |
+| 다른 모듈이 부르는 공개 함수 | `xxx` + 동작 (+ 대상). **`Module` 은 넣지 않는다** | `bootVerifyFirm` · `bootJumpFirm` · `bootGetTag` |
+| 반대 방향 알림 등록 | `xxxSetCallback` · `xxxAddCallback` | `eventAddCallback` |
+
+- 이름에 `Module` 이 있으면 `MODULE_DEF` 에 붙는 static 함수, `Thread` 로 끝나면 돌아오지 않는 스레드 본체, 그 밖은 공개 함수다.
+- **공개 `xxxInit()` 은 만들지 않는다.** 초기화는 `moduleInit()` 이 우선순위 순서로 부른다. 순서가 필요하면 우선순위로 정한다.
+- "thread" 를 쓴다(`osal/thread.c` · `threadCreate()` · CLI `thread info`). `task` 는 쓰지 않는다.
+
+### 모듈 사이 인터페이스
+
+- 공개 함수가 있으면 모듈 폴더에 같은 이름의 헤더를 둔다: `boot/boot.c` + `boot/boot.h`.
+- hw 드라이버와 같은 이름의 모듈(`usb` · `log` · `cli`)은 공개 함수를 만들지 않는다 — 접두어가 드라이버(`logXxx`)와 겹친다. 필요한 기능은 드라이버에 넣는다. 공개 함수가 필요한 모듈은 드라이버와 다른 이름을 쓴다(예: hw `imu` 위에서 공개 함수를 내는 모듈이 생기면 `imu` 가 아닌 이름으로 — `imuGetData`(드라이버)와 갈리게).
+- 부르는 방향은 한쪽으로만(`cmd` → `boot`). 반대로 알릴 때는 콜백 · 이벤트. 순환은 만들지 않는다.
+
+### 함수 포인터 구조체 (인터페이스 구조체)
+
+기본은 위의 공개 함수다. 다음일 때만 쓴다.
+
+| 쓰는 경우 | 예 |
+|---|---|
+| 같은 인터페이스에 구현이 둘 이상 | cmd 전송 계층(CDC 1 · UART, 43 · 63), 업데이트 이미지 저장소(내장 · QSPI, 46) |
+| 있을 수도 없을 수도 있는 모듈을 실행 중에 찾기 | 앱에만 있는 모듈 |
+| 함수가 많고 한 객체처럼 다루는 API | `cli_gui` (`cliGui()->clear()`) |
+
+- 구조체는 `static const`(플래시, 초기화 순서 없음). 가져오는 함수는 `const xxx_api_t *xxxApi(void)`.
+- 기본으로 쓰지 않는 까닭: 쓰지 않는 함수도 `--gc-sections` 로 지워지지 않는다(부트로더 64 KB), `grep` · 정의로 가기가 구현을 못 따라간다, 빈 칸을 부르면 PC 0 HardFault 라 디버거 없이 찾기 어렵다.
+- `cli_gui.c` 는 가져온 공용 코드라 `const` 가 아닌 채로 둔다(예외).
+
+## 4. include
+
+| 무엇 | 쓰는 법 | 예 |
+|---|---|---|
+| hw 드라이버 · common 헤더 | **경로 없이** | `#include "log.h"` · `#include "qspi.h"` |
+| ap 모듈의 공개 헤더 | **`ap/modules` 기준 경로** — include 줄 = 파일 위치 | `#include "boot/boot.h"` · `#include "common/event/event.h"` |
+| 모듈 공통 | `module.h` (모듈 `.c` 의 첫 줄) | |
+
+- 경로가 붙으면 ap 모듈, 없으면 hw 다.
+- include 경로에는 `ap/modules` 하나만 둔다. **묶음 폴더(`ap/modules/common` 등)는 넣지 않는다** — `"event/event.h"` 가 `ap/modules/event` 인지 `ap/modules/common/event` 인지 갈리고, 묶음이 늘 때마다 경로를 더해야 한다(5절 검토).
+
+## 5. 검토 (2026-12-12)
+
+### 일관성
+
+- 이름: hw · ap 모두 "모듈/드라이버 이름 접두어 + 동작" 하나로 간다. ap 에서는 접미어(`ModuleInit` · `ModuleUpdate` · `Thread`)가 자리를 말해 준다.
+- 파일: 폴더 이름 = 파일 이름, 도는 방식은 함수 이름에만. 부트로더와 앱이 같은 모듈 파일 이름을 쓴다.
+- 초기화: hw 는 공개 `xxxInit` 을 `hwInit` 이, ap 는 static `xxxModuleInit` 을 `moduleInit` 이 부른다. 누가 부르는지가 계층마다 하나로 정해져 있다.
+
+### `ap/modules/common` 을 include 경로에 넣을지 — 넣지 않는다
+
+| | 넣으면 | 넣지 않으면 (택함) |
+|---|---|---|
+| include 줄 | `"event/event.h"` — 묶음과 상관없이 같은 모양 | `"common/event/event.h"` — 묶음이 줄에 보인다 |
+| 줄만 보고 위치 | `ap/modules/event` · `ap/modules/common/event` · `hw/driver/event` 중 어디인지 경로 순서가 정한다 | 하나로 정해진다 |
+| hw 와 모양 | `"usb/usb.h"` 를 이미 hw 드라이버가 쓴다 — 모듈 헤더가 생기면 같은 모양이 된다 | 겹치지 않는다 |
+| 모듈을 다른 묶음으로 옮길 때 | include 를 안 고쳐도 된다 | include 를 고친다 (드물다) |
+| 묶음이 늘 때 | 묶음마다 include 경로를 더한다 | 그대로 |
+
+예측 가능성을 첫째로 두므로 "줄만 보고 위치를 안다" 를 택했다.
+
+### 아직 규칙과 어긋나는 곳 — 정해야 한다
+
+| 곳 | 지금 | 어긋나는 점 | 제안 |
+|---|---|---|---|
+| CLI 명령 함수 이름 | `cliFlash` · `cliQspi` · `cliReset` … 11 곳, `cliCmd` 2 곳(`log.c` · `usb.c`) | 두 모양이 섞였다. 또 **`thread` 명령의 `cliThread`(`osal/thread.c`)가 cli 모듈의 스레드 본체 `cliThread` 와 같은 이름**이고, `module` 명령의 `cliModule` 이 `cliModuleInit` 과 헷갈린다 — cli 모듈의 접두어 `cli` 와 CLI 명령 함수의 접두어 `cli` 가 겹친다 | CLI 명령 함수는 `cliCmd` + 명령 이름(`cliCmdFlash` · `cliCmdThread` · `cliCmdModule`). 모듈 · 드라이버 접두어와 겹치지 않는다 |
+| hw 헤더 위치 | `usb.h` 는 `hw/driver/usb/usb.h`(`"usb/usb.h"`), `thread.h` 는 `common/hw/include/osal/thread.h`(`"osal/thread.h"`) | hw 헤더인데 경로가 붙는다 — "경로가 붙으면 ap 모듈" 과 어긋난다 | `common/hw/include/usb.h` · `common/hw/include/thread.h` 로 옮겨 `"usb.h"` · `"thread.h"` |
+| `cli_gui` | `cliGui()` 가 `const` 아닌 구조체 | 3절과 다르다 | 가져온 공용 코드라 예외로 둔다 |

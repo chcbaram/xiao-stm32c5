@@ -60,6 +60,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [10-dev-environment](10-dev-environment.md) | 도구, 제조사 도구를 빼는 방법, **디버거 없이 디버깅하기** | ✅ |
 | [11-sdk-vendoring](11-sdk-vendoring.md) | NUCLEO-C5A3ZG 에서 가져올 라이브러리와 고정 방식 | ✅ HAL2 · CMSIS (20) |
 | [12-project-skeleton](12-project-skeleton.md) | 디렉터리, 계층 규칙, 빌드 타깃, 부트로더와 앱이 코드를 나누는 방식 | 앱 ✅ (20) · 부트로더 ✅ (41) |
+| [13-coding-rules](13-coding-rules.md) | **코드 규칙** — 계층, 드라이버 · 모듈의 파일 · 함수 이름, 공개 헤더와 include, 함수 포인터 구조체를 쓰는 조건, 규칙 검토 | ✅ 2026-12-12 |
 
 ### 로드맵
 

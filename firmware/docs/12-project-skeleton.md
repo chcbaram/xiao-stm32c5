@@ -60,37 +60,16 @@ NUCLEO 와 같다.
 | `bsp` | 클럭 · 시간 · 점프 · 장치 파일 | `lib` |
 | `common` | 칩과 무관한 코드 | 아무것도 (표준 C 만) |
 
-`ap` 에서 `stm32c5xx_hal_*.h` 를 include 하지 않는다.
+`ap` 에서 `stm32c5xx_hal_*.h` 를 include 하지 않는다. 드라이버 · 모듈 규칙은 [13](13-coding-rules.md).
 
 ### `ap/modules` — 기능 묶음 (스레드 단위)
 
 stm32h7-gfx · NUCLEO-C5A3ZG 와 같은 방식이다. 묶음 하나가 폴더 하나이고, 파일 안에서 `MODULE_DEF` 로 자기를 등록한다(`.module` 섹션). `init` 은 우선순위 순서로 한 번 돈다. 스레드가 필요한 묶음은 `init` 에서 `threadCreate` 로 등록한다. `apInit` 은 `moduleInit()` 다음 `threadBegin()` 으로 한꺼번에 만든다. 가벼운 일은 `update` 로 두고 `apMain` 의 `moduleUpdate()` 가 부른다.
 
-**파일 이름** — 내 git 프로젝트 98 개의 `ap/modules` 를 세어 다수 규칙에서 출발했다 (2026-12-12 정함, 같은 날 고침).
-
-| 규칙 | 예 | 근거 (프로젝트 수) |
-|---|---|---|
-| 폴더 이름 = 파일 이름 | `imu/imu.c`, `boot/boot.c`, `common/usb/usb.c`, `common/log/log.c`, `cmd/cmd.c`, `can/can.c` | `boot/boot.c` 16, `system/system.c` 15, `power/power.c` … |
-| CLI | `common/cli/cli.c` | `cli.c` 36 · `cli_mgr.c` 18 · `cli_thread.c` 4 |
-| cmd 하위 | `cmd/process/cmd_boot.c` · `cmd_dev.c`, `cmd/driver/drv_usb.c` | `cmd_boot.c` 14, `drv_usb.c` 6 |
-
 이 저장소에 생길 묶음: `common/cli/cli.c` · `common/usb/usb.c` · `common/log/log.c` (22), `cmd/cmd.c` + `process/` · `driver/` (63), `imu/imu.c` (64), `can/can.c` (32), `boot/boot.c` (부트로더 42).
 
-**함수 이름** — 모듈에서 붙는 자리로 정한다.
+**이름 · 배치 · include 규칙은 [13](13-coding-rules.md) 에 모았다** (파일 = 폴더 이름, `xxxModuleInit` · `xxxModuleUpdate` · `xxxThread`, 공개 헤더 `boot/boot.h`, 함수 포인터 구조체를 쓰는 조건).
 
-| 자리 | 이름 | 예 |
-|---|---|---|
-| `MODULE_DEF` 의 `.init` | `xxxModuleInit` | `logModuleInit` (앱은 여기서 `threadCreate`) |
-| `MODULE_DEF` 의 `.update` | `xxxModuleUpdate` | `logModuleUpdate` (부트로더) |
-| `threadCreate` 에 넘기는 스레드 본체 | `xxxThread` | `logThread` (앱) |
-
-**스레드인지 update 인지는 파일 이름에 넣지 않는다** (사용자 결정, 2026-12-12, 로드맵 41):
-
-- 22 에서는 같은 이름의 hw 드라이버를 감싸는 스레드에 `_thread`(그 전에는 다수 규칙 `_task`)를 붙였다(`usb_thread.c` · `log_thread.c`). 41 에서 부트로더가 같은 모듈을 update 로 돌리게 되자 `_update` 를 붙일지가 문제가 됐다.
-- 모듈 폴더가 이미 hw 드라이버와 구분해 준다(`ap/modules/common/log/log.c` ↔ `hw/driver/log.c`). `grep` · 컴파일 오류 · 오브젝트 파일에 경로가 같이 나온다. `cli.c` 는 처음부터 이렇게 써 왔다.
-- 스레드냐 update 냐는 바뀔 수 있는 구현이다. 파일 이름에 넣으면 바꿀 때마다 이름이 바뀌고, 앱 ↔ 부트로더로 옮길 때도 바뀐다.
-- 도는 방식은 함수 이름(`logThread` · `logModuleUpdate`)에 드러난다. `.map` · 폴트 주소는 함수 이름으로 본다.
-- "thread" 라는 말은 그대로 쓴다(`osal/thread.c` · `threadCreate()` · 스레드 본체 `xxxThread` · CLI `thread info`). `task` 는 쓰지 않는다.
 - 확인용 명령(`hwinfo` · `handoff` · `clock` · `ram`)은 최근 프로젝트(NUCLEO · FRDM)처럼 `system` 모듈이 아니라 hw 드라이버 `hw_info.c` 에 둔다.
 
 ## 3. 빌드 타깃
