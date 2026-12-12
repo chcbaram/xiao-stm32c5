@@ -181,3 +181,13 @@ add_custom_target(flash-uf2
   COMMENT "Copy ${PRJ_NAME}.uf2 (TAG + app) to XIAOC5BOOT"
   USES_TERMINAL
 )
+
+# USB CDC 1 로 부트로더를 거쳐 기록 (43~). 앱이 돌고 있으면 FW_UPDATE 로 부트로더로 넘긴다.
+# 리셋 버튼이 필요 없다. 부트로더가 TAG 를 쓴다 (bin 은 TAG 없는 것).
+add_custom_target(flash-cdc
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/download.py ${PRJ_NAME}.bin
+  DEPENDS ${EXECUTABLE}
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  COMMENT "Download ${PRJ_NAME}.bin over USB CDC (bootloader)"
+  USES_TERMINAL
+)

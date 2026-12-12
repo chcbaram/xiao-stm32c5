@@ -680,7 +680,7 @@ static void printSfdp(void)
             (int)((dw[2] >> 24) & 0xFF), (int)((dw[2] >> 16) & 0x1F));
 }
 
-static void cliCmd(cli_args_t *args)
+void cliCmd(cli_args_t *args)
 {
   bool ret = false;
   uint32_t addr, length;

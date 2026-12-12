@@ -1,0 +1,320 @@
+#include "cmd/process/cmd_boot.h"
+#include "boot/boot.h"
+#include "boot_cmd.h"
+#include "usb/usb.h"
+#include "util_core.h"
+
+
+/*
+ * 부트로더 cmd 셋 (43, 40 5절 예비 경로) — FRDM-IMXRT1186 cmd_boot.c 를 내장 플래시에 맞췄다.
+ * 명령 번호 · 응답은 common/hw/include/boot_cmd.h (앱과 같은 파일).
+ *
+ *   쓰는 순서 (전원이 끊겨도 부트로더가 머물 수 있게)
+ *     FW_BEGIN  TAG 페이지(0x0801_8000)를 먼저 지운다 → 옛 앱은 이제 판정에서 빠진다
+ *     FW_ERASE  앱 영역(0x0801_A000 ~)을 크기만큼 페이지(8 KB) 단위로 지운다
+ *     FW_WRITE  앱 영역에 [offset][data]. offset 은 16 바이트(쿼드워드) 단위 — 한 쿼드워드를 두 번 쓰지 않게
+ *     FW_END    CRC-16 을 계산해 TAG 를 쓴다 (커밋). [size][crc] 를 돌려주면 PC 가 자기 계산과 비교한다
+ *     FW_JUMP   판정이 TAG 면 USB 를 떼고 앱으로 점프
+ *
+ *   대상은 FW 만 받는다. BOOT 는 읽기만 (부트로더는 UF2 로만 고친다), DATA 는 없다 (46 에서 외부 플래시).
+ *   주소 거부는 flash 드라이버도 한다 (TinyUF2 · 부트로더 영역).
+ *
+ *   뱅크 1 에서 돌며 뱅크 1 페이지를 지우면 CPU 가 페이지마다 약 2.2 ms 멈춘다 (25).
+ *   그동안 USB 는 NAK 로 버티고 PC 는 기다린다.
+ */
+#define BOOT_READ_MAX             512
+#define BOOT_WRITE_ALIGN          16
+
+
+static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length);
+static uint16_t cmdBootErase(void);
+static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length);
+static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc);
+
+//-- FW_BEGIN ~ FW_END 사이의 전송 상태
+static int32_t  wr_length = -1;    // 호스트가 신고한 크기. -1 이면 전송 중이 아니다
+static uint32_t wr_index  = 0;     // 기록된 최대 끝 오프셋
+
+static uint8_t  buf[BOOT_READ_MAX];
+
+
+
+
+bool cmdBootProcess(cmd_t *p_cmd)
+{
+  uint16_t  cmd      = p_cmd->packet.cmd;
+  uint16_t  err_code = OK;
+  uint8_t  *p_data   = p_cmd->packet.data;
+  uint32_t  length   = p_cmd->packet.length;
+
+
+  switch (cmd)
+  {
+    case BOOT_CMD_INFO:
+    {
+      boot_info_t info;
+
+      memset(&info, 0, sizeof(info));
+      info.magic         = MAGIC_NUMBER;
+      info.mode          = HW_DEV_MODE;
+      info.boot_addr     = FLASH_ADDR_BOOT;
+      info.boot_size     = FLASH_SIZE_BOOT;
+      info.firm_addr     = FLASH_ADDR_TAG;
+      info.firm_vec_addr = FLASH_ADDR_FIRM;
+      info.firm_size     = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
+      info.tag_size      = FLASH_SIZE_TAG;
+      info.max_fw_size   = FLASH_SIZE_FIRM;
+      info.family_id     = HW_UF2_FAMILY_ID;
+      info.cmd_ver       = BOOT_CMD_VER;
+      snprintf(info.name,    sizeof(info.name),    "%s", _DEF_BOARD_NAME);
+      snprintf(info.version, sizeof(info.version), "%s", _DEF_FIRMWATRE_VERSION);
+
+      cmdSendResp(p_cmd, cmd, OK, (uint8_t *)&info, sizeof(info));
+      break;
+    }
+
+    case BOOT_CMD_VERSION:
+    {
+      boot_version_t ver;
+      firm_ver_t     fw_ver;
+      firm_tag_t     tag;
+
+      memset(&ver, 0, sizeof(ver));
+      ver.img_type = (uint8_t)bootVerifyFirm();
+
+      if (bootGetTag(&tag))
+      {
+        ver.fw_size = tag.fw_size;
+        ver.fw_crc  = tag.fw_crc;
+      }
+      if (bootGetVer(&fw_ver))
+      {
+        memcpy(ver.name,    fw_ver.name_str,    sizeof(ver.name));
+        memcpy(ver.version, fw_ver.version_str, sizeof(ver.version));
+      }
+      cmdSendResp(p_cmd, cmd, OK, (uint8_t *)&ver, sizeof(ver));
+      break;
+    }
+
+    case BOOT_CMD_FW_BEGIN:
+      err_code = cmdBootBegin(p_data, length);
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      break;
+
+    case BOOT_CMD_FW_ERASE:
+      err_code = cmdBootErase();
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      break;
+
+    case BOOT_CMD_FW_WRITE:
+      err_code = cmdBootWrite(p_data, length);
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      break;
+
+    case BOOT_CMD_FW_READ:
+    {
+      uint32_t offset = 0;
+      uint32_t len    = 0;
+      uint8_t  target = BOOT_TARGET_FW;
+      uint32_t base   = FLASH_ADDR_TAG;               // FW 는 TAG 부터 (FRDM 과 같다)
+      uint32_t size   = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
+
+      if (length < 8)
+      {
+        err_code = ERR_BOOT_WRONG_CMD;
+      }
+      else
+      {
+        memcpy(&offset, &p_data[0], 4);
+        memcpy(&len,    &p_data[4], 4);
+        if (length >= 9) target = p_data[8];
+
+        if (target == BOOT_TARGET_BOOT) { base = FLASH_ADDR_BOOT; size = FLASH_SIZE_BOOT; }
+
+        if (target > BOOT_TARGET_BOOT || len > BOOT_READ_MAX || offset > size || len > size - offset)
+          err_code = ERR_BOOT_WRONG_RANGE;
+        else
+          memcpy(buf, (const void *)(base + offset), len);
+      }
+
+      if (err_code == OK)
+        cmdSendResp(p_cmd, cmd, OK, buf, len);
+      else
+        cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      break;
+    }
+
+    case BOOT_CMD_FW_END:
+    {
+      uint32_t resp[2] = {0, 0};
+
+      err_code  = cmdBootEnd(&resp[0], &resp[1]);
+      wr_length = -1;
+
+      if (err_code == OK)
+        cmdSendResp(p_cmd, cmd, OK, (uint8_t *)resp, sizeof(resp));
+      else
+        cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      break;
+    }
+
+    case BOOT_CMD_FW_VERIFY:
+    {
+      uint8_t img = (uint8_t)bootVerifyFirm();
+
+      if (img != BOOT_IMG_TAG) err_code = ERR_BOOT_INVALID_FW;
+
+      cmdSendResp(p_cmd, cmd, err_code, &img, 1);
+      break;
+    }
+
+    case BOOT_CMD_FW_UPDATE:
+    case BOOT_CMD_FW_JUMP:
+      // 부트로더에서는 앱으로 점프한다. 앱이 없으면 점프하지 않고 오류를 돌려준다
+      if (bootVerifyFirm() != BOOT_IMG_TAG)
+      {
+        cmdSendResp(p_cmd, cmd, ERR_BOOT_INVALID_FW, NULL, 0);
+      }
+      else
+      {
+        cmdSendResp(p_cmd, cmd, OK, NULL, 0);
+        logPrintf("[  ] cmd : jump\n");
+        delay(50);              // 응답이 PC 로 나갈 시간
+        usbDeInit();            // 앱이 USB 를 처음부터 연다 (42)
+        bootJumpFirm();
+      }
+      break;
+
+    case BOOT_CMD_RESET:
+      cmdSendResp(p_cmd, cmd, OK, NULL, 0);
+      delay(50);
+      resetToReset();
+      break;
+
+    default:
+      // BAUD 도 여기로 온다. USB CDC 라 보율이 없다
+      cmdSendResp(p_cmd, cmd, ERR_BOOT_WRONG_CMD, NULL, 0);
+      break;
+  }
+
+  return true;
+}
+
+
+
+
+static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
+{
+  uint32_t size   = 0;
+  uint8_t  target = BOOT_TARGET_FW;
+
+
+  if (length < 4)
+    return ERR_BOOT_WRONG_CMD;
+
+  memcpy(&size, &p_data[0], 4);
+  if (length >= 5) target = p_data[4];
+
+  // BOOT : 부트로더는 UF2 로만 고친다 (쓰다 끊기면 부팅할 것이 없다). DATA : 없다
+  if (target != BOOT_TARGET_FW)
+    return ERR_BOOT_WRONG_RANGE;
+
+  if (size == 0 || size > FLASH_SIZE_FIRM)
+    return ERR_BOOT_WRONG_RANGE;
+
+  // TAG 를 먼저 지운다. 전송이 중간에 끊겨도 TAG 가 없어 옛(반쯤 덮인) 앱을 실행하지 않는다
+  if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
+    return ERR_BOOT_FLASH_ERASE;
+
+  wr_length = (int32_t)size;
+  wr_index  = 0;
+  logPrintf("[  ] cmd : fw begin %d bytes\n", (int)size);
+  return OK;
+}
+
+static uint16_t cmdBootErase(void)
+{
+  uint32_t pre_time;
+  bool     ret;
+
+
+  if (wr_length <= 0)
+    return ERR_BOOT_WRONG_CMD;
+
+  pre_time = millis();
+  ret      = flashErase(FLASH_ADDR_FIRM, (uint32_t)wr_length);   // 드라이버가 페이지 단위로 넓힌다
+  logPrintf("[%s] cmd : fw erase %d bytes, %d ms\n", ret ? "  ":"E_", (int)wr_length, (int)(millis() - pre_time));
+
+  return ret ? OK : ERR_BOOT_FLASH_ERASE;
+}
+
+static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
+{
+  uint32_t offset = 0;
+  uint32_t n;
+
+
+  if (length < 4 || wr_length <= 0)
+    return ERR_BOOT_WRONG_CMD;
+
+  n = length - 4;
+  memcpy(&offset, &p_data[0], 4);
+
+  // 내장 플래시는 쿼드워드(16 B)를 한 번만 쓸 수 있다 (ECC). 조각의 시작을 맞춰 겹쳐 쓰지 않게 한다
+  if ((offset % BOOT_WRITE_ALIGN) != 0 || n == 0)
+    return ERR_BOOT_WRONG_RANGE;
+  if (offset > (uint32_t)wr_length || n > (uint32_t)wr_length - offset)
+    return ERR_BOOT_WRONG_RANGE;
+
+  if (flashWrite(FLASH_ADDR_FIRM + offset, &p_data[4], n) != true)
+    return ERR_BOOT_FLASH_WRITE;
+
+  if ((offset + n) > wr_index)
+    wr_index = offset + n;
+
+  return OK;
+}
+
+static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
+{
+  /*
+   * TAG 를 마지막에 쓴다. 이게 커밋 마커다.
+   *
+   * 크기는 firm_ver_t.firm_size 를 쓴다 (mkfwtag.py 와 같다). PC 가 덧붙인 바이트가 있어도
+   * 판정(bootVerifyFirm: firm_size == fw_size)과 어긋나지 않게.
+   */
+  firm_tag_t tag;
+  firm_ver_t ver;
+  uint32_t   fw_size;
+  uint16_t   crc;
+
+
+  if (wr_length <= 0 || wr_index == 0)
+    return ERR_BOOT_WRONG_CMD;
+
+  if (bootGetVer(&ver) != true || ver.firm_addr != FLASH_ADDR_FIRM)
+    return ERR_BOOT_INVALID_FW;
+  if (ver.firm_size == 0 || ver.firm_size > wr_index)
+    return ERR_BOOT_TAG_SIZE;
+
+  fw_size = ver.firm_size;
+  crc     = utilCalcCRC(0, (uint8_t *)FLASH_ADDR_FIRM, fw_size);
+
+  memset(&tag, 0, sizeof(tag));
+  tag.magic_number = TAG_MAGIC_NUMBER;
+  tag.fw_addr      = FLASH_ADDR_FIRM;
+  tag.fw_size      = fw_size;
+  tag.fw_crc       = crc;
+  tag.tag_crc      = utilCalcCRC(0, (uint8_t *)&tag, sizeof(tag) - 4);
+
+  // BEGIN 에서 지웠지만, 그 뒤 다른 BEGIN 없이 END 가 두 번 올 수도 있어 다시 지운다
+  if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
+    return ERR_BOOT_FLASH_ERASE;
+  if (flashWrite(FLASH_ADDR_TAG, (uint8_t *)&tag, sizeof(tag)) != true)
+    return ERR_BOOT_FLASH_WRITE;
+
+  *p_size = fw_size;
+  *p_crc  = crc;
+  logPrintf("[  ] cmd : fw end %d bytes (rx %d), crc 0x%04X\n", (int)fw_size, (int)wr_index, crc);
+  return OK;
+}

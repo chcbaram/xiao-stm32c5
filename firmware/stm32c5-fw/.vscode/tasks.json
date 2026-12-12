@@ -30,11 +30,22 @@
       "problemMatcher": ["$gcc"]
     },
     {
-      // 빌드 → UF2 만들기 → XIAOC5BOOT 에 복사 (로드맵 20~41)
+      // 빌드 → UF2 (TAG + 앱) → XIAOC5BOOT 에 복사 (로드맵 20~, 42 부터 0x0801_8000)
       // 드라이브가 없으면 30 초 기다린다: 실행한 뒤 리셋 버튼을 빠르게 두 번 누른다
       "label": "down-uf2",
       "type": "shell",
       "command": "cmake -S . -B build -G Ninja && cmake --build build --target flash-uf2",
+      "problemMatcher": ["$gcc"],
+      "presentation": {
+        "reveal": "always",
+        "focus": true
+      }
+    },
+    {
+      // 빌드 → USB CDC 로 부트로더를 거쳐 기록 (로드맵 43~). 리셋 버튼이 필요 없다
+      "label": "down-cdc",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja && cmake --build build --target flash-cdc",
       "problemMatcher": ["$gcc"],
       "presentation": {
         "reveal": "always",

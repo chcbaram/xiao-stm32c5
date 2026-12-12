@@ -20,12 +20,14 @@
  */
 
 
+#if CLI_USE(HW_HW_INFO)
 static void cliCmdHwinfo(cli_args_t *args);
 static void cliCmdHandoff(cli_args_t *args);
 static void cliCmdClock(cli_args_t *args);
 static void cliCmdRam(cli_args_t *args);
 #ifdef _USE_HW_SWTIMER
 static void cliCmdSwtimer(cli_args_t *args);
+#endif
 #endif
 
 
@@ -57,7 +59,7 @@ static volatile ram_test_t ram_test __attribute__((section(".noinit")));
 
 bool hwInfoInit(void)
 {
-#ifdef _USE_HW_CLI
+#if CLI_USE(HW_HW_INFO)
   cliAdd("hwinfo",  cliCmdHwinfo);
   cliAdd("handoff", cliCmdHandoff);
   cliAdd("clock",   cliCmdClock);
@@ -69,6 +71,10 @@ bool hwInfoInit(void)
   return true;
 }
 
+
+
+
+#if CLI_USE(HW_HW_INFO)
 static const char *rsrStr(uint32_t rsr, char *buf, int len)
 {
   buf[0] = 0;
@@ -323,6 +329,8 @@ void cliCmdSwtimer(cli_args_t *args)
   cliPrintf("counter     : %d ticks in %d ms (expect same)\n", (int)(cnt_end - cnt_begin), (int)(ms_end - ms_begin));
   cliPrintf("100ms loop  : %d calls in 1 s (expect 10)\n", (int)swtimer_test_cnt);
 }
+#endif
+
 #endif
 
 #endif

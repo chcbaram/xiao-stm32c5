@@ -231,6 +231,20 @@ bool logWait(uint32_t timeout_ms)
   return xSemaphoreTake(sem_wake, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 }
 
+/*
+ * CDC 1 에 다른 패킷(cmd 응답, 43)을 쓸 때 로그 패킷과 섞이지 않게 잡는다.
+ * logUpdate() 가 패킷을 쓰는 동안 잡는 것과 같은 잠금이다.
+ */
+void logLock(void)
+{
+  xSemaphoreTake(mutex_send, portMAX_DELAY);
+}
+
+void logUnLock(void)
+{
+  xSemaphoreGive(mutex_send);
+}
+
 static uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length)
 {
   uint32_t idx = 0;
@@ -265,10 +279,7 @@ bool logUpdate(void)
 
   if (is_init != true) return false;
   if (is_open != true) return false;
-  if (uartAvailable(log_ch) > 0)
-  {
-    uartFlush(log_ch);   // 22 에서는 CDC 1 로 받는 것이 없다 (63 에서 cmd 가 받는다)
-  }
+  // CDC 1 로 받는 것은 cmd 모듈이 읽는다 (43). 여기서 비우지 않는다
 
   xSemaphoreTake(mutex_send, portMAX_DELAY);
   while (1)

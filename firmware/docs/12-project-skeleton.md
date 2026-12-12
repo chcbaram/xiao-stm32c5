@@ -96,7 +96,7 @@ cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 �
 | `build-rebuild` · `build-clean` | 다시 빌드 · 지우기 | 20 ✅ |
 | `build-uf2` | `build/stm32c5-fw.uf2` 만 만든다 (손으로 끌어다 복사할 때) | 20 ✅ |
 | `down-uf2` | 빌드 → UF2 → `XIAOC5BOOT` 에 복사. 드라이브가 없으면 30 초 기다린다 — 실행하고 리셋을 두 번 누른다 | 20 ✅ |
-| `down-cdc` | 빌드 → TAG 붙이기(`mkfwtag.py`) → **USB CDC 로 부트로더를 거쳐** 내장 플래시에 (`download.py`, 예비 경로). 앱이 돌고 있으면 `FW_UPDATE` 로 부트로더로 보낸 뒤 받는다. 리셋 두 번이 필요 없다 | 43 |
+| `down-cdc` | 빌드 → **USB CDC 로 부트로더를 거쳐** 내장 플래시에 (`download.py`, 예비 경로, TAG 는 부트로더가 쓴다). 앱이 돌고 있으면 `FW_UPDATE` 로 부트로더로 보낸 뒤 받는다. 리셋 두 번이 필요 없다 ([43](43-usb-download.md)) | 43 ✅ |
 | `down-stage` | 빌드 → 앱에 보내 **외부 플래시 슬롯**에 → 리셋 → 부트로더가 검증 · 백업 · 옮기기 (주 경로). 다운로드의 기본이 된다 | 46 |
 
 - 42 부터 앱의 `down-uf2` 는 **TAG + 앱을 `0x0801_8000` 부터** 쓴다(`mkfwtag.py` → `mkuf2.py`). 부트로더 자리는 건드리지 않으므로 앱 `down-uf2` 를 계속 쓴다. 부트로더의 `down-uf2` 는 부트로더 설치 · 복구용이다. 43 · 46 의 `down-cdc` · `down-stage` 는 리셋 두 번이 필요 없는 길로 더해진다 ([42](42-app-jump.md) 2절).
