@@ -13,8 +13,9 @@ extern "C" {
  *
  *   ap/modules/<묶음>/<이름>.c 에 MODULE_DEF 로 자기를 등록한다 (.module 섹션).
  *   이름 (12-project-skeleton.md 2절, 2026-12-12):
- *     파일 : 폴더 이름 = 파일 이름 (common/usb/usb.c, common/log/log.c, imu/imu.c, boot/boot.c).
- *            스레드인지 update 인지는 파일 이름에 넣지 않는다 (폴더가 hw 드라이버와 구분해 준다)
+ *     파일 : 폴더 이름 = 파일 이름 (boot/boot.c, common/dev/dev.c).
+ *            hw · common 에 같은 이름의 파일이 있으면 _mod (common/log/log_mod.c, board/led/led_mod.c, 2026-12-13).
+ *            스레드인지 update 인지는 파일 이름에 넣지 않는다
  *     함수 : .init = xxxModuleInit, .update = xxxModuleUpdate, 스레드 본체 = xxxThread
  *   init()   : 우선순위 순서로 한 번. 스레드가 필요하면 여기서 threadCreate() 로 등록한다.
  *   update() : 스레드가 따로 필요 없는 가벼운 일. apMain 의 moduleUpdate() 가 계속 부른다.

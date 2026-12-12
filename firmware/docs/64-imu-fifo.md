@@ -22,7 +22,7 @@
 | `hw/driver/imu/lsm6ds3tr.c` | `setFifo(wtm)` · `readFifo` · `readTemp`. FIFO 모드 = 스트림(차면 오래된 것부터 덮음), 데시메이션 없음, 온도 · 타임스탬프는 FIFO 에 넣지 않음. 켤 때 · ODR 을 바꿀 때 바이패스로 한 번 비운다. 읽기: 상태 4 B → 패턴이 0 이 아니면 그 표본의 나머지를 버려 경계를 맞춤 → 다 찬 표본만 16 개(192 B)씩 0x3E 부터 연속으로. 넘침이면 FIFO 를 비우고 알린다 |
 | `hw/driver/imu.c` · `imu.h` | `imuSetFifo` · `imuGetFifo` · `imuReadFifo` (표본 + 읽기 전 수위 · 넘침 · 온도 · **마지막 INT1 시각 · 수**). CLI `imu fifo [n]`, `imu info` 에 FIFO 읽기 · 표본 · 넘침 수 |
 | `hw/driver/i2c.c` | DMA 읽기: LPDMA1 채널 0 = I2C2_RX, I2C2 EV · ERR · DMA 인터럽트 우선순위 6. 시간초과면 `Abort_IT`. 쓰기와 스케줄러 전 읽기는 폴링. `i2c info` 에 DMA 읽기 · 시간초과 수 |
-| `ap/modules/board/imu/imu.c` | 스트림을 켜면 FIFO 켬(`wtm` = ODR × 10 ms, 1 ~ 32), 끄면 끔. 깨면 쌓인 것을 다 읽어 `devStreamPush`. 온도는 묶음마다 한 번. CLI `imu_mod info` (wtm · 잰 주기 · 기준점 · 가짜 INT1 · 넘침) |
+| `ap/modules/board/imu/imu_mod.c` | 스트림을 켜면 FIFO 켬(`wtm` = ODR × 10 ms, 1 ~ 32), 끄면 끔. 깨면 쌓인 것을 다 읽어 `devStreamPush`. 온도는 묶음마다 한 번. CLI `imu_mod info` (wtm · 잰 주기 · 기준점 · 가짜 INT1 · 넘침) |
 
 ### 표본 시각 (사용자 질문, 2026-12-13)
 
