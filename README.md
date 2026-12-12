@@ -16,7 +16,13 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz) 보드의 베어메�
 | USB | 컴포짓 CDC 두 채널 — CDC 0 CLI · CDC 1 로그 · 데이터 |
 | 시험 GUI | `baram-xiao-c5` (Rust · egui) — IMU 보기, 확장 핀 모듈을 붙이면 GUI 가 따라 넓어지는 구조 |
 | HAL | STM32C5 HAL2 드라이버 v2.0.0 · TinyUSB 0.21 (NUCLEO-C5A3ZG 에서 가져온다) |
-| 상태 | **문서 · 로드맵 작성** (2026-12-12). 코드는 아직 없다 |
+| 상태 | 부트로더 · USB 업데이트 · 확인과 되돌리기 · IMU 읽기 · 시험 GUI 뼈대 (2026-12-13). 자세한 것은 [firmware/docs/README.md](firmware/docs/README.md) |
+
+## 시험 GUI
+
+`software/baram-xiao-c5` — 실제 보드에 붙은 모습 (로드맵 62, 2026-12-13).
+
+![baram-xiao-c5, 실제 보드](software/baram-xiao-c5/docs/images/62-board-dark.png)
 
 ## 구성
 

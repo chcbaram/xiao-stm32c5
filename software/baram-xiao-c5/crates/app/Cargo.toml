@@ -1,0 +1,17 @@
+[package]
+name = "baram-xiao-c5"
+description = "Retro GUI for the XIAO STM32C5 board: log, device info, (later) CLI terminal, IMU"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+baram-xiao-c5-proto.workspace = true
+baram-xiao-c5-core.workspace = true
+eframe = { version = "0.37", features = ["persistence"] }
+serialport = { version = "4.10", features = ["usbportinfo-interface"] }
+# 개발용 화면 캡처 저장 (dev.rs)
+png = "0.18"
+serde = { version = "1", features = ["derive"] }

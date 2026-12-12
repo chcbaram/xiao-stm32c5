@@ -7,4 +7,32 @@ XIAO STM32C5 시험용 GUI (Rust · eframe/egui). 겉모습과 구조는 baram-c
 - IMU(LSM6DS3TR-C) 데이터를 그래프와 3D 자세 상자로 본다.
 - 확장 핀에 기능(모듈)을 더하면, 보드가 알려 주는 설명만으로 범용 패널 · 파라미터 칸이 생긴다. 더 좋은 화면이 필요하면 `ModulePanel` 하나를 더한다.
 
-아직 코드가 없다. 로드맵 62 에서 채운다. 설계는 [../../firmware/docs/60-gui-architecture.md](../../firmware/docs/60-gui-architecture.md), 규격은 [61-device-protocol.md](../../firmware/docs/61-device-protocol.md).
+## 화면
+
+실제 보드(V261213R32)에 붙은 모습, Dark (62, 2026-12-13). 보드에 아직 DEV_INFO 가 없어(63) MODULES 는 비어 있다.
+
+![실제 보드, Dark](docs/images/62-board-dark.png)
+
+가상 장치, Light. 63 의 DEV_INFO · MOD_LIST 를 흉내 내 모듈 목록이 보인다.
+
+![가상 장치, Light](docs/images/62-virtual-light.png)
+
+## 실행
+
+```bash
+cargo run -p baram-xiao-c5
+```
+
+- 보드(`CAFE:40C5`)를 일련번호로 찾아 CLI · DATA 포트를 묶는다. 연결 줄에서 보드 또는 `VIRTUAL` 을 고른다.
+- 포트를 직접 줄 때: `BARAM_XIAO_C5_PORT=/dev/cu.usbmodemXXXX3`.
+- 화면 캡처: `BARAM_XIAO_C5_SCREENSHOT=/tmp/shot.png BARAM_XIAO_C5_SCREENSHOT_CONNECT=virtual cargo run -p baram-xiao-c5` (`_THEME` · `_LANG` · `_SIZE` · `_MENU` · `_WAIT`, [src/dev.rs](crates/app/src/dev.rs)).
+
+## 검사
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build -p baram-xiao-c5-proto -p baram-xiao-c5-core --target thumbv8m.main-none-eabihf
+```
+
+설계는 [../../firmware/docs/60-gui-architecture.md](../../firmware/docs/60-gui-architecture.md), 규격은 [61-device-protocol.md](../../firmware/docs/61-device-protocol.md), 이번 단계 기록은 [62-gui-skeleton.md](../../firmware/docs/62-gui-skeleton.md).

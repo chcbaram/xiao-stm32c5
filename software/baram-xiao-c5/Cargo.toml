@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/proto", "crates/core", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Hancheol Cho"]
+rust-version = "1.85"
+
+[workspace.dependencies]
+baram-xiao-c5-proto = { path = "crates/proto" }
+baram-xiao-c5-core = { path = "crates/core" }
+
+[profile.release]
+lto = "thin"
+opt-level = 3

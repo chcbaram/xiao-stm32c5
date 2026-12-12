@@ -1,0 +1,11 @@
+[package]
+name = "baram-xiao-c5-proto"
+description = "XIAO STM32C5 USB CDC packet protocol (no_std, no alloc)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+# 규칙: 의존성을 추가하지 않는다. 꼭 필요하면 no_std + no alloc 크레이트만.
+[dependencies]
