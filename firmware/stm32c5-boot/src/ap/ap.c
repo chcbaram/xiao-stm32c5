@@ -84,7 +84,7 @@ void bootUp(void)
 
   if (is_run_fw == true)
   {
-    err_code = bootJumpFirm();         // 돌아오면 실패
+    err_code = bootJumpFirm(); // 돌아오면 실패
     logPrintf("[E_] boot : jump err 0x%04X\n", err_code);
 
     err_code = bootRestoreFirm();

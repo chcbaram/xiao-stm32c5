@@ -128,8 +128,8 @@ void bspDeInit(void)
   {
     uint32_t pre_time = 0;
 
-    ICACHE->FCR = ICACHE_FCR_CBSYENDF;
-    ICACHE->CR |= ICACHE_CR_CACHEINV;
+    ICACHE->FCR  = ICACHE_FCR_CBSYENDF;
+    ICACHE->CR  |= ICACHE_CR_CACHEINV;
     while ((ICACHE->SR & ICACHE_SR_BSYENDF) == 0 && pre_time < 100000U)
     {
       pre_time++;

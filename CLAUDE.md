@@ -29,6 +29,7 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 짐작하지 말고 잰다. 디버거가 없으므로 로그 · CLI · 리셋 원인 · 폴트 기록이 유일한 눈이다. 새 기능에는 확인용 CLI 명령을 같이 만든다.
 - 구조는 NUCLEO-C5A3ZG(`~/hdd/git/NUCLEO-C5A3ZG/firmware/stm32c5-ai`)와 FRDM-IMXRT1186(`~/hdd/git/FRDM-IMXRT1186/firmware`)을 따른다: `main → bspInit → hwInit → apInit → apMain`, `ap/bsp/hw/common/lib` 계층.
 - 주석과 문서는 한국어. 로그 · CLI 출력은 영문.
+- 서식: 커밋 전에 `python3 tools/format_diff.py` — 고친 줄이 든 묶음에만 clang-format. 파일 전체 포맷 금지, `hw_def.h` · 제조사 파일 제외, 코드 안에서는 `// clang-format off/on` ([13](firmware/docs/13-coding-rules.md) 8절, 사용자 결정 2026-12-13).
 - 드라이버 `.c` 의 함수 배치: 맨 위에 static 프로토타입, 그다음 **공개 인터페이스 함수**, 그 아래 static 내부 함수, 맨 끝에 CLI (사용자 요청, 2026-12-12).
 - `static` 은 프로토타입에만 붙이고 함수 본체에는 붙이지 않는다. 프로토타입 없이 정의만 있는 함수만 본체에 `static` (사용자 결정, 2026-12-12, [13](firmware/docs/13-coding-rules.md) 2절).
 - 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 이름 규칙 ([13](firmware/docs/13-coding-rules.md) 코드 규칙, 사용자 결정 2026-12-12 — 목표는 **일관되고 예측 가능한 코드**):

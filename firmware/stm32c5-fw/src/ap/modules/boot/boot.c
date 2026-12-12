@@ -12,7 +12,7 @@
  *   확인은 USB 가 붙고 HW_BOOT_CONFIRM_MS 동안 살아 있을 때 (USB 가 업데이트의 유일한 길이라서).
  *   USB 가 끝내 붙지 않아도 HW_BOOT_CONFIRM_NO_USB_MS 가 지나면 확인한다 (배터리로만 쓸 때).
  */
-#define BOOT_CRC_BUF_SIZE     256       // cmd 스레드 스택에 두지 않는다
+#define BOOT_CRC_BUF_SIZE 256 // cmd 스레드 스택에 두지 않는다
 
 
 #if CLI_USE(HW_BOOT)
@@ -39,7 +39,7 @@ MODULE_DEF(boot)
   .name     = "boot",
   .priority = MODULE_PRI_NORMAL,
   .init     = bootModuleInit,
-  .update   = bootModuleUpdate
+  .update   = bootModuleUpdate,
 };
 
 

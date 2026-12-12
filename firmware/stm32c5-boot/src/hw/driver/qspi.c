@@ -51,13 +51,13 @@
 #define TIMEOUT_BLOCK_MS        4000U
 
 
-static bool is_init  = false;
-static bool is_quad  = false;
-static bool is_mmap  = false;
-static uint32_t prescaler = QSPI_PRESCALER_DEF;
+static bool              is_init   = false;
+static bool              is_quad   = false;
+static bool              is_mmap   = false;
+static uint32_t          prescaler = QSPI_PRESCALER_DEF;
 static hal_xspi_handle_t hxspi;
 #ifdef _USE_HW_RTOS
-static SemaphoreHandle_t mutex_lock = NULL;    // 앱: cmd 스레드(다운로드) · 메인 루프(boot 확인) · CLI 가 같이 쓴다
+static SemaphoreHandle_t mutex_lock = NULL; // 앱: cmd 스레드(다운로드) · 메인 루프(boot 확인) · CLI 가 같이 쓴다
 #endif
 
 #if CLI_USE(HW_QSPI)
@@ -197,7 +197,7 @@ bool qspiErase(uint32_t addr, uint32_t length)
 {
   uint32_t end;
 
-  bool     ret = true;
+  bool ret = true;
 
   if (!qspiCheckRange(addr, length)) return false;
 

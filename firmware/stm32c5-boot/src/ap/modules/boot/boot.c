@@ -16,8 +16,8 @@
  *
  *   부팅 판정은 ap.c 의 bootUp() 이 한다. 슬롯 고르기 · 되돌리기는 stm32h5-w6300 stm32h5-boot 와 같다.
  */
-#define BOOT_COPY_BUF_SIZE    1024      // 쿼드워드(16 B)의 배수
-#define BOOT_CRC_BUF_SIZE     256
+#define BOOT_COPY_BUF_SIZE 1024 // 쿼드워드(16 B)의 배수
+#define BOOT_CRC_BUF_SIZE  256
 
 
 #if CLI_USE(HW_BOOT)
@@ -45,7 +45,7 @@ MODULE_DEF(boot)
 {
   .name     = "boot",
   .priority = MODULE_PRI_NORMAL,
-  .init     = bootModuleInit
+  .init     = bootModuleInit,
 };
 
 

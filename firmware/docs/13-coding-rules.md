@@ -246,3 +246,20 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
 | 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
 | 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 47 에서 reset 카운터 API(`resetGet/SetBootTry` · `resetGet/IncFaultCount` · `resetConfirmBoot`)만 넣었다. 나머지는 필요한 단계에서 |
+
+## 8. 서식 — 바뀐 줄에만 clang-format (2026-12-13)
+
+사용자는 펌웨어를 고칠 때 원하는 부분만 골라 clang-format 을 적용해 왔다. 파일 전체를 한 번에 포맷하지 않는다. Claude 가 손으로 맞추다 빠뜨리는 것(함수 사이 빈 줄 · 줄맞춤 · 중괄호)을 막으려고, **고친 줄에만** 같은 설정을 적용한다.
+
+| 무엇 | 어디 |
+|---|---|
+| 설정 | `stm32c5-boot/.clang-format` · `stm32c5-fw/.clang-format` (같은 파일). nu54v-dk 설정 기반 |
+| 바뀐 줄 포맷 | `python3 tools/format_diff.py` (커밋 전), `--check` 로 차이만 보기, `--base HEAD~1` 처럼 기준 바꾸기 |
+| 코드 안에서 빼기 | `// clang-format off` … `// clang-format on` |
+| 스크립트가 건너뛰는 파일 | `src/lib/` · `src/bsp/device/` · `src/bsp/startup/` · `src/hw/hw_def.h` — 스크립트 안의 `SKIP`. `.clang-format-ignore` 는 쓰지 않는다 (에디터에서 사람이 골라 포맷할 수 있어야 한다, 사용자 지적) |
+
+- 범위는 바뀐 줄이 든 **묶음(위아래 빈 줄까지)** 으로 넓힌다. 바뀐 줄만 하면 한 묶음 안에서 고친 줄만 줄맞춤이 달라진다.
+- nu54v-dk 설정에서 바꾼 것: `AlignTrailingComments` 아래로 잘못 들여쓴 `MaxEmptyLinesToKeep: 4` (clang-format 23 에서 오류)를 꺼내 최상위 값으로, `OverEmptyLines: 4 → 0` (빈 줄 너머 다른 묶음의 주석 위치를 따라가지 않게).
+- 더한 것: `SortIncludes: Never` (include 순서는 13 5절), `BreakBeforeBinaryOperators: NonAssignment` (여러 줄 `||` 조건을 지킨다), `IndentExternBlock: NoIndent` (`extern "C" {` 안을 들여쓰지 않는다), `Macros: MODULE_DEF(x)`.
+- `MODULE_DEF` 의 마지막 항목 뒤에 쉼표를 둔다 (`.update = xxxModuleUpdate,`). 없으면 clang-format 이 `};` 를 앞 줄에 붙인다.
+- 함수 배치 순서 · `static` 위치 · 이름은 clang-format 이 보지 않는다. 2 · 3절대로 손으로 지킨다.
