@@ -15,7 +15,7 @@
  *   RESET      리셋. 상태가 READY 면 부트로더가 새 이미지를 옮긴다
  *   그 밖      ERR_CMD_NO_CMD
  *
- *   주 경로 (46, 40 5절) — 앱은 계속 돌고 USB 도 끊기지 않는다. 외부 플래시 새 이미지 슬롯(QSPI_ADDR_NEW)에 받는다
+ *   주 경로 (46, 40 5절) — 앱은 계속 돌고 USB 도 끊기지 않는다. 외부 플래시 새 이미지 슬롯(FLASH_ADDR_UPDATE)에 받는다
  *     FW_BEGIN   [size][target FW] 상태 RECEIVING
  *     FW_ERASE   슬롯을 크기만큼 지운다
  *     FW_WRITE   [offset][data] 슬롯에. offset 은 16 B 단위 (부트로더와 같은 조각을 쓴다)
@@ -26,6 +26,7 @@
 #define CMD_BOOT_IMG_VER          2         // 부트로더 BootImgType_t 와 같은 값
 #define CMD_BOOT_IMG_TAG          3
 #define CMD_BOOT_WRITE_ALIGN      16        // 부트로더와 같은 조각 (쿼드워드)
+#define CMD_BOOT_WRITE_ADDR       FLASH_ADDR_UPDATE
 
 
 static void    cmdBootInfo(cmd_t *p_cmd);
@@ -112,7 +113,7 @@ void cmdBootInfo(cmd_t *p_cmd)
 
   memset(&info, 0, sizeof(info));
   info.magic         = MAGIC_NUMBER;
-  info.mode          = HW_DEV_MODE;
+  info.mode          = _DEF_DEV_MODE;
   info.boot_addr     = FLASH_ADDR_BOOT;
   info.boot_size     = FLASH_SIZE_BOOT;
   info.firm_addr     = FLASH_ADDR_TAG;
@@ -120,7 +121,7 @@ void cmdBootInfo(cmd_t *p_cmd)
   info.firm_size     = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
   info.tag_size      = FLASH_SIZE_TAG;
   info.max_fw_size   = FLASH_SIZE_FIRM;
-  info.family_id     = HW_UF2_FAMILY_ID;
+  info.family_id     = _DEF_UF2_FAMILY_ID;
   info.cmd_ver       = BOOT_CMD_VER;
   snprintf(info.name,    sizeof(info.name),    "%s", _DEF_BOARD_NAME);
   snprintf(info.version, sizeof(info.version), "%s", _DEF_FIRMWATRE_VERSION);
@@ -166,7 +167,7 @@ void cmdBootFwBegin(cmd_t *p_cmd)
     memcpy(&size, &p_packet->data[0], 4);
     if (p_packet->length >= 5) target = p_packet->data[4];
 
-    if (target != BOOT_TARGET_FW || size == 0 || size > FLASH_SIZE_FIRM || size > QSPI_SIZE_SLOT)
+    if (target != BOOT_TARGET_FW || size == 0 || size > FLASH_SIZE_FIRM || size > FLASH_SIZE_UPDATE)
       err_code = ERR_BOOT_WRONG_RANGE;
   }
 
@@ -204,7 +205,7 @@ void cmdBootFwErase(cmd_t *p_cmd)
   else
   {
     pre_time = millis();
-    if (qspiErase(QSPI_ADDR_NEW, (uint32_t)wr_length) != true)
+    if (flashErase(CMD_BOOT_WRITE_ADDR, (uint32_t)wr_length) != true)
       err_code = ERR_BOOT_FLASH_ERASE;
     logPrintf("[%s] cmd : stage erase %d bytes, %d ms\n", err_code == OK ? "  ":"E_", (int)wr_length, (int)(millis() - pre_time));
   }
@@ -233,7 +234,7 @@ void cmdBootFwWrite(cmd_t *p_cmd)
       err_code = ERR_BOOT_WRONG_RANGE;
     else if (offset > (uint32_t)wr_length || n > (uint32_t)wr_length - offset)
       err_code = ERR_BOOT_WRONG_RANGE;
-    else if (qspiWrite(QSPI_ADDR_NEW + offset, &p_packet->data[4], n) != true)
+    else if (flashWrite(CMD_BOOT_WRITE_ADDR + offset, &p_packet->data[4], n) != true)
       err_code = ERR_BOOT_FLASH_WRITE;
     else if ((offset + n) > wr_index)
       wr_index = offset + n;
@@ -255,13 +256,13 @@ void cmdBootFwEnd(cmd_t *p_cmd)
   // 크기는 슬롯 안 firm_ver_t.firm_size (부트로더 FW_END 와 같다)
   if (wr_length <= 0 || wr_index == 0 || updGetState(&st) != true)
     err_code = ERR_BOOT_WRONG_CMD;
-  else if (qspiRead(QSPI_ADDR_NEW + FLASH_SIZE_VEC, (uint8_t *)&ver, sizeof(ver)) != true)
+  else if (flashRead(CMD_BOOT_WRITE_ADDR + FLASH_SIZE_VEC, (uint8_t *)&ver, sizeof(ver)) != true)
     err_code = ERR_BOOT_FLASH_READ;
   else if (ver.magic_number != VERSION_MAGIC_NUMBER || ver.firm_addr != FLASH_ADDR_FIRM)
     err_code = ERR_BOOT_INVALID_FW;
   else if (ver.firm_size == 0 || ver.firm_size > wr_index)
     err_code = ERR_BOOT_TAG_SIZE;
-  else if (updSlotCrc(QSPI_ADDR_NEW, ver.firm_size, &crc) != true)
+  else if (updCalcCrc(CMD_BOOT_WRITE_ADDR, ver.firm_size, &crc) != true)
     err_code = ERR_BOOT_FLASH_READ;
 
   if (err_code == OK)
@@ -299,7 +300,7 @@ void cmdBootFwVerify(cmd_t *p_cmd)
 
   if (updGetState(&st) != true || st.state != UPD_STATE_READY)
     err_code = ERR_BOOT_INVALID_FW;
-  else if (updSlotCrc(QSPI_ADDR_NEW, st.new_size, &crc) != true)
+  else if (updCalcCrc(CMD_BOOT_WRITE_ADDR, st.new_size, &crc) != true)
     err_code = ERR_BOOT_FLASH_READ;
   else if (crc != st.new_crc)
     err_code = ERR_BOOT_FW_CRC;

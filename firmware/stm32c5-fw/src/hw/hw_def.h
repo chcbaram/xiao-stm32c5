@@ -6,8 +6,10 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R24"
+#define _DEF_FIRMWATRE_VERSION    "V261212R25"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
+#define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
+#define _DEF_DEV_MODE             HW_DEV_MODE_APP
 
 
 #define _HW_DEF_THREAD_MAIN_PRI         osPriorityNormal
@@ -79,25 +81,21 @@
 #define _USE_HW_CMD
 #define      HW_CMD_UART_CH         HW_UART_CH_DATA
 #define      HW_CMD_MAX_DATA_LENGTH 1024
-#define      HW_DEV_MODE            HW_DEV_MODE_APP
-#define      HW_UF2_FAMILY_ID       0x00C5C5C5U
 
 
 //-- Flash Layout (02 2절, 40 2절, 42)
 //   부트로더(stm32c5-boot)와 앱(stm32c5-fw)의 hw_def.h 에서 반드시 같게 둔다
 //
 #define FLASH_ADDR_BOOT             0x08008000U
-#define FLASH_SIZE_BOOT             0x00010000U
+#define FLASH_SIZE_BOOT             (64*1024)
 #define FLASH_ADDR_TAG              0x08018000U
-#define FLASH_SIZE_TAG              0x00002000U
+#define FLASH_SIZE_TAG              (8*1024)
 #define FLASH_ADDR_FIRM             0x0801A000U
-#define FLASH_SIZE_FIRM             (0x080FC000U - FLASH_ADDR_FIRM)
-#define FLASH_SIZE_VEC              0x00000400U
-#define QSPI_ADDR_UPD_A             0x00000000U
-#define QSPI_ADDR_UPD_B             0x00001000U
-#define QSPI_ADDR_NEW               0x00010000U
-#define QSPI_ADDR_BAK               0x00110000U
-#define QSPI_SIZE_SLOT              0x00100000U
+#define FLASH_SIZE_FIRM             (904*1024)
+#define FLASH_SIZE_VEC              (1*1024)
+#define FLASH_ADDR_UPDATE           0x90010000U     // QSPI 0x01_0000
+#define FLASH_ADDR_BACKUP           0x90110000U     // QSPI 0x11_0000
+#define FLASH_SIZE_UPDATE           (1024*1024)
 
 
 //-- CLI

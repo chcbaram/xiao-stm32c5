@@ -190,6 +190,8 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 38 | PC 도구를 저장소 맨 위 `tools/` 에 | 앱 · 부트로더 · GUI 가 같이 쓴다 (12) |
 | 41 · 42 | `download.py` · `cmdproto.py` 구조 | USB CDC 와 LOG 가 섞이는 채널에 맞게 다시 짰다 |
 
+- **업데이트 코드가 내장 · 외장을 가리지 않게** (B261212R12 / V261212R25). 다른 부트로더(h7s · convex · N6)처럼 `flash.c` 가 `qspiGetAddr()`(0x9000_0000)부터는 QSPI 로 넘기고, boot.c · cmd_boot.c 는 `flashXxx(절대 주소)` 만 부른다. 슬롯은 `FLASH_ADDR_UPDATE 0x9001_0000` · `FLASH_ADDR_BACKUP 0x9011_0000` (h7s 이름). 백업 · 적용은 `bootCopy(dst, src, size)` 하나, CRC 는 `updCalcCrc(addr, …)` 하나(앱 영역 · 새 이미지 · 백업 모두). cmd FW_* 받기는 부트로더 `BOOT_WRITE_ADDR = FLASH_ADDR_FIRM`, 앱 `CMD_BOOT_WRITE_ADDR = FLASH_ADDR_UPDATE` 만 다르다. 상태 기록 칸(QSPI 0x00_0000 · 0x00_1000)은 `upd.c` 안으로 — hw_def 에는 파티션 절대 주소만 둔다
+
 ### 보드 확인 — 부트로더 B261212R11 (2026-12-12, 커밋 8dbc292)
 
 `flash-uf2` 로 `0x0800_8000 ~ 0x0801_4830` (51,248 B UF2) 기록. CDC 1 1200 bps 터치 → TinyUF2 드라이브 → 복사, 리셋 버튼 없이.
@@ -206,6 +208,19 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 - `hwinfo info` 의 `Build : 21:12:23` 과 배너의 `Time : 22:33:15` 가 다르다. 각각 `hw_info.c` · `hw.c` 의 `__TIME__` 이라 그 파일이 다시 컴파일된 때다. 빌드 시각을 한곳(예: CMake 정의)에서 받게 고칠 만하다
 - `cmd info` 는 `ch : uart 1 (CDC 1)` (0 부터), `uart info` 는 `_DEF_UART2 : USB CDC 1` (1 부터). 같은 채널을 다른 번호로 보인다
 - 바로 점프에 걸린 시간은 재지 못했다 (점프하면 부트로더 로그가 PC 로 나가지 않는다). 앱이 붙는 데 눈에 띄는 지연은 없었다
+
+### 보드 확인 — B261212R12 · V261212R25 (2026-12-12)
+
+내장 · 외장을 가리지 않는 업데이트 코드(`flash.c` 분기, `bootCopy`, `updCalcCrc`)와 크기 명시(`FLASH_SIZE_FIRM (904*1024)`).
+
+| 확인 | 결과 |
+|---|---|
+| 부트로더 R12 `flash-uf2` | `0x0800_8000 ~ 0x0801_48F0`. 앱 R21 로 바로 점프 |
+| `boot info` 판정 | `TAG (valid) 17 ms` — 전(메모리 직접 CRC) 14 ms. `flashRead` 512 B 조각으로 +3 ms (83 KB) |
+| 0-2 `download.py --direct` | 부트로더가 `BOOT_WRITE_ADDR` 로 받음: 지우기 11 ms, 쓰기 0.46 s (181.5 KB/s), CRC `0x15B6` = PC, 판정 TAG → 점프. 합계 0.56 s |
+| 앱 R25 | `hwinfo info` V261212R25, `reset info` 에 `RESET_BIT_JUMP`, `uart test 2` → `This is cmd port`, `thread info` 다섯 스레드. `Thread Started : CMD · LOG` 는 `logBoot(false)` 뒤라 `log list` 에만 있다 |
+| 0-3 `download.py -v` (주 경로) | 앱이 `flashErase/Write(FLASH_ADDR_UPDATE…)` 로 QSPI 에 받음: 지우기 0.35 s, 쓰기 0.76 s (109.5 KB/s), CRC `0x15B6` → READY → 리셋 → 부트로더 `bootCopy` 백업 · 적용 → 앱 R25 다시 연결 2.2 s. 합계 3.51 s |
+| `upd info` · `upd crc new\|bak` | `last ok (885 ms)`, 새 이미지 `0x9001_0000` · 백업 `0x9011_0000` 모두 85,224 B `0x15B6` (각 51 ms) |
 
 ### 아직 정하지 않은 것
 

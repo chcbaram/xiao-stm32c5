@@ -38,7 +38,7 @@ MEMORY
 
   VECTOR     (rx) : ORIGIN = 0x0801A000, LENGTH = 1K
   VER        (rx) : ORIGIN = 0x0801A400, LENGTH = 1K
-  FLASH      (rx) : ORIGIN = 0x0801A800, LENGTH = 0x080FC000 - 0x0801A800
+  FLASH      (rx) : ORIGIN = 0x0801A800, LENGTH = 904K - 2K
 }
 
 /* Sections */

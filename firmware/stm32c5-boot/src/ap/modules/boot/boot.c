@@ -33,6 +33,7 @@ static void cliCmd(cli_args_t *args);
 static bool bootModuleInit(void);
 static bool bootBackupFirm(upd_state_t *p_st);
 static bool bootCopyFirm(upd_state_t *p_st);
+static bool bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length);
 static bool bootRead(uint32_t addr, void *p_data, uint32_t length);
 
 static uint8_t copy_buf[BOOT_COPY_BUF_SIZE];
@@ -78,8 +79,7 @@ BootImgType_t bootVerifyFirm(void)
   }
 
   // 내장 플래시는 메모리로 바로 읽힌다
-  crc = utilCalcCRC(0, (uint8_t *)FLASH_ADDR_FIRM, tag.fw_size);
-  if (crc != tag.fw_crc)
+  if (updCalcCrc(FLASH_ADDR_FIRM, tag.fw_size, &crc) != true || crc != tag.fw_crc)
   {
     return BOOT_IMG_VER;
   }
@@ -155,16 +155,19 @@ bool bootGetVer(firm_ver_t *p_ver)
 bool bootWriteTag(uint32_t fw_size, uint16_t *p_crc)
 {
   firm_tag_t tag;
+  uint16_t   crc;
 
 
   if (fw_size == 0 || fw_size > FLASH_SIZE_FIRM)
+    return false;
+  if (updCalcCrc(FLASH_ADDR_FIRM, fw_size, &crc) != true)
     return false;
 
   memset(&tag, 0, sizeof(tag));
   tag.magic_number = TAG_MAGIC_NUMBER;
   tag.fw_addr      = FLASH_ADDR_FIRM;
   tag.fw_size      = fw_size;
-  tag.fw_crc       = utilCalcCRC(0, (uint8_t *)FLASH_ADDR_FIRM, fw_size);
+  tag.fw_crc       = crc;
   tag.tag_crc      = utilCalcCRC(0, (uint8_t *)&tag, sizeof(tag) - 4);
 
   if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
@@ -216,7 +219,7 @@ uint16_t bootUpdateFirm(void)
 
   // 슬롯의 새 이미지를 다시 확인한다. 틀리면 지금 앱을 건드리지 않는다
   if (st.new_size == 0 || st.new_size > FLASH_SIZE_FIRM
-      || updSlotCrc(QSPI_ADDR_NEW, st.new_size, &crc) != true || crc != st.new_crc)
+      || updCalcCrc(FLASH_ADDR_UPDATE, st.new_size, &crc) != true || crc != st.new_crc)
   {
     st.state       = UPD_STATE_NONE;
     st.last_result = UPD_RESULT_NEW_CRC;
@@ -266,11 +269,9 @@ bool bootBackupFirm(upd_state_t *p_st)
     return true;
   }
 
-  if (qspiErase(QSPI_ADDR_BAK, tag.fw_size) != true)
+  if (bootCopy(FLASH_ADDR_BACKUP, FLASH_ADDR_FIRM, tag.fw_size) != true)
     return false;
-  if (qspiWrite(QSPI_ADDR_BAK, (const uint8_t *)FLASH_ADDR_FIRM, tag.fw_size) != true)
-    return false;
-  if (updSlotCrc(QSPI_ADDR_BAK, tag.fw_size, &crc) != true || crc != tag.fw_crc)
+  if (updCalcCrc(FLASH_ADDR_BACKUP, tag.fw_size, &crc) != true || crc != tag.fw_crc)
   {
     logPrintf("[E_] boot : backup crc error\n");
     return false;
@@ -284,26 +285,14 @@ bool bootBackupFirm(upd_state_t *p_st)
 
 bool bootCopyFirm(upd_state_t *p_st)
 {
-  uint32_t n;
   uint16_t crc;
 
 
   // TAG 부터 지운다. 옮기다 꺼져도 반쯤 쓴 앱으로 점프하지 않는다
   if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
     return false;
-  if (flashErase(FLASH_ADDR_FIRM, p_st->new_size) != true)
+  if (bootCopy(FLASH_ADDR_FIRM, FLASH_ADDR_UPDATE, p_st->new_size) != true)
     return false;
-
-  for (uint32_t i = 0; i < p_st->new_size; i += n)
-  {
-    n = constrain(p_st->new_size - i, 0, BOOT_COPY_BUF_SIZE);
-    if (qspiRead(QSPI_ADDR_NEW + i, copy_buf, n) != true)
-      return false;
-    if (flashWrite(FLASH_ADDR_FIRM + i, copy_buf, n) != true)
-      return false;
-    if ((i % (8 * BOOT_COPY_BUF_SIZE)) == 0)
-      ledToggle(_DEF_LED1);
-  }
 
   if (bootWriteTag(p_st->new_size, &crc) != true)
     return false;
@@ -312,6 +301,27 @@ bool bootCopyFirm(upd_state_t *p_st)
     logPrintf("[E_] boot : copy crc 0x%04X != 0x%04X\n", crc, (unsigned)p_st->new_crc);
     flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG);
     return false;
+  }
+  return true;
+}
+
+bool bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length)
+{
+  uint32_t n;
+
+
+  if (flashErase(dst_addr, length) != true)
+    return false;
+
+  for (uint32_t i = 0; i < length; i += n)
+  {
+    n = constrain(length - i, 0, BOOT_COPY_BUF_SIZE);
+    if (flashRead(src_addr + i, copy_buf, n) != true)
+      return false;
+    if (flashWrite(dst_addr + i, copy_buf, n) != true)
+      return false;
+    if ((i % (8 * BOOT_COPY_BUF_SIZE)) == 0)
+      ledToggle(_DEF_LED1);
   }
   return true;
 }

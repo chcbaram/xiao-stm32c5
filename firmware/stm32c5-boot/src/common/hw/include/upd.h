@@ -59,7 +59,7 @@ bool updSetState(upd_state_t *p_state);
 const char *updStateStr(uint32_t state);
 const char *updResultStr(uint32_t result);
 
-bool updSlotCrc(uint32_t addr, uint32_t length, uint16_t *p_crc);
+bool updCalcCrc(uint32_t addr, uint32_t length, uint16_t *p_crc);
 
 
 #endif

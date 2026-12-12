@@ -26,6 +26,7 @@
  */
 #define BOOT_READ_MAX             512
 #define BOOT_WRITE_ALIGN          16
+#define BOOT_WRITE_ADDR           FLASH_ADDR_FIRM
 
 
 static void cmdBootInfo(cmd_t *p_cmd);
@@ -120,7 +121,7 @@ void cmdBootInfo(cmd_t *p_cmd)
 
   memset(&info, 0, sizeof(info));
   info.magic         = MAGIC_NUMBER;
-  info.mode          = HW_DEV_MODE;
+  info.mode          = _DEF_DEV_MODE;
   info.boot_addr     = FLASH_ADDR_BOOT;
   info.boot_size     = FLASH_SIZE_BOOT;
   info.firm_addr     = FLASH_ADDR_TAG;
@@ -128,7 +129,7 @@ void cmdBootInfo(cmd_t *p_cmd)
   info.firm_size     = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
   info.tag_size      = FLASH_SIZE_TAG;
   info.max_fw_size   = FLASH_SIZE_FIRM;
-  info.family_id     = HW_UF2_FAMILY_ID;
+  info.family_id     = _DEF_UF2_FAMILY_ID;
   info.cmd_ver       = BOOT_CMD_VER;
   snprintf(info.name,    sizeof(info.name),    "%s", _DEF_BOARD_NAME);
   snprintf(info.version, sizeof(info.version), "%s", _DEF_FIRMWATRE_VERSION);
@@ -219,7 +220,7 @@ void cmdBootFwErase(cmd_t *p_cmd)
   else
   {
     pre_time = millis();
-    if (flashErase(FLASH_ADDR_FIRM, (uint32_t)wr_length) != true)   // 드라이버가 페이지 단위로 넓힌다
+    if (flashErase(BOOT_WRITE_ADDR, (uint32_t)wr_length) != true)   // 드라이버가 페이지 단위로 넓힌다
       err_code = ERR_BOOT_FLASH_ERASE;
     logPrintf("[%s] cmd : fw erase %d bytes, %d ms\n", err_code == OK ? "  ":"E_", (int)wr_length, (int)(millis() - pre_time));
   }
@@ -249,7 +250,7 @@ void cmdBootFwWrite(cmd_t *p_cmd)
       err_code = ERR_BOOT_WRONG_RANGE;
     else if (offset > (uint32_t)wr_length || n > (uint32_t)wr_length - offset)
       err_code = ERR_BOOT_WRONG_RANGE;
-    else if (flashWrite(FLASH_ADDR_FIRM + offset, &p_packet->data[4], n) != true)
+    else if (flashWrite(BOOT_WRITE_ADDR + offset, &p_packet->data[4], n) != true)
       err_code = ERR_BOOT_FLASH_WRITE;
     else if ((offset + n) > wr_index)
       wr_index = offset + n;
@@ -283,8 +284,8 @@ void cmdBootFwRead(cmd_t *p_cmd)
 
     if (target > BOOT_TARGET_BOOT || len > BOOT_READ_MAX || offset > size || len > size - offset)
       err_code = ERR_BOOT_WRONG_RANGE;
-    else
-      memcpy(buf, (const void *)(base + offset), len);
+    else if (flashRead(base + offset, buf, len) != true)
+      err_code = ERR_BOOT_FLASH_READ;
   }
 
   if (err_code == OK)

@@ -1,6 +1,7 @@
 #include "upd.h"
 #include "cli.h"
 #include "qspi.h"
+#include "flash.h"
 #include "util_core.h"
 
 
@@ -14,11 +15,12 @@
  *   읽기  rec_crc 가 맞는 칸 중 seq 가 큰 쪽. 둘 다 깨졌으면 NONE (seq 0)
  *   쓰기  최신이 아닌 칸을 지우고 seq + 1 로 쓴다. 어느 순간 꺼져도 직전 기록 하나는 남는다
  *
- *   QSPI_ADDR_UPD_A  0x00_0000   QSPI_ADDR_NEW  0x01_0000  새 이미지 슬롯 (앱이 받는다)
- *   QSPI_ADDR_UPD_B  0x00_1000   QSPI_ADDR_BAK  0x11_0000  백업 슬롯 (부트로더가 뜬다)
+ * 새 이미지 · 백업 슬롯은 hw_def.h 의 FLASH_ADDR_UPDATE · FLASH_ADDR_BACKUP (QSPI 0x01_0000 · 0x11_0000).
  */
 
 #define UPD_MAGIC           0x20445055U     // "UPD "
+#define UPD_QSPI_ADDR_A     0x00000000U
+#define UPD_QSPI_ADDR_B     0x00001000U
 #define UPD_CRC_BUF_SIZE    512
 
 
@@ -31,7 +33,7 @@ static bool        is_init  = false;
 static upd_state_t upd_cur;
 static int8_t      cur_slot = -1;           // 최신 칸 (0 = A, 1 = B, -1 = 둘 다 없음)
 
-static const uint32_t slot_addr[2] = {QSPI_ADDR_UPD_A, QSPI_ADDR_UPD_B};
+static const uint32_t slot_addr[2] = {UPD_QSPI_ADDR_A, UPD_QSPI_ADDR_B};
 
 static const char *state_str[UPD_STATE_MAX] =
   {
@@ -146,8 +148,8 @@ const char *updResultStr(uint32_t result)
   return result < UPD_RESULT_MAX ? result_str[result] : "?";
 }
 
-// 외부 플래시 [addr, addr + length) 의 CRC-16 (utilCalcCRC, 내장 TAG 와 같은 계산)
-bool updSlotCrc(uint32_t addr, uint32_t length, uint16_t *p_crc)
+// [addr, addr + length) 의 CRC-16 (TAG 와 같은 계산). 내장 · 외장 어디든 (flashRead)
+bool updCalcCrc(uint32_t addr, uint32_t length, uint16_t *p_crc)
 {
   static uint8_t buf[UPD_CRC_BUF_SIZE];     // cmd 스레드 스택(1.5 KB)에 두지 않는다
   uint16_t crc = 0;
@@ -157,7 +159,7 @@ bool updSlotCrc(uint32_t addr, uint32_t length, uint16_t *p_crc)
   for (uint32_t i = 0; i < length; i += n)
   {
     n = constrain(length - i, 0, UPD_CRC_BUF_SIZE);
-    if (qspiRead(addr + i, buf, n) != true)
+    if (flashRead(addr + i, buf, n) != true)
       return false;
     crc = utilCalcCRC(crc, buf, n);
   }
@@ -219,11 +221,11 @@ void cliCmd(cli_args_t *args)
   if (args->argc == 2 && args->isStr(0, "crc"))
   {
     uint16_t crc;
-    uint32_t addr = args->isStr(1, "bak") ? QSPI_ADDR_BAK : QSPI_ADDR_NEW;
+    uint32_t addr = args->isStr(1, "bak") ? FLASH_ADDR_BACKUP : FLASH_ADDR_UPDATE;
     uint32_t size = args->isStr(1, "bak") ? upd_cur.bak_size : upd_cur.new_size;
     uint32_t pre_time = millis();
 
-    if (updSlotCrc(addr, size, &crc))
+    if (updCalcCrc(addr, size, &crc))
       cliPrintf("crc       : 0x%08X %d B  0x%04X  (%d ms)\n", (unsigned)addr, (int)size, crc, (int)(millis() - pre_time));
     else
       cliPrintf("crc       : read fail\n");

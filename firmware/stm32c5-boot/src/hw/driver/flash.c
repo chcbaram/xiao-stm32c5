@@ -4,6 +4,9 @@
 #ifdef _USE_HW_FLASH
 #include "cli.h"
 #include "stm32c5xx_ll_icache.h"
+#ifdef _USE_HW_QSPI
+#include "qspi.h"
+#endif
 
 
 /*
@@ -15,6 +18,8 @@
  *   ③ 지금 돌고 있는 이미지 _fw_flash_begin ~ _fw_flash_end (페이지 단위로 넓힌다) — 자기를 지우면 멈춘다
  *   ④ 플래시 밖, 길이 0, 주소 넘침
  * 부트로더와 앱이 같은 규칙을 쓴다 (부트로더에게 ② · ③ 은 자기 자신).
+ *
+ * qspiGetAddr() (0x9000_0000) 부터는 외부 QSPI 로 넘긴다. 업데이트 코드가 내장 · 외장을 가리지 않고 같은 함수를 쓴다.
  */
 #define FLASH_TINYUF2_BEGIN       0x08000000U
 #define FLASH_TINYUF2_END         0x08008000U     // 이 주소 미만은 절대 건드리지 않는다
@@ -48,6 +53,9 @@ static bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin
 static bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length);
 static bool flashIsUserAddr(uint32_t addr, uint32_t length);
 static void flashInvalidateCache(void);
+#ifdef _USE_HW_QSPI
+static bool flashIsQspi(uint32_t addr, uint32_t length);
+#endif
 
 static bool is_init = false;
 static hal_flash_handle_t hflash;
@@ -115,6 +123,11 @@ bool flashErase(uint32_t addr, uint32_t length)
 {
   bool ret = false;
 
+#ifdef _USE_HW_QSPI
+  if (flashIsQspi(addr, length))
+    return qspiErase(addr - qspiGetAddr(), length);
+#endif
+
   if (is_init != true)
     return false;
 
@@ -165,6 +178,11 @@ bool flashWrite(uint32_t addr, uint8_t *p_data, uint32_t length)
   uint8_t *buf = (uint8_t *)buf_;
   uint32_t offset;
 
+
+#ifdef _USE_HW_QSPI
+  if (flashIsQspi(addr, length))
+    return qspiWrite(addr - qspiGetAddr(), p_data, length);
+#endif
 
   if (is_init != true)
     return false;
@@ -231,17 +249,21 @@ bool flashWrite(uint32_t addr, uint8_t *p_data, uint32_t length)
 
 bool flashRead(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
-  bool ret = true;
-  uint8_t *p_byte = (uint8_t *)addr;
+#ifdef _USE_HW_QSPI
+  if (flashIsQspi(addr, length))
+    return qspiRead(addr - qspiGetAddr(), p_data, length);
+#endif
 
-
-  for (uint32_t i = 0; i < length; i++)
-  {
-    p_data[i] = p_byte[i];
-  }
-
-  return ret;
+  memcpy(p_data, (const void *)addr, length);
+  return true;
 }
+
+#ifdef _USE_HW_QSPI
+bool flashIsQspi(uint32_t addr, uint32_t length)
+{
+  return addr >= qspiGetAddr() && addr - qspiGetAddr() + length <= qspiGetLength();
+}
+#endif
 
 bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end)
 {
