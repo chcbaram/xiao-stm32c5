@@ -9,6 +9,7 @@ extern "C" {
 
 
 #include "led.h"
+#include "osal/thread.h"
 
 
 bool hwInit(void);

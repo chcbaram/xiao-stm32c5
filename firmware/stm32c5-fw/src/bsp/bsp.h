@@ -9,6 +9,7 @@ extern "C" {
 #include "def.h"
 #include "stm32_hal.h"
 #include "handoff.h"
+#include "rtos.h"
 
 
 typedef enum
@@ -30,6 +31,9 @@ typedef struct
   uint32_t sysclk_hz;
 } bsp_clock_t;
 
+
+// 로그. 22 에서 log 모듈이 대신한다. 그 전에는 아무것도 하지 않는다 (bsp.c 의 약한 함수)
+void logPrintf(const char *fmt, ...);
 
 bool bspInit(void);
 const bsp_clock_t *bspGetClock(void);

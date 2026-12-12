@@ -11,7 +11,9 @@
 
 HAL 은 `hal/*.c` 를 모두 컴파일하지만 `bsp/device/stm32c5xx_hal_conf.h` 의 `USE_HAL_*_MODULE` 로 켠 것만 실제 코드가 된다.
 
-앞으로 더할 것: TinyUSB (22), FreeRTOS (26).
+| `FreeRTOS/Source/` | FreeRTOS 커널 (ST 배포) | V10.3.1 (`task.h`) | 커널 `.c`(croutine 제외) · `include/` · `portable/GCC/ARM_CM33_NTZ/non_secure` · `portable/MemMang/heap_4.c` · `CMSIS_RTOS_V2/` · 라이선스 (26) |
+
+앞으로 더할 것: TinyUSB (22).
 
 ## bsp/ 로 가져와 고친 장치 파일
 
@@ -23,4 +25,5 @@ HAL 은 `hal/*.c` 를 모두 컴파일하지만 `bsp/device/stm32c5xx_hal_conf.h
 | `bsp/device/stm32c5xx_it.c` | NUCLEO | `fault.h` 를 `_USE_HW_FAULT` 일 때만 |
 | `bsp/device/syscalls.c` | NUCLEO | `uart` 를 `_USE_HW_UART` 일 때만 |
 | `bsp/device/stm32_external_env.h` | NUCLEO | 그대로 (`HSE_VALUE` 48 MHz — 이 보드와 같다) |
+| `bsp/rtos/FreeRTOSConfig.h` · `cpu_utils.*` | NUCLEO `bsp/rtos/` | `configASSERT` 가 `rtosFatal()` 을 부른다 |
 | `bsp/ldscript/stm32c5-fw.ld` | NUCLEO `STM32C5A3xx_FLASH.ld` | 주소 `0x0800_8000`, 끝 `0x080F_C000` |

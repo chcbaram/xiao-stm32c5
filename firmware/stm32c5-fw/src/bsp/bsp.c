@@ -45,7 +45,19 @@ bool bspInit(void)
 
 void delay(uint32_t ms)
 {
-  HAL_Delay(ms);
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+  {
+    osDelay(ms);
+  }
+  else
+  {
+    HAL_Delay(ms);
+  }
+}
+
+__attribute__((weak)) void logPrintf(const char *fmt, ...)
+{
+  (void)fmt;
 }
 
 void delayUs(uint32_t delay_us)

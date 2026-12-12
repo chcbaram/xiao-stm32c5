@@ -9,13 +9,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` 뼈대 — `0x0800_8000` 에 UF2 로 올려 **LED 점멸 확인** (20), **HSE · LSE 확인** (21, 2026-12-12). TinyUF2 가 넘겨줄 때의 상태를 NO_INIT 에 기록한다(읽기는 22) |
+| 펌웨어 | `stm32c5-fw` 뼈대 — `0x0800_8000` 에 UF2 로 올려 **LED 점멸 확인** (20), **HSE · LSE 확인** (21), **FreeRTOS** (26, 2026-12-12). TinyUF2 가 넘겨줄 때의 상태를 NO_INIT 에 기록한다(읽기는 22) |
 | 확인한 것 | PC 에서 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`, CDC)로 잡힌다. `/dev/cu.usbmodem1412301` (2026-12-12) |
 
 ### 다음 작업
 
-1. **26 FreeRTOS** — NUCLEO 의 구성(CMSIS-RTOS v2, heap_4)을 가져와 `main` 스레드 위에서 `hwInit → apInit → apMain`. 콘솔이 없으니 두 스레드가 다른 주기로 LED 를 깜박이는 것으로 확인한다
-2. 22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
+1. **22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
 3. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
@@ -68,11 +67,11 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 |---|---|---|
 | [20](20-led-blink-uf2.md) | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 기록(`handoff`) | ✅ 2026-12-12 |
 | [21](21-clock.md) | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), **USB 48 MHz = HSE 48 MHz 크리스털**(안 뜨면 HSIDIV3), LSE 32.768 kHz (기다리지 않고 켠다). LED 점멸 횟수로 확인 | ✅ 2026-12-12 |
-| 22 | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그 · 데이터 패킷** ([61](61-device-protocol.md) 2절). USB 일련번호 = 칩 UID (GUI 가 두 포트를 묶는다). 부팅 배너, `hwinfo`, 로그 링 버퍼 | 예정 |
+| 22 | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그 · 데이터 패킷** ([61](61-device-protocol.md) 2절). USB 일련번호 = 칩 UID (GUI 가 두 포트를 묶는다). 부팅 배너, `hwinfo`, 로그 링 버퍼 | 다음 |
 | 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 예정 |
 | 24 | **reset · 폴트 기록** — 리셋 원인, HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력 | 예정 |
 | 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 예정 |
-| 26 | **FreeRTOS** — NUCLEO-C5A3ZG 와 같은 구성(CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈(스레드 등록 · 스택 사용량 CLI), SysTick 공유. **앱에만** — 부트로더는 RTOS 없이 (40). 21 다음, 22 앞에서 한다 | 다음 |
+| [26](26-freertos.md) | **FreeRTOS** — NUCLEO 와 같은 구성(V10.3.1, CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4 64 KB, SysTick 공유). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈, 치명 오류는 LED 10 Hz. **앱에만**. 두 스레드 신호로 LED 확인 | ✅ 2026-12-12 |
 | 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |
 | [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션(내장 · 외부), TAG, **상태 기록**, 머무는 조건, 점프 절차, 외부 플래시 업데이트 · 되돌리기 | 설계 |
 | 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치 (VSCode `down-uf2` 태스크). LED · USB CDC · CLI | 예정 |
@@ -83,7 +82,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 46 | **외부 플래시 업데이트 (주 경로)** — 앱이 CDC 1 로 받아 새 이미지 슬롯에, 상태 기록(4 KB × 2 번갈아), 부트로더가 검증 · 백업 · 옮기기. 옮기다 전원을 끊어 다시 하는지 시험. **VSCode `down-stage` 태스크**가 기본 다운로드가 된다 | 예정 |
 | 47 | **확인과 되돌리기** — 새 앱 `fwConfirm()`, 부팅 횟수 3 회 넘으면 백업으로, 멈춤 대비 워치독(TinyUF2 와 맞는 방식 고르기) | 예정 |
 | 31 | IMU — LSM6DS3TR-C (I2C2, `0x6A`), 인터럽트 PC13 | 예정 |
-| 32 | CAN-FD — FDCAN2 + TCAN3403 (STB PB14), 종단 120 Ω. CLI 로 열기 · 보내기 · 받기 확인 | 예정 |
+| 32 | CAN-FD — FDCAN2 + TCAN3403 (STB PB14), 종단 120 Ω. **버스 상대가 없으므로 루프백으로 시험한다**: ① 내부 루프백(핀을 안 쓴다 — 드라이버 · 필터 · FD/BRS · 비트 타이밍 · 수신 시각), ② 외부 루프백(TX 를 핀으로 내보내며 자기 수신 — 트랜시버 · STB 확인). CLI `can loopback` 으로 보내고 받은 것을 비교 · 개수 · 오류 카운터. 실제 버스 상대(baram-can-studio 보드 등)는 붙일 수 있을 때 | 예정 |
 | 33 | 배터리 전압 — BAT_EN PA15, ADC PA4 (VBAT / 2) | 예정 |
 | 34 | IMU 히터 PWM — PA8 | 예정 |
 | [60](60-gui-architecture.md) | **시험 GUI (설계)** — `baram-xiao-c5`, baram-can-studio 와 같은 레트로 화면 · proto/core/app 크레이트, **확장 세 단계** (스트림 · 파라미터 · 전용 패널), **VT100 CLI 터미널**, **IMU 3D 자세 상자** | 설계 |
