@@ -123,7 +123,8 @@ bool qspiInit(void)
   return true;
 
 fail:
-  logPrintf("[E_] qspiInit() id 0x%02X 0x%02X 0x%02X\n", id[0], id[1], id[2]);
+  logPrintf("[E_] qspiInit()\n");
+  logPrintf("     id 0x%02X 0x%02X 0x%02X\n", id[0], id[1], id[2]);
 #if CLI_USE(HW_QSPI)
   cliAdd("qspi", cliCmd);
 #endif

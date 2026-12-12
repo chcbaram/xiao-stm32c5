@@ -48,10 +48,15 @@ message(STATUS "python (serial tools): ${SERIAL_PYTHON}")
 
 
 # 이 프로젝트의 소스 (lib 는 아래에서 골라 넣는다)
-file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
-  src/main.c
-  src/ap/*.c
+file(GLOB SRC_FILES CONFIGURE_DEPENDS
+  src/*.c
   src/bsp/*.c
+  src/bsp/device/*.c
+  src/bsp/startup/*.c
+  )
+
+file(GLOB_RECURSE SRC_FILES_RECURSE CONFIGURE_DEPENDS
+  src/ap/*.c
   src/common/*.c
   src/hw/*.c
   )
@@ -75,6 +80,7 @@ file(GLOB_RECURSE SRC_FILES_HAL CONFIGURE_DEPENDS
 
 add_executable(${EXECUTABLE}
   ${SRC_FILES}
+  ${SRC_FILES_RECURSE}
   ${TUSB_FILES}
   ${SRC_FILES_HAL}
   )

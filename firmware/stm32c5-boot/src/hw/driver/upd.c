@@ -64,7 +64,11 @@ bool updInit(void)
 
   if (qspiIsInit() != true)
   {
-    logPrintf("[E_] updInit() - no qspi\n");
+    logPrintf("[E_] updInit()\n");
+    logPrintf("     no qspi\n");
+#if CLI_USE(HW_UPD)
+    cliAdd("upd", cliCmd);
+#endif
     return false;
   }
 
@@ -79,7 +83,8 @@ bool updInit(void)
     upd_cur = st[cur_slot];
 
   is_init = true;
-  logPrintf("[  ] updInit() : %s, seq %d, last %s\n",
+  logPrintf("[OK] updInit()\n");
+  logPrintf("     state %s, seq %d, last %s\n",
             updStateStr(upd_cur.state), (int)upd_cur.seq, updResultStr(upd_cur.last_result));
 
 #if CLI_USE(HW_UPD)

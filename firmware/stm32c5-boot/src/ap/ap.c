@@ -14,6 +14,8 @@
 void apInit(void)
 {
   moduleInit();
+
+  logBoot(false);
 }
 
 void apMain(void)

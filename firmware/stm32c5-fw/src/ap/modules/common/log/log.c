@@ -43,6 +43,8 @@ void logThread(void const *arg)
 {
   (void)arg;
 
+  logPrintf("[OK] Thread Started : LOG\n");
+
   while (1)
   {
     logWait(100);

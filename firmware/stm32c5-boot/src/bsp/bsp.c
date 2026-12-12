@@ -49,10 +49,14 @@ void delay(uint32_t ms)
   if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
   {
     osDelay(ms);
-    return;
   }
-#endif
+  else
+  {
+    HAL_Delay(ms);
+  }
+#else
   HAL_Delay(ms);
+#endif
 }
 
 void delayUs(uint32_t delay_us)

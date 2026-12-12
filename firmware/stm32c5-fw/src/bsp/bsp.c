@@ -45,6 +45,7 @@ bool bspInit(void)
 
 void delay(uint32_t ms)
 {
+#ifdef _USE_HW_RTOS
   if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
   {
     osDelay(ms);
@@ -53,6 +54,9 @@ void delay(uint32_t ms)
   {
     HAL_Delay(ms);
   }
+#else
+  HAL_Delay(ms);
+#endif
 }
 
 void delayUs(uint32_t delay_us)

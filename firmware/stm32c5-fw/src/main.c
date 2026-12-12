@@ -2,6 +2,7 @@
 
 
 
+#ifdef _USE_HW_RTOS
 static void mainThread(void *arg);
 
 
@@ -51,3 +52,15 @@ void mainThread(void *arg)
   apInit();
   apMain();
 }
+#else
+int main(void)
+{
+  bspInit();
+
+  hwInit();
+  apInit();
+  apMain();
+
+  return 0;
+}
+#endif

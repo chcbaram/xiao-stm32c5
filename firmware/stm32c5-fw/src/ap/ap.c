@@ -7,6 +7,8 @@ void apInit(void)
 {
   moduleInit();
   threadBegin();
+
+  logBoot(false);
 }
 
 void apMain(void)

@@ -60,6 +60,8 @@ void cmdThread(void const *arg)
 {
   (void)arg;
 
+  logPrintf("[OK] Thread Started : CMD\n");
+
   while (1)
   {
     if (cmdReceivePacket(&cmd) != true)

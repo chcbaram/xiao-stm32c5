@@ -10,7 +10,7 @@
  * 부트로더 (41 ~) — 앱과 독립된 프로젝트. 드라이버는 앱에서 복사해 왔다 (41 1절).
  * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음).
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R9"
+#define _DEF_FIRMWATRE_VERSION    "B261212R10"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 
 
