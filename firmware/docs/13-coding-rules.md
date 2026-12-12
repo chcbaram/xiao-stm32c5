@@ -26,7 +26,7 @@
 | 설정값 | `hw_def.h` 의 `HW_<이름>_…` | `HW_LOG_CH` |
 | 함수 | 모두 `<이름>` 으로 시작, 공개 함수는 `<이름>` + 동작 | `qspiInit` · `qspiRead` · `qspiIsInit` |
 | 초기화 | 공개 `<이름>Init()` 을 `hwInit()` 이 순서대로 부른다 | `hw.c` |
-| 배치 | static 프로토타입 → **공개 함수** → static 내부 함수 → CLI (사용자 요청, 2026-12-12) | `qspi.c` |
+| 배치 | static 프로토타입 → **공개 함수** → static 내부 함수 → CLI (사용자 요청, 2026-12-12). CLI 묶음 안에서는 출력 도움 함수(`cliPrintSlot` 등)를 먼저 두고 **`cliCmd` 가 파일 맨 끝** (사용자 요청, 2026-12-12) | `qspi.c` · `boot.c` |
 | 줄 간격 | 파일 맨 위 선언(프로토타입 · 변수 · 테이블)과 첫 함수 사이만 4 줄. **함수와 함수 사이는 공개 · static 가리지 않고 1 줄** — 기존 프로젝트(FRDM · NUCLEO · W6300 등)와 같다. 다른 프로젝트에서 그대로 가져온 파일(`qbuffer.c` · `syscalls.c` · `cli_gui.c`)은 원본 그대로 둔다 (사용자 결정, 2026-12-12) | `drv_uart.c` |
 | static 표시 | **`static` 은 맨 위 프로토타입에만 붙이고 함수 본체에는 붙이지 않는다** — C 에서 앞의 `static` 선언이 내부 연결을 그대로 준다. 어떤 함수가 내부용인지는 프로토타입 묶음과 배치(static 함수는 공개 함수 아래)로 본다. FRDM `cmd_boot.c` 와 같다. 프로토타입 없이 정의만 있는 함수는 본체에 `static` 을 남긴다 — 빼면 공개 함수가 된다 (사용자 결정, 2026-12-12) | `void cliCmd(cli_args_t *args)`, `uint16_t cmdBootBegin(...)` |
 | 초기화 로그 | `[OK] <이름>Init()` / `[E_] <이름>Init() …`, 아래 줄에 들여 써서 세부 | `[OK] qspiInit()` |
@@ -191,6 +191,9 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 41 · 42 | `download.py` · `cmdproto.py` 구조 | USB CDC 와 LOG 가 섞이는 채널에 맞게 다시 짰다 |
 
 - **업데이트 코드가 내장 · 외장을 가리지 않게** (B261212R12 / V261212R25). 다른 부트로더(h7s · convex · N6)처럼 `flash.c` 가 `qspiGetAddr()`(0x9000_0000)부터는 QSPI 로 넘기고, boot.c · cmd_boot.c 는 `flashXxx(절대 주소)` 만 부른다. 슬롯은 `FLASH_ADDR_UPDATE 0x9001_0000` · `FLASH_ADDR_BACKUP 0x9011_0000` (h7s 이름). 백업 · 적용은 `bootCopy(dst, src, size)` 하나, CRC 는 `updCalcCrc(addr, …)` 하나(앱 영역 · 새 이미지 · 백업 모두). cmd FW_* 받기는 부트로더 `BOOT_WRITE_ADDR = FLASH_ADDR_FIRM`, 앱 `CMD_BOOT_WRITE_ADDR = FLASH_ADDR_UPDATE` 만 다르다. 상태 기록 칸(QSPI 0x00_0000 · 0x00_1000)은 `upd.c` 안으로 — hw_def 에는 파티션 절대 주소만 둔다
+- **#15 백업 레지스터를 rtc 드라이버로** (B261212R13 / V261212R26). 예전 프로젝트 대부분이 부트로더 ↔ 앱 데이터 교환을 rtc 백업 레지스터로 먼저 만든다(사용자). `rtc.c` (앱 · 부트로더 같은 파일): `rtcInit` · `rtcSetReg` · `rtcGetReg` (NUCLEO 이름), CLI `rtc info` · `rtc set reg` · `rtc get info` · `rtc set time/date`. 달력은 앱만(`HW_RTC_CALENDAR`), 원천이 비어 있을 때만 LL 로 LSE 를 골라 백업 도메인 리셋을 피하고 LSE 를 기다리지 않는다 ([24](24-reset-fault.md) 2절). reset.c 는 TAMP 를 직접 만지지 않는다. 번호는 h5 차례로 `RESET_MAGIC 2` · `BOOT_MODE 3` · `RESET_BITS 4` · `RESET_CNT 5` (전에는 28~31). `hwInit` 에서 `rtcInit()` → `resetInit()`
+- **`upd` 상태 기록을 없애고 h5 슬롯으로** (B261212R13 / V261212R26). 예전 프로젝트 어디에도 따로 떨어진 진행 기록이 없었다 — 이 프로젝트에서 새로 설계한 것. stm32h5-w6300 방식: 대칭 슬롯 `FLASH_ADDR_SLOT0 · 1`, 슬롯마다 TAG + `boot_slot_t { seq }`, 요청은 rtc `MODE_BIT_UPDATE`. 슬롯 코드는 앱에 새 `boot` 모듈로(h5 fw 와 같다), 부트로더 boot.c 와 같은 코드. h5 를 옮기며 고친 것: `seq` 차이 비교 · 0 예약 · 메타 crc 확인, 요청은 받은 직후 `RESET` 에서만. 되돌리기 검토 9 가지는 [40](40-boot-architecture.md) 8절 (47)
+- **보드 확인 B261212R13 · V261212R26/R27 (2026-12-12)**: 주 경로 R26 → R27 (슬롯 1, `firm seq 2`, 3.00 s), 옮기다 꺼짐 흉내 → 슬롯으로 살림, `RESET` 만 → 요청 없음, 예비 경로 1.74 s, 달력 동작 · 백업 레지스터 유지. 자세한 것은 [46](46-stage-update.md) 3절 · [24](24-reset-fault.md) 2절
 
 ### 보드 확인 — 부트로더 B261212R11 (2026-12-12, 커밋 8dbc292)
 
@@ -222,6 +225,19 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 0-3 `download.py -v` (주 경로) | 앱이 `flashErase/Write(FLASH_ADDR_UPDATE…)` 로 QSPI 에 받음: 지우기 0.35 s, 쓰기 0.76 s (109.5 KB/s), CRC `0x15B6` → READY → 리셋 → 부트로더 `bootCopy` 백업 · 적용 → 앱 R25 다시 연결 2.2 s. 합계 3.51 s |
 | `upd info` · `upd crc new\|bak` | `last ok (885 ms)`, 새 이미지 `0x9001_0000` · 백업 `0x9011_0000` 모두 85,224 B `0x15B6` (각 51 ms) |
 
+### 보드 확인 — 앱 V261212R25 CLI (0-4, 2026-12-12)
+
+| 명령 | 결과 |
+|---|---|
+| `hwinfo` | 하위 명령 도움말 (info · handoff · clock · ram · swtimer) |
+| `hwinfo handoff` | 부트로더에서 넘어온 상태: `VTOR 0x0801A000`, SysTick 꺼짐, NVIC 켜진 것 없음, **`APB2ENR USB 0`** — `bootJumpFirm()` 안의 `usbDeInit()` 이 USB 클럭까지 끄고 넘긴다 (31). `USB CNTR 0xFFFFFFFF` 는 클럭이 꺼진 블록을 읽은 값. `PRIMASK 1` 은 부트로더가 막고 넘긴 것 |
+| `hwinfo clock` | SYSCLK 144 MHz HSIS, HSE OK, CK48 HSE, LSE READY |
+| `hwinfo swtimer` | 1000 ms 에 1000 틱, 100 ms 루프 10 회 |
+| `uart info` · `upd info` · `cmd info` | 모두 나온다. `cmd info` 의 `uart 1` 과 `uart info` 의 `_DEF_UART2` 가 같은 CDC 1 (번호 셈이 다르다, 위 R11 확인에 적은 것) |
+| `thread info` | 다섯 스레드. `Thread Started : CMD · LOG` 는 `log list` 에 |
+
+`hwinfo ram fill/check` 는 리셋이 끼는 시험이라 이번에는 하지 않았다 (24 에서 확인).
+
 ### 아직 정하지 않은 것
 
 | # | 무엇 | 선택지 |
@@ -229,5 +245,4 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 5 | 배너 줄끝 | 기존처럼 `\r\n` (지금) 또는 다른 로그처럼 `\n`. 지금은 배너만 `\r\n` 이라 프로젝트 안에서 섞였다 |
 | 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
 | 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
-| 15 | 백업 레지스터를 rtc 드라이버(`rtcGetReg`)로 | 지금은 reset 이 TAMP 를 직접. 일이 크다 |
 | 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 필요한 단계(47 등)에서 맞춘다 |

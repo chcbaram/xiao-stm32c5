@@ -10,7 +10,7 @@
  * 부트로더 (41 ~) — 앱과 독립된 프로젝트. 드라이버는 앱에서 복사해 왔다 (41 1절).
  * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음).
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R12"
+#define _DEF_FIRMWATRE_VERSION    "B261212R13"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_BOOT
@@ -19,16 +19,17 @@
 #define _USE_HW_INFO
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
-#define _USE_HW_UPD
 
 #define _USE_HW_LED
 #define      HW_LED_MAX_CH          1                 // USER_LED (PB12, active-low)
 
+#define _USE_HW_RTC
+#define      HW_RTC_RESET_MAGIC     2                 // TAMP 백업 레지스터 번호. 앱과 같아야 한다
+#define      HW_RTC_BOOT_MODE       3
+#define      HW_RTC_RESET_BITS      4
+#define      HW_RTC_RESET_CNT       5
+
 #define _USE_HW_RESET
-#define      HW_RESET_BKP_MAGIC     28                // TAMP 백업 레지스터 번호 (앱과 같다)
-#define      HW_RESET_BKP_REASON    29
-#define      HW_RESET_BKP_BOOT_MODE 30
-#define      HW_RESET_BKP_COUNT     31
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      4
@@ -73,9 +74,10 @@
 #define FLASH_ADDR_FIRM             0x0801A000U
 #define FLASH_SIZE_FIRM             (904*1024)
 #define FLASH_SIZE_VEC              (1*1024)
-#define FLASH_ADDR_UPDATE           0x90010000U     // QSPI 0x01_0000
-#define FLASH_ADDR_BACKUP           0x90110000U     // QSPI 0x11_0000
-#define FLASH_SIZE_UPDATE           (1024*1024)
+#define FLASH_ADDR_SLOT0            0x90010000U     // QSPI 0x01_0000
+#define FLASH_ADDR_SLOT1            0x90110000U     // QSPI 0x11_0000
+#define FLASH_SIZE_SLOT             (1024*1024)
+#define FLASH_SLOT_MAX              2
 
 
 //-- CLI
@@ -83,7 +85,7 @@
 #define _USE_CLI_HW_INFO            1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
-#define _USE_CLI_HW_UPD             1
+#define _USE_CLI_HW_RTC             1
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            1

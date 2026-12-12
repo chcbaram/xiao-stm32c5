@@ -3,7 +3,7 @@
 
 
 #ifdef _USE_HW_RESET
-#include "stm32c5xx_ll_tamp.h"
+#include "rtc.h"
 
 
 /*
@@ -37,15 +37,13 @@
 #if CLI_USE(HW_RESET)
 static void cliCmd(cli_args_t *args);
 #endif
-static uint32_t resetBkpRead(uint32_t index);
-static void resetBkpWrite(uint32_t index, uint32_t data);
 
 static bool     is_init     = false;
 static uint32_t reset_bits  = 0;
 static uint32_t boot_mode   = 0;
 static uint32_t reset_count = 0;
 static bool     is_commit   = false;  // resetCommit() 으로 원인을 기록했다 (= 부트로더에 머문다)
-static uint32_t bkp_snap[LL_TAMP_BKP_NUMBER];
+static uint32_t bkp_snap[RTC_REG_MAX];
 
 static const char *reset_bit_str[RESET_BIT_MAX] =
   {
@@ -71,18 +69,16 @@ bool resetInit(void)
 {
   uint32_t rsr = handoff.rcc_rsr;
   uint32_t reason;
+  uint32_t magic = 0;
 
 
-  // 백업 레지스터는 RTCAPB 클럭과 백업 도메인 쓰기 허용이 있어야 쓴다 (bsp 의 lseStart 가 이미 허용)
-  HAL_PWR_DisableRTCDomainWriteProtection();
-  HAL_RCC_RTCAPB_EnableClock();
-
-  for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
+  for (uint32_t i = 0; i < RTC_REG_MAX; i++)
   {
-    bkp_snap[i] = resetBkpRead(i);
+    rtcGetReg(i, &bkp_snap[i]);
   }
 
-  if (resetBkpRead(HW_RESET_BKP_MAGIC) != RESET_BKP_MAGIC_VALUE)
+  rtcGetReg(HW_RTC_RESET_MAGIC, &magic);
+  if (magic != RESET_BKP_MAGIC_VALUE)
   {
     reset_bits |= (1 << RESET_BIT_POWER);
     reset_count = 0;
@@ -90,9 +86,10 @@ bool resetInit(void)
   }
   else
   {
-    reason      = resetBkpRead(HW_RESET_BKP_REASON);
-    boot_mode   = resetBkpRead(HW_RESET_BKP_BOOT_MODE);
-    reset_count = resetBkpRead(HW_RESET_BKP_COUNT) + 1;
+    rtcGetReg(HW_RTC_RESET_BITS, &reason);
+    rtcGetReg(HW_RTC_BOOT_MODE, &boot_mode);
+    rtcGetReg(HW_RTC_RESET_CNT, &reset_count);
+    reset_count++;
 
     if (reason != 0)
       reset_bits |= reason;
@@ -130,13 +127,11 @@ bool resetInit(void)
 void resetCommit(void)
 {
   // 부트로더에 머물 때만 (42). 앱의 resetInit() 이 하는 기록과 같다
-  HAL_PWR_DisableRTCDomainWriteProtection();
-  HAL_RCC_RTCAPB_EnableClock();
 
-  resetBkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
-  resetBkpWrite(HW_RESET_BKP_REASON, 0);
-  resetBkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
-  resetBkpWrite(HW_RESET_BKP_COUNT, reset_count);
+  rtcSetReg(HW_RTC_RESET_MAGIC, RESET_BKP_MAGIC_VALUE);
+  rtcSetReg(HW_RTC_RESET_BITS, 0);
+  rtcSetReg(HW_RTC_BOOT_MODE, 0);
+  rtcSetReg(HW_RTC_RESET_CNT, reset_count);
   is_commit = true;
 }
 
@@ -151,9 +146,10 @@ void resetLog(void)
 
 void resetMarkReason(uint32_t reset_bit)
 {
-  HAL_PWR_DisableRTCDomainWriteProtection();
-  HAL_RCC_RTCAPB_EnableClock();
-  resetBkpWrite(HW_RESET_BKP_REASON, resetBkpRead(HW_RESET_BKP_REASON) | (1UL << reset_bit));
+  uint32_t reason = 0;
+
+  rtcGetReg(HW_RTC_RESET_BITS, &reason);
+  rtcSetReg(HW_RTC_RESET_BITS, reason | (1UL << reset_bit));
 }
 
 void resetToResetBy(uint32_t reset_bit)
@@ -199,7 +195,7 @@ void resetSetBits(uint32_t data)
 void resetSetBootMode(uint32_t data)
 {
   boot_mode = data;
-  resetBkpWrite(HW_RESET_BKP_BOOT_MODE, data);
+  rtcSetReg(HW_RTC_BOOT_MODE, data);
 }
 
 uint32_t resetGetBootMode(void)
@@ -210,16 +206,6 @@ uint32_t resetGetBootMode(void)
 uint32_t resetGetCount(void)
 {
   return reset_count;
-}
-
-uint32_t resetBkpRead(uint32_t index)
-{
-  return LL_TAMP_BKP_GetRegister(index);
-}
-
-void resetBkpWrite(uint32_t index, uint32_t data)
-{
-  LL_TAMP_BKP_SetRegister(index, data);
 }
 
 
@@ -246,9 +232,11 @@ void cliCmd(cli_args_t *args)
   if (args->argc == 1 && args->isStr(0, "bkp"))
   {
     cliPrintf("TAMP BKPxR  (snapshot at boot / now)\n");
-    for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
+    for (uint32_t i = 0; i < RTC_REG_MAX; i++)
     {
-      uint32_t now = resetBkpRead(i);
+      uint32_t now = 0;
+
+      rtcGetReg(i, &now);
 
       if (bkp_snap[i] != 0 || now != 0)
         cliPrintf("  %2d : 0x%08X / 0x%08X\n", (int)i, (int)bkp_snap[i], (int)now);

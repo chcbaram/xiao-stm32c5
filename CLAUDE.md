@@ -20,7 +20,7 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 ## 보드와 주고받기
 
 - 기록 (UF2): `cmake --build build --target flash-uf2` — 드라이브가 없으면 CDC 1200 bps 터치로 `XIAOC5BOOT` 를 띄운다(44, 리셋 버튼 필요 없음. 보드가 응답하지 않을 때만 리셋 두 번). CLI `reset uf2` 도 같다. 앱 UF2 는 TAG + 앱을 `0x0801_8000` 부터, 부트로더 UF2 는 `0x0800_8000` 에. 앱에서 `reset boot` 로 부트로더에 머문다.
-- 기록 (로드맵 43 이후): USB CDC 다운로드 — `cmake --build build --target flash-cdc` (`tools/download.py`). 앱이 돌고 있으면 앱이 외부 플래시 슬롯에 받고 리셋 뒤 부트로더가 백업 · 옮기기 (46 주 경로). 앱이 없거나 `--direct` 면 부트로더가 바로 받는다 (43). 상태는 CLI `upd info`. 부트로더 자신은 UF2 로만.
+- 기록 (로드맵 43 이후): USB CDC 다운로드 — `cmake --build build --target flash-cdc` (`tools/download.py`). 앱이 돌고 있으면 앱이 외부 플래시 슬롯에 받고 `MODE_BIT_UPDATE` 리셋 뒤 부트로더가 옮긴다 (46 주 경로). 앱이 없거나 `--direct` 면 부트로더가 바로 받는다 (43). 슬롯은 CLI `boot slot`. 부트로더 자신은 UF2 로만.
 - USB 는 컴포짓 CDC 두 채널: **CDC 0 = CLI 전용** (baram-term, 로그를 섞지 않는다), **CDC 1 = 로그 · 데이터 패킷** (GUI · `download.py`, [61](firmware/docs/61-device-protocol.md)). baram-term 이 CLI 포트를 쥐고 있으면 baram-term 스킬로 명령을 보낸다.
 - 보드에 무언가를 쓰기 전에 무엇을 어디에 쓰는지 말하고 시작한다.
 

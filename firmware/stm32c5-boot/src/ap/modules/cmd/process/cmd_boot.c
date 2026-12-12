@@ -164,7 +164,6 @@ void cmdBootFwBegin(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
-  upd_state_t   st;
   uint32_t      size     = 0;
   uint8_t       target   = BOOT_TARGET_FW;
 
@@ -185,13 +184,6 @@ void cmdBootFwBegin(cmd_t *p_cmd)
 
   if (err_code == OK)
   {
-    // 외부 플래시에 받아 둔 새 이미지가 있으면 버린다. 직접 받은 앱을 다음 부팅에 덮어쓰지 않게 (46)
-    if (updGetState(&st) == true && st.state != UPD_STATE_NONE)
-    {
-      st.state = UPD_STATE_NONE;
-      updSetState(&st);
-    }
-
     // TAG 를 먼저 지운다. 전송이 중간에 끊겨도 TAG 가 없어 옛(반쯤 덮인) 앱을 실행하지 않는다
     if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
       err_code = ERR_BOOT_FLASH_ERASE;

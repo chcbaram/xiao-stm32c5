@@ -60,7 +60,7 @@ cmake --build build --target flash-uf2  # 리셋 두 번 → XIAOC5BOOT 에 복�
 
 | 순서 | 판정 | 결과 |
 |---|---|---|
-| ① | 백업 레지스터 30 의 `MODE_BIT_BOOT` (앱 `reset boot`) | 머문다 `stay (boot request)` |
+| ① | 백업 레지스터 `HW_RTC_BOOT_MODE` 의 `MODE_BIT_BOOT` (앱 `reset boot`) | 머문다 `stay (boot request)` |
 | ② | TAG magic · `tag_crc` · `fw_addr` · `fw_size` 범위 → `firm_size == fw_size` → 이미지 CRC → `firm_addr` | 하나라도 틀리면 머문다 `stay (no valid app)` |
 | ③ | 모두 맞음 | `bspJumpToApp(0x0801_A000)` |
 

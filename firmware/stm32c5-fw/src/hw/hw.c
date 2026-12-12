@@ -33,6 +33,7 @@ bool hwInit(void)
 
   logPrintf("\n");
 
+  rtcInit();
   resetInit();
   faultInit();
   threadInit();
@@ -40,7 +41,6 @@ bool hwInit(void)
   uartInit();
   flashInit();
   qspiInit();
-  updInit();
   buttonInit();
   hwInfoInit();
 

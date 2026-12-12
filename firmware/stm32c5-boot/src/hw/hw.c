@@ -31,12 +31,12 @@ bool hwInit(void)
 
   logPrintf("\n");
 
+  rtcInit();
   resetInit();
   swtimerInit();
   uartInit();
   flashInit();
   qspiInit();
-  updInit();
   hwInfoInit();
 
   return true;

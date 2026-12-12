@@ -8,7 +8,6 @@ static void bootUp(void);
 void apInit(void)
 {
   bootUp();
-
   moduleInit();
 
   logBoot(false);
@@ -45,9 +44,9 @@ void bootUp(void)
     logPrintf("[  ] boot : MODE_BIT_BOOT\n");
     is_run_fw = false;
   }
-  if (bootIsUpdate() == true)
+  if (resetGetBootMode() & (1 << MODE_BIT_UPDATE))
   {
-    logPrintf("[  ] boot : update ready\n");
+    logPrintf("[  ] boot : MODE_BIT_UPDATE\n");
     is_update_fw = true;
   }
 
@@ -60,9 +59,14 @@ void bootUp(void)
 
   if (is_run_fw == true)
   {
-    err_code    = bootJumpFirm();         // 돌아오면 실패
-    stay_reason = "no valid app";
+    err_code = bootJumpFirm();         // 돌아오면 실패
     logPrintf("[E_] boot : jump err 0x%04X\n", err_code);
+
+    err_code = bootRestoreFirm();
+    if (err_code == OK)
+      err_code = bootJumpFirm();
+    logPrintf("[E_] boot : restore err 0x%04X\n", err_code);
+    stay_reason = "no valid app";
   }
   else
   {

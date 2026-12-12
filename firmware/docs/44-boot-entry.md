@@ -13,11 +13,11 @@
 | | CDC(어느 채널이든) 1200 bps 로 열었다 닫기 | 같다 | TinyUF2 |
 | | `flash-uf2` (`mkuf2.py --deploy`) | 드라이브가 없으면 CDC 1 에 1200 bps 터치 | — |
 | | 리셋 버튼 빠르게 두 번 | TinyUF2 자신 | TinyUF2 (보드가 응답하지 않을 때) |
-| **우리 부트로더에 머물기** (USB 다운로드) | 앱 CLI `reset boot` | TAMP BKP30 `MODE_BIT_BOOT` | 부트로더 (42) |
+| **우리 부트로더에 머물기** (USB 다운로드) | 앱 CLI `reset boot` | TAMP `HW_RTC_BOOT_MODE` `MODE_BIT_BOOT` | 부트로더 (42) |
 | | cmd `FW_UPDATE` (`download.py` 가 보낸다) | 같다 | 부트로더 (43) |
 | | 앱이 없거나 TAG 가 틀림 | — | 부트로더 |
 | **앱으로** | 그냥 리셋 · 전원 | — | 부트로더가 판정해 점프 |
-| | 부트로더 CLI `boot jump` · cmd `FW_JUMP` | TAMP BKP29 원인 `RESET_BIT_JUMP` | 앱 `resetInit()` |
+| | 부트로더 CLI `boot jump` · cmd `FW_JUMP` | TAMP `HW_RTC_RESET_BITS` 원인 `RESET_BIT_JUMP` | 앱 `resetInit()` |
 | **ROM DFU** | BOOT 버튼 누른 채 리셋 | — | ROM (45 에서) |
 
 - BOOT 버튼은 리셋 때 누르면 ROM 으로 가므로(03 2절) 우리 부트로더 진입에 쓰지 않는다.

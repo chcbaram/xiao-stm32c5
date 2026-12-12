@@ -9,10 +9,10 @@ extern "C" {
 
 
 #include "led.h"
+#include "rtc.h"
 #include "reset.h"
 #include "flash.h"
 #include "qspi.h"
-#include "upd.h"
 #include "swtimer.h"
 #include "uart.h"
 #include "cli.h"

@@ -70,7 +70,7 @@ stm32c5-boot/
 | 항목 | 값 |
 |---|---|
 | 버전 · 이름 | `B261212R3` · `XIAO-C5-BOOT` (`.version` 의 `firm_ver`) |
-| 켜는 것 | HW_INFO · LED 1 · RESET (백업 레지스터 28~31) · FLASH · QSPI · SWTIMER 4 · USB · CDC 2 · UART 2 · LOG(CDC 1) · CLI(명령 24, 기록 4) |
+| 켜는 것 | HW_INFO · LED 1 · RESET (백업 레지스터 2~5, rtc 드라이버. 처음에는 28~31) · FLASH · QSPI · SWTIMER 4 · USB · CDC 2 · UART 2 · LOG(CDC 1) · CLI(명령 24, 기록 4) |
 | USB | VID:PID `CAFE:40C5`, 일련번호 = 칩 UID — **앱과 같다**. 제품 이름만 `XIAO-C5-BOOT` |
 | `hwInit` 순서 | cli → log → 배너 `[ Bootloader Begin... ]` → reset → swtimer → uart → led → flash → qspi → hwInfo → usb → cdc → `logOpen` |
 

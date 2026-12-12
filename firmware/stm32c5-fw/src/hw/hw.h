@@ -10,11 +10,11 @@ extern "C" {
 
 #include "led.h"
 #include "button.h"
+#include "rtc.h"
 #include "reset.h"
 #include "fault.h"
 #include "flash.h"
 #include "qspi.h"
-#include "upd.h"
 #include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"
