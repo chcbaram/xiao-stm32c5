@@ -6,6 +6,7 @@
 #include "log.h"
 #include "i2c.h"
 #include <math.h>
+#include "FreeRTOS.h"
 #ifdef _USE_HW_LSM6DS3TR
 #include "imu/lsm6ds3tr.h"
 #endif
@@ -25,6 +26,7 @@
 #if CLI_USE(HW_IMU)
 static void cliPrintRaw(const imu_raw_t *p_raw);
 static void cliNoise(uint32_t cnt);
+static void cliDump(uint32_t cnt);
 static void cliCmd(cli_args_t *args);
 #endif
 static void imuDrdyCallback(void);
@@ -209,6 +211,57 @@ void cliNoise(uint32_t cnt)
             (int)((mean[6] * imu_config.temp_scale + imu_config.temp_offset) * 1000), (int)(std[6] * imu_config.temp_scale * 1000));
 }
 
+// 원시 표본 내보내기 (PC 에서 FFT): DRDY 마다 n 개를 힙에 모은 뒤 한 줄씩. 모으는 동안은 출력하지 않아 표본을 놓치지 않는다
+//
+void cliDump(uint32_t cnt)
+{
+  imu_raw_t *p_buf;
+  uint32_t   pre_cnt;
+  uint32_t   pre_time;
+  uint32_t   start_us;
+  uint32_t   miss = 0;
+
+
+  if (cnt < 2 || cnt > 2048)
+  {
+    cliPrintf("n : 2 ~ 2048\n");
+    return;
+  }
+  p_buf = pvPortMalloc(cnt * sizeof(imu_raw_t));
+  if (p_buf == NULL)
+  {
+    cliPrintf("no memory\n");
+    return;
+  }
+
+  start_us = micros();
+  for (uint32_t n = 0; n < cnt; n++)
+  {
+    pre_cnt  = int_cnt;
+    pre_time = millis();
+    while (int_cnt == pre_cnt)
+    {
+      if (millis() - pre_time >= 100)
+        break;
+    }
+    if (int_cnt - pre_cnt > 1)
+      miss++;
+    if (!imuRead(&p_buf[n]))
+      memset(&p_buf[n], 0, sizeof(imu_raw_t));
+  }
+
+  cliPrintf("dump %d @ %d Hz, %d us, miss %d\n", (int)cnt, imu_config.odr_hz, (int)(micros() - start_us), (int)miss);
+  cliPrintf("us,ax,ay,az,gx,gy,gz,t\n");
+  for (uint32_t n = 0; n < cnt; n++)
+  {
+    imu_raw_t *p = &p_buf[n];
+
+    cliPrintf("%d,%d,%d,%d,%d,%d,%d,%d\n", (int)(p->time_us - p_buf[0].time_us),
+              p->acc[0], p->acc[1], p->acc[2], p->gyro[0], p->gyro[1], p->gyro[2], p->temp);
+  }
+  vPortFree(p_buf);
+}
+
 void cliCmd(cli_args_t *args)
 {
   bool      ret = false;
@@ -311,6 +364,12 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
+  if (args->argc == 2 && args->isStr(0, "dump"))
+  {
+    cliDump(args->getData(1));
+    ret = true;
+  }
+
   if (!ret)
   {
     cliPrintf("imu info\n");
@@ -318,6 +377,7 @@ void cliCmd(cli_args_t *args)
     cliPrintf("imu show\n");
     cliPrintf("imu rate\n");
     cliPrintf("imu noise [n]  (keep still, default 1000)\n");
+    cliPrintf("imu dump n     (raw csv, n <= 2048)\n");
     cliPrintf("imu odr  12|26|52|104|208|416|833|1660|3330|6660\n");
     cliPrintf("imu acc  2|4|8|16\n");
     cliPrintf("imu gyro 125|250|500|1000|2000\n");

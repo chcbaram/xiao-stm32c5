@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R31"
+#define _DEF_FIRMWATRE_VERSION    "V261213R32"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_APP
