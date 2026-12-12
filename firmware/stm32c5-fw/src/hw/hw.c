@@ -17,7 +17,17 @@ volatile const firm_ver_t firm_ver __attribute__((section(".version"))) =
 bool hwInit(void)
 {
   threadInit();
+  uartInit();
+  cliInit();
+  logInit();
   ledInit();
+  hwInfoInit();
+
+  logPrintf("\n\n[ Firmware Begin... ]\n");
+  logPrintf("Booting..Name \t\t: %s\n", _DEF_BOARD_NAME);
+  logPrintf("Booting..Ver  \t\t: %s\n", _DEF_FIRMWATRE_VERSION);
+  logPrintf("Booting..Clock\t\t: %d Mhz\n", (int)HAL_RCC_GetSYSCLKFreq() / 1000000);
+  logPrintf("Booting..Handoff\t: boot_count %d, RSR 0x%08X\n", (int)handoff.boot_count, (int)handoff.rcc_rsr);
 
   return true;
 }

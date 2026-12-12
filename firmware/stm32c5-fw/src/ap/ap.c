@@ -16,43 +16,45 @@ void apInit(void)
 }
 
 /*
- * USB 가 서기 전의 유일한 표시는 LED 다.
+ * LED 표시 (USB 가 서지 않을 때의 유일한 표시)
  *
  *   1. 빠르게 3 번 (100 ms)            → main 스레드까지 왔다 (20 · 26)
  *   2. 1 초 쉬고, 긴 점멸 N 번 (600 ms) → 클럭 상태 (21)
  *        1: HSE · LSE 정상 / 2: HSE 실패 / 3: LSE 실패 / 4: 둘 다
- *   3. 1 초 쉬고, 1 초 주기             → beat 스레드가 500 ms 마다 신호를 주고
- *                                         main 스레드가 받아서 뒤집는다 (26)
+ *   3. 1 초 주기                       → main 스레드가 돈다 (moduleUpdate 사이사이)
  *   치명 오류 (스택 넘침 · 메모리 부족 · configASSERT): 아주 빠르게(약 10 Hz) 계속
+ *
+ * 22 부터는 CLI(CDC 0)와 로그(CDC 1)가 주된 눈이다. beat 모듈(26 의 임시 시험)은 지웠다.
  */
 void apMain(void)
 {
+  uint32_t pre_time;
+
+
   ledBlinkCount(3, 100, 100);
 
   // LSE 는 처음 켤 때 1~2 초 걸린다. 최대 3 초 기다린다
-  uint32_t pre_time = millis();
+  pre_time = millis();
   while (!bspLseIsReady() && millis() - pre_time < 3000)
   {
+    moduleUpdate();
     delay(10);
   }
+  logPrintf("[%s] LSE %s\n", bspLseIsReady() ? "OK" : "E_", bspLseIsReady() ? "ready" : "not ready");
   delay(1000);
-
   ledBlinkCount(clockCode(), 600, 400);
   delay(1000);
 
-  beatWait(0);   // 앞에서 쌓인 신호는 버린다
+  pre_time = millis();
   while (1)
   {
-    // beat 모듈(스레드)이 신호를 주지 않으면 LED 는 멈춘다
-    if (beatWait(2000))
+    if (millis() - pre_time >= 500)
     {
+      pre_time = millis();
       ledToggle(_DEF_LED1);
     }
-    else
-    {
-      ledBlinkCount(5, 50, 50);   // 신호가 2 초 넘게 안 왔다
-    }
     moduleUpdate();
+    delay(2);
   }
 }
 

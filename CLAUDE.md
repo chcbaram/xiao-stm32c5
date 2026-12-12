@@ -29,7 +29,7 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 짐작하지 말고 잰다. 디버거가 없으므로 로그 · CLI · 리셋 원인 · 폴트 기록이 유일한 눈이다. 새 기능에는 확인용 CLI 명령을 같이 만든다.
 - 구조는 NUCLEO-C5A3ZG(`~/hdd/git/NUCLEO-C5A3ZG/firmware/stm32c5-ai`)와 FRDM-IMXRT1186(`~/hdd/git/FRDM-IMXRT1186/firmware`)을 따른다: `main → bspInit → hwInit → apInit → apMain`, `ap/bsp/hw/common/lib` 계층.
 - 주석과 문서는 한국어. 로그 · CLI 출력은 영문.
-- 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 파일 이름: 기본은 폴더 이름 = 파일 이름, 같은 이름의 hw 드라이버를 감싸는 스레드만 `_task`, CLI 는 `common/cli/cli.c` ([12](firmware/docs/12-project-skeleton.md) 2절).
+- 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 파일 이름: 기본은 폴더 이름 = 파일 이름, 같은 이름의 hw 드라이버를 감싸는 스레드만 `_thread` (`_task` 는 쓰지 않는다), CLI 는 `common/cli/cli.c` ([12](firmware/docs/12-project-skeleton.md) 2절).
 
 ## 시험 GUI (`software/baram-xiao-c5`, 로드맵 60~)
 

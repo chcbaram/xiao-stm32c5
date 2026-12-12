@@ -9,20 +9,21 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` 뼈대 — `0x0800_8000` 에 UF2 로 올려 **LED 점멸 확인** (20), **HSE · LSE 확인** (21), **FreeRTOS** (26, 2026-12-12). TinyUF2 가 넘겨줄 때의 상태를 NO_INIT 에 기록한다(읽기는 22) |
-| 확인한 것 | PC 에서 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`, CDC)로 잡힌다. `/dev/cu.usbmodem1412301` (2026-12-12) |
+| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram`)로 본다 |
+| 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 가 RAM `0x2000_0000` ~ `0x2000_2000` 을 덮는다** (22, 2026-12-12) |
 
 ### 다음 작업
 
-1. **22 USB 컴포짓 CDC 두 채널** (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
+1. **23 버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer
+2. **24 reset · 폴트 기록** — 먼저 **NO_INIT 을 RAM 위쪽으로 옮긴다** (TinyUF2 가 `0x2000_0000` ~ `0x2000_2000` 을 덮는다, [22](22-usb-cli-log.md) 2절). TinyUF2 가 RSR 을 지우므로 리셋 원인은 다른 길로 남긴다
 3. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
 
 | 과제 | 왜 중요한가 | 언제 |
 |---|---|---|
-| TinyUF2 가 점프할 때 남기는 상태 | 클럭 · USB · SysTick · VTOR 를 어떻게 두고 넘기는지 모른다. 우리 코드가 리셋 직후 상태를 가정하면 틀린다 | 20 |
-| TinyUF2 의 RAM 사용 · 더블탭 표시 위치 | 앱에서 TinyUF2 로 들어가는 길(`reset uf2`)과 우리 NO_INIT 영역이 겹치는지에 필요하다 | 44 |
+| ~~TinyUF2 가 점프할 때 남기는 상태~~ | **풀렸다 (22)** — HSIDIV3, SysTick · NVIC · USB 클럭 꺼짐, RSR 지움 ([22](22-usb-cli-log.md) 2절) | ✅ 22 |
+| TinyUF2 의 RAM 사용 · 더블탭 표시 위치 | **RAM 은 쟀다 (22)**: `0x2000_0000` ~ `0x2000_2000` 을 덮고, `0x2001_7E00` ~ `0x2003_FC00` 은 그대로 → NO_INIT 을 옮긴다(24). 더블탭 표시 위치는 아직 — `reset uf2` 에 필요 | 24 · 44 |
 | TinyUF2 가 받아 주는 주소 범위 | Seeed 설정은 앱 자리를 488 KB 로 잡는다. 그보다 뒤 주소를 UF2 로 쓸 수 있는지 모른다 | 20 · 42 |
 | ROM USB DFU 로 들어가지는지 | BOOT 버튼 + 리셋이 유일한 최후 복구 길이다. 옵션 바이트(nSWBOOT0)에 따라 핀을 안 볼 수도 있다 | 45 (일찍 확인해도 된다) |
 | 부트로더 크기 | TinyUSB(CDC 두 채널) · QSPI · 플래시 · cmd 가 64 KB 에 드는지 | 41 · 46 |
@@ -67,9 +68,9 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 |---|---|---|
 | [20](20-led-blink-uf2.md) | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 기록(`handoff`) | ✅ 2026-12-12 |
 | [21](21-clock.md) | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), **USB 48 MHz = HSE 48 MHz 크리스털**(안 뜨면 HSIDIV3), LSE 32.768 kHz (기다리지 않고 켠다). LED 점멸 횟수로 확인 | ✅ 2026-12-12 |
-| 22 | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그 · 데이터 패킷** ([61](61-device-protocol.md) 2절). USB 일련번호 = 칩 UID (GUI 가 두 포트를 묶는다). 부팅 배너, `hwinfo`, 로그 링 버퍼 | 다음 |
-| 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 예정 |
-| 24 | **reset · 폴트 기록** — 리셋 원인, HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력 | 예정 |
+| [22](22-usb-cli-log.md) | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB 0.21 (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**, 일련번호 = 칩 UID. usb · log · cli 스레드, 확인용 CLI(`hw_info.c`), `tools/cdc_log.py`. `handoff` 읽기, **TinyUF2 RAM 사용 측정**, 처리량 935 KB/s. 모듈 파일 이름 `_task` → `_thread` | ✅ 2026-12-12 |
+| 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 다음 |
+| 24 | **reset · 폴트 기록** — **NO_INIT 을 RAM 위쪽으로 옮기기**(22 측정), 리셋 원인(TinyUF2 가 RSR 을 지우므로 다른 길로), HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력, CLI `reset` | 예정 |
 | 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 예정 |
 | [26](26-freertos.md) | **FreeRTOS** — NUCLEO 와 같은 구성(V10.3.1, CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4 64 KB, SysTick 공유). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈, 치명 오류는 LED 10 Hz. **앱에만**. 두 스레드 신호로 LED 확인 | ✅ 2026-12-12 |
 | 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |

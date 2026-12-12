@@ -75,8 +75,8 @@ cmake --build build --target flash-uf2  # 복사
 
 ## 확인 필요
 
-- [ ] `handoff` 기록 내용 — TinyUF2 가 남기는 클럭 · SysTick · 인터럽트 · USB · VTOR · MSP. **22 에서 CLI `handoff` 명령으로 읽는다**
-- [ ] `boot_count` 가 리셋 너머로 느는지 (= TinyUF2 가 `0x2000_0000` 을 덮지 않는지). RAM 전체 무늬 시험도 22 에서 ([02](02-memory-map.md) 4절)
+- [x] `handoff` 기록 내용 — 22 에서 읽었다: HSIDIV3, SysTick · NVIC 꺼짐, USB 클럭 꺼짐, VTOR · MSP 는 우리 값 ([22](22-usb-cli-log.md) 2절)
+- [x] `boot_count` 가 리셋 너머로 느는지 — **늘지 않는다.** TinyUF2 가 `0x2000_0000` ~ `0x2000_2000` 을 덮는다(22 무늬 시험). NO_INIT 을 위로 옮긴다 (24)
 - [ ] TinyUF2 가 `0x0800_8000` 보다 뒤(`0x0801_A000` 등)에도 UF2 로 쓰는지 — 42 전에 작은 UF2 로 시험
 - [ ] 공장 `CURRENT.UF2` 를 다시 복사하면 데모 앱으로 돌아가는지 — 필요할 때
-- [ ] 리셋 원인(RSR)을 TinyUF2 가 지우는지 — 22 · 24
+- [x] 리셋 원인(RSR)을 TinyUF2 가 지우는지 — **지운다** (22 에서 RSR 0). 리셋 원인은 다른 길로 남겨야 한다 (24)

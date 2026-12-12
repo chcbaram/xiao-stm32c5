@@ -45,7 +45,7 @@
 
 ## 확인 필요
 
-- [ ] **HSE 가 정말 48 MHz 인지** — HSERDY 는 발진만 알려 준다. 22 에서 USB 가 CK48 = HSE 로 붙으면 확인된 것으로 본다. 더 보려면 MCO 로 내보내 주파수계로 잰다
+- [x] **HSE 가 정말 48 MHz 인지** — 22 에서 CK48 = HSE 로 USB 가 붙었다 (2026-12-12). 정확한 오차는 MCO 로 내보내 주파수계로
 - [ ] LSE 가 처음 뜨는 데 걸리는 시간 — `bsp_clock_t.lse_ready_ms`, 22 에서 CLI 로 (백업 도메인을 지운 뒤에 재야 의미가 있다)
 - [ ] HSIS 144 MHz 의 실제 오차 — HSE 를 기준으로 타이머로 잴 수 있다. UART · CAN 비트 타이밍에 영향이 있으면 32 에서
-- [ ] TinyUF2 가 HSE · LSE 를 이미 켜 두는지 — 20 의 `handoff.rcc_cr1` 로 22 에서 본다
+- [x] TinyUF2 가 HSE · LSE 를 이미 켜 두는지 — HSE 는 꺼 두고 넘긴다 (`handoff` CR1 `0x22`, 22). LSE 는 백업 도메인이라 우리가 켠 뒤로 계속 돈다

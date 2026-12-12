@@ -49,7 +49,7 @@
 
 ## 확인 필요
 
-- [ ] 스레드별 스택 여유 · CPU 사용률 — 22 에서 `thread info` 로
-- [ ] 힙 64 KB 가 22(TinyUSB · CLI · 로그) 뒤에 얼마나 남는지 — `threadBegin` 로그의 Free Heap
+- [x] 스레드별 스택 여유 — 22 에서 `thread info` 로 보았다 ([22](22-usb-cli-log.md) 2절)
+- [x] 힙 64 KB 가 22 뒤에 얼마나 남는지 — 54992 B
 - [ ] `rtosFatal` 의 원인 문자열을 NO_INIT 에 남겨 다음 부팅에 찍기 — 24
-- [ ] `beat` 스레드는 확인용이다. 22 에서 USB 스레드가 생기면 지운다
+- [x] `beat` 스레드는 22 에서 지웠다

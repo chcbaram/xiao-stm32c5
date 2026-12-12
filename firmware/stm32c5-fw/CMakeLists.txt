@@ -37,6 +37,14 @@ file(GLOB SRC_FILES CONFIGURE_DEPENDS
   src/lib/FreeRTOS/Source/portable/GCC/ARM_CM33_NTZ/non_secure/*.c
   src/lib/FreeRTOS/Source/CMSIS_RTOS_V2/*.c
   src/lib/FreeRTOS/Source/portable/MemMang/heap_4.c
+
+  # TinyUSB 장치 스택 + CDC + STM32 FSDEV 포트 (22) - 호스트 쪽 파일은 넣지 않는다
+  src/lib/tinyusb/src/tusb.c
+  src/lib/tinyusb/src/common/*.c
+  src/lib/tinyusb/src/device/*.c
+  src/lib/tinyusb/src/class/cdc/cdc_device.c
+  src/lib/tinyusb/src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c
+  src/lib/tinyusb/src/portable/st/stm32_fsdev/fsdev_common.c
 )
 
 # 하위폴더에 있는 파일까지 포함한다.
@@ -73,7 +81,12 @@ target_include_directories(${EXECUTABLE} PRIVATE
   src/common/hw/include
   src/hw
   src/hw/driver
+  src/hw/driver/usb
+  src/hw/driver/usb/tinyusb
   src/lib
+
+  # TinyUSB
+  src/lib/tinyusb/src
 
   src/lib/ST/CMSIS/Include
   src/lib/ST/CMSIS/Device/ST/STM32C5xx/Include

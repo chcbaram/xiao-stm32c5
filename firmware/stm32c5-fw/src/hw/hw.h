@@ -10,6 +10,13 @@ extern "C" {
 
 #include "led.h"
 #include "osal/thread.h"
+#include "uart.h"
+#include "cli.h"
+#include "cli_gui.h"
+#include "log.h"
+#include "cdc.h"
+#include "hw_info.h"
+#include "qbuffer.h"
 
 
 bool hwInit(void);

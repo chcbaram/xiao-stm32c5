@@ -82,6 +82,16 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH
 
+  /* 모듈 등록 테이블 (MODULE_DEF, const 라 플래시에 그대로 둔다) */
+  .module :
+  {
+    . = ALIGN(4);
+    _smodule = .;
+    KEEP (*(.module))
+    KEEP (*(.module*))
+    _emodule = .;
+  } >FLASH
+
   .ARM.extab : /* The READONLY keyword is only supported in GCC11 and later, remove it if using GCC10 or earlier. */
   {
     . = ALIGN(4);
@@ -162,12 +172,6 @@ SECTIONS
     *(.RamFunc*)       /* .RamFunc* sections */
 
     . = ALIGN(8);
-    _smodule = .;
-    KEEP (*(.module))
-    KEEP (*(.module*))
-    _emodule = .;
-
-    . = ALIGN(8);
     _edata = .;        /* define a global symbol at data end */
 
   } >RAM AT> FLASH
@@ -216,8 +220,10 @@ SECTIONS
   .noinit(NOLOAD) :
   {
     . = ALIGN(4);
+    _snoinit = .;
     KEEP(*(.noinit))
     . = ALIGN(4);
+    _enoinit = .;
   } >NO_INIT
 
   .fw_flash_end :
