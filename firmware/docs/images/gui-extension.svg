@@ -82,5 +82,5 @@
   <line x1="610" y1="402" x2="678" y2="402" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
 
   <text x="30" y="468" class="s">등록표에 없는 모듈 종류는 늘 범용 패널이 맡는다. 전용 패널도 같은 스트림 · 파라미터 위에 얹는다.</text>
-  <text x="30" y="486" class="s">CDC 0 은 CLI 전용이라 이 그림에 없다 (사람이 baram-term 으로 쓴다).</text>
+  <text x="30" y="486" class="s">CDC 0 은 CLI 전용이라 이 그림에 없다 (GUI 안의 VT100 터미널 패널이 쓴다).</text>
 </svg>
