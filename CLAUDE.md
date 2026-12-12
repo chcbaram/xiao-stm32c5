@@ -36,3 +36,4 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 화면은 보드 종류로 분기하지 않는다. `DEV_INFO` 기능 비트와 모듈 종류(`kind`)만 본다 ([60](firmware/docs/60-gui-architecture.md) 4절).
 - 프로토콜 바이트를 바꾸면 [61](firmware/docs/61-device-protocol.md) 과 `proto` 시험, 펌웨어 헤더를 같이 고친다.
 - 변경 후: `cargo test --workspace` · `cargo clippy --workspace --all-targets -- -D warnings` · no_std 빌드. 화면을 고쳤으면 캡처(`BARAM_XIAO_C5_SCREENSHOT`)로 Dark · Light 를 직접 본다.
+- **README 에 대표 화면을 넣는다** (사용자 요청, 2026-12-12). GUI 가 처음 뜨는 62 부터, 눈에 띄는 기능(터미널 · IMU 3D 상자 · CAN-FD 탭 등)이 들어갈 때마다 그 기능이 **실제로 동작하는 화면**을 캡처해 `software/baram-xiao-c5/docs/images/` 에 두고 저장소 맨 위 `README.md` 와 `software/baram-xiao-c5/README.md` 에 넣는다. 보드가 있으면 실제 보드로, 없으면 가상 장치로 찍고 어느 쪽인지 적는다. 화면이 바뀌면 캡처도 새로 찍는다.

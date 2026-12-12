@@ -88,7 +88,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 34 | IMU 히터 PWM — PA8 | 예정 |
 | [60](60-gui-architecture.md) | **시험 GUI (설계)** — `baram-xiao-c5`, baram-can-studio 와 같은 레트로 화면 · proto/core/app 크레이트, **확장 세 단계** (스트림 · 파라미터 · 전용 패널), **VT100 CLI 터미널**, **IMU 3D 자세 상자** | 설계 |
 | [61](61-device-protocol.md) | **장치 프로토콜 (초안)** — `02 FD` 패킷, 컴포짓 CDC 두 채널, `DEV_INFO` · `MOD_LIST` · 스트림 · 파라미터 · `MOD_CMD` | 초안 |
-| 62 | **GUI 뼈대** — 워크스페이스, 테마 · i18n, 장치 연결, 로그, 가상 장치(IMU 흉내), 화면 캡처 | 예정 |
+| 62 | **GUI 뼈대** — 워크스페이스, 테마 · i18n, 장치 연결, 로그, 가상 장치(IMU 흉내), 화면 캡처. 대표 화면을 캡처해 README 에 넣는다 (이후 GUI 기능마다 갱신) | 예정 |
 | 63 | **펌웨어 dev 모듈** — CDC 1 패킷 처리, `DEV_INFO` · `MOD_LIST`, 시스템 · LED · 버튼 모듈 | 예정 |
 | [64](64-imu-attitude.md) | **IMU 화면 (설계 있음)** — 펌웨어 IMU 모듈(raw 스트림, 31 위에) + 전용 패널: 가속도 · 자이로 그래프, **3D 자세 상자**(XIAO 비율, egui 로 직접 투영), 기본 필터(보완 · Mahony), Yaw 0 · 자이로 보정, 온도 · 히터. **자세는 PC 에서 raw 로 계산** | 예정 |
 | 64b | **자세 필터 시험대** — Madgwick · **ESKF**, 필터 여러 개 동시 비교(유령 상자), GUI 파라미터 조정 · 프리셋, 기록 · 재생(일괄 다시 돌리기), 가상 IMU 정답 · 지표(yaw 흐름 °/분 등), 보정(자이로 · 가속도 6 면 · 히터로 온도 계수 · Allan 분산) | 예정 |
