@@ -15,6 +15,8 @@
 //! | `BARAM_XIAO_C5_SCREENSHOT_MENU` | 펼쳐 둘 메뉴 (File · Device · View · Help), `About` 이면 정보 창 |
 //! | `BARAM_XIAO_C5_SCREENSHOT_CONNECT` | `virtual` 이면 가상 장치에, `board` 면 찾은 첫 보드에 붙여 찍는다 |
 //! | `BARAM_XIAO_C5_SCREENSHOT_WAIT` | 찍기 전에 기다리는 초 (기본 1.5) |
+//! | `BARAM_XIAO_C5_SCREENSHOT_TAB` | 아래 패널 탭 (terminal · log) |
+//! | `BARAM_XIAO_C5_SCREENSHOT_TYPE` | CLI 포트가 열리면 터미널에 칠 글자. `;` 는 Enter (예: `help;imu info;`) |
 //!
 //! 캡처 모드에서는 설정을 저장하지 않는다.
 //! 출처: baram-can-studio `crates/app/src/dev.rs` 의 틀 (변수는 이 앱에 필요한 것만).
@@ -37,6 +39,9 @@ pub struct Shot {
     pub lang: Option<String>,
     pub menu: Option<String>,
     pub connect: Option<String>,
+    pub tab: Option<String>,
+    /// 터미널에 칠 바이트 (CLI 가 열리면 한 번).
+    pub typing: Option<Vec<u8>>,
     wait: Duration,
     size: Option<[f32; 2]>,
     start: Instant,
@@ -54,6 +59,8 @@ impl Shot {
             lang: var("LANG"),
             menu: var("MENU"),
             connect: var("CONNECT"),
+            tab: var("TAB"),
+            typing: var("TYPE").map(|t| t.replace(';', "\r").into_bytes()),
             wait: var("WAIT")
                 .and_then(|v| v.parse::<f64>().ok())
                 .map_or(SETTLE, |s| Duration::from_secs_f64(s.clamp(0.5, 60.0))),

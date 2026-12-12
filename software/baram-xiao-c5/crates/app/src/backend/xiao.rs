@@ -56,7 +56,8 @@ fn group(serial: String, mut ports: Vec<(Option<u8>, String)>) -> Option<Target>
     Some(Target { kind: Kind::Xiao, data, cli, serial })
 }
 
-/// DATA 포트를 연다. (읽기, 쓰기) — 읽기는 수신 스레드가 쓴다.
+/// 포트를 연다 (DATA · CLI 같다). (읽기, 쓰기) — 읽기는 수신 스레드가 쓴다.
+/// 다른 프로그램이 쥐고 있으면 실패한다 (serialport 는 배타로 연다).
 pub fn open(path: &str) -> Result<(Rd, Wr), String> {
     let mut port =
         serialport::new(path, 115_200).timeout(Duration::from_millis(50)).open().map_err(|e| e.to_string())?;

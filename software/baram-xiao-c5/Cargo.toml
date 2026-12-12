@@ -12,6 +12,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 baram-xiao-c5-proto = { path = "crates/proto" }
 baram-xiao-c5-core = { path = "crates/core" }
+vte = { version = "0.15", default-features = false }
 
 [profile.release]
 lto = "thin"

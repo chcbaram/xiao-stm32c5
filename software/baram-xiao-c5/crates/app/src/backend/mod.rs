@@ -4,13 +4,14 @@
 //!
 //! | 백엔드 | 내용 |
 //! |---|---|
-//! | `xiao` | USB CDC 1 (`XIAO-C5 DATA`) 을 연다. CDC 0 (CLI) 은 69 의 터미널이 연다 |
+//! | `xiao` | USB CDC 1 (`XIAO-C5 DATA`) 과 CDC 0 (`XIAO-C5 CLI`) 을 함께 연다. CLI 를 못 열어도(다른 프로그램이 쥠) DATA 는 쓴다 |
 //! | `virtual_dev` | 앱 안의 가짜 보드. 실제 펌웨어와 같은 `proto` 바이트를 만든다 |
 //!
 //! 스레드:
 //! - 화면: `Job` 을 보내고 매 프레임 `Event` 를 비운다. 블로킹 I/O 없음.
 //! - 작업 스레드 (장치 하나): `Job` 을 하나씩. 응답을 기다리는 명령은 여기서만.
 //! - 수신 스레드 (`Link` 가 띄움): 바이트를 패킷으로 잘라 RESP 는 작업 스레드로, LOG 는 `Event` 로.
+//! - CLI 수신 · 송신 스레드 (`CliLink`, 69): 받은 바이트는 `Event::Cli` 로, 화면은 `CliOpened` 의 `Sender` 로 바로 보낸다.
 
 pub mod virtual_dev;
 pub mod xiao;
@@ -46,7 +47,7 @@ pub struct Target {
     pub kind: Kind,
     /// CDC 1 (DATA) 포트 경로. 가상이면 "virtual".
     pub data: String,
-    /// CDC 0 (CLI) 포트 경로 (69 의 터미널이 연다).
+    /// CDC 0 (CLI) 포트 경로. 가상이면 "virtual-cli".
     pub cli: Option<String>,
     /// USB 일련번호 (칩 UID). 다시 꽂아 경로가 바뀌어도 이것으로 찾는다.
     pub serial: String,
@@ -111,6 +112,12 @@ pub enum Event {
     Disconnected,
     /// 포트가 사라졌다 (보드 리셋 · 뽑힘). 자동 다시 연결의 신호.
     Lost(String),
+    /// CLI 포트를 열었다. 터미널 키는 이 `Sender` 로 바로 보낸다 (작업 스레드를 거치지 않는다).
+    CliOpened(Sender<Vec<u8>>),
+    /// CLI 포트에서 받은 바이트.
+    Cli(Vec<u8>),
+    /// CLI 포트를 열지 못했거나 잃었다 (까닭).
+    CliClosed(String),
 }
 
 /// 화면으로 보내고 깨운다. 수신 스레드가 복제해서 쓴다.
@@ -153,6 +160,15 @@ pub fn spawn_worker(repaint: impl Fn() + Send + Sync + 'static, cnt: Arc<Counter
 
 fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
     let mut link: Option<Link> = None;
+    let mut cli: Option<CliLink> = None;
+    let close = |link: &mut Option<Link>, cli: &mut Option<CliLink>| {
+        if let Some(l) = link.take() {
+            l.close();
+        }
+        if let Some(c) = cli.take() {
+            c.close();
+        }
+    };
     while let Ok(job) = jobs.recv() {
         match job {
             Job::Connect(t) | Job::Reconnect(t) if link.is_some() => {
@@ -163,7 +179,8 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
                 match connect(&t, &em, &cnt) {
                     Ok((l, d)) => {
                         link = Some(l);
-                        em.send(Event::Connected(t, Box::new(d)));
+                        em.send(Event::Connected(t.clone(), Box::new(d)));
+                        cli = open_cli(&t, &em);
                     }
                     Err(e) => em.log(Lvl::Err, format!("connect {}: {e}", t.data)),
                 }
@@ -174,25 +191,40 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
                 if let Ok((l, d)) = connect(&t, &em, &cnt) {
                     em.log(Lvl::Ok, format!("reconnected {}", t.data));
                     link = Some(l);
-                    em.send(Event::Connected(t, Box::new(d)));
+                    em.send(Event::Connected(t.clone(), Box::new(d)));
+                    cli = open_cli(&t, &em);
                 }
             }
             Job::Disconnect => {
-                if let Some(l) = link.take() {
-                    l.close();
-                }
+                close(&mut link, &mut cli);
                 em.send(Event::Disconnected);
             }
         }
         // 수신 스레드가 포트를 잃었으면 닫는다 (화면은 Lost 를 받았다)
         if link.as_ref().is_some_and(|l| l.lost()) {
-            if let Some(l) = link.take() {
-                l.close();
-            }
+            close(&mut link, &mut cli);
         }
     }
-    if let Some(l) = link.take() {
-        l.close();
+    close(&mut link, &mut cli);
+}
+
+/// CLI 포트를 연다. 못 열면 까닭을 화면에 알리고 None (DATA 는 그대로 쓴다).
+fn open_cli(t: &Target, em: &Emitter) -> Option<CliLink> {
+    let opened = match (t.kind, t.cli.as_deref()) {
+        (Kind::Virtual, _) => Ok(virtual_dev::open_cli()),
+        (Kind::Xiao, Some(p)) => xiao::open(p).map_err(|e| format!("{p}: {e}")),
+        (Kind::Xiao, None) => Err("no CLI port".into()),
+    };
+    match opened {
+        Ok((rd, wr)) => {
+            let c = CliLink::start(rd, wr, em.clone());
+            em.send(Event::CliOpened(c.tx.clone()));
+            Some(c)
+        }
+        Err(e) => {
+            em.send(Event::CliClosed(e));
+            None
+        }
     }
 }
 
@@ -335,6 +367,70 @@ impl Link {
     fn close(mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(h) = self.reader.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+/// 붙여넣기를 나눠 보내는 크기와 사이 시간 (보드 수신 버퍼를 넘지 않게, 60 7절).
+const CLI_CHUNK: usize = 64;
+const CLI_GAP: Duration = Duration::from_millis(2);
+
+/// CLI 포트 (CDC 0): 바이트를 그대로 주고받는다. 받기 · 보내기 스레드가 하나씩.
+struct CliLink {
+    tx: Sender<Vec<u8>>,
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl CliLink {
+    fn start(mut rd: Rd, mut wr: Wr, em: Emitter) -> Self {
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_r = stop.clone();
+        let reader = thread::Builder::new()
+            .name("cli-rx".into())
+            .spawn(move || {
+                let mut buf = [0u8; 4096];
+                while !stop_r.load(Ordering::Relaxed) {
+                    match rd.read(&mut buf) {
+                        Ok(0) => {}
+                        Ok(n) => em.send(Event::Cli(buf[..n].to_vec())),
+                        Err(e)
+                            if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+                        Err(e) => {
+                            if !stop_r.load(Ordering::Relaxed) {
+                                em.send(Event::CliClosed(e.to_string()));
+                            }
+                            break;
+                        }
+                    }
+                }
+            })
+            .expect("spawn cli-rx");
+        let stop_w = stop.clone();
+        let writer = thread::Builder::new()
+            .name("cli-tx".into())
+            .spawn(move || {
+                while !stop_w.load(Ordering::Relaxed) {
+                    let Ok(b) = rx.recv_timeout(Duration::from_millis(100)) else { continue };
+                    for (i, part) in b.chunks(CLI_CHUNK).enumerate() {
+                        if i > 0 {
+                            thread::sleep(CLI_GAP);
+                        }
+                        if wr.write_all(part).and_then(|_| wr.flush()).is_err() {
+                            return;
+                        }
+                    }
+                }
+            })
+            .expect("spawn cli-tx");
+        Self { tx, stop, threads: vec![reader, writer] }
+    }
+
+    fn close(self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for h in self.threads {
             let _ = h.join();
         }
     }

@@ -523,6 +523,50 @@ fn paint_icon(painter: &egui::Painter, btn: egui::Rect, icon: BarIcon, hovered: 
     }
 }
 
+/// 탭이 있는 구역 제목 막대 (아래 패널의 터미널 · 로그). `section` 과 같은 막대에 제목을 나란히 놓는다.
+/// 고른 탭은 밝은 글자 + 밑줄, 나머지는 흐리게. 오른쪽 끝 아이콘은 `section_with_icons` 와 같다. 눌린 아이콘 번호.
+pub fn section_tabs(ui: &mut egui::Ui, tabs: &[&str], cur: &mut usize, icons: &[(BarIcon, &str)]) -> Option<usize> {
+    let p = pal(ui);
+    let font = TextStyle::Body.resolve(ui.style());
+    let h = ui.text_style_height(&TextStyle::Body) + 6.0;
+    let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
+    ui.painter().rect_filled(bar, CornerRadius::ZERO, p.head_bg);
+    ui.painter().rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(3.0, h)), CornerRadius::ZERO, p.info);
+    let mut x = bar.left() + TEXT_INSET;
+    for (i, title) in tabs.iter().enumerate() {
+        let on = i == *cur;
+        let galley = ui.painter().layout_no_wrap(title.to_uppercase(), font.clone(), if on { p.head } else { p.dim });
+        let r = egui::Rect::from_min_max(
+            egui::pos2(x - 4.0, bar.top()),
+            egui::pos2(x + galley.size().x + 4.0, bar.bottom()),
+        );
+        let resp = ui.interact(r, ui.scope_id().with(("tab", i)), egui::Sense::click());
+        if resp.hovered() && !on {
+            ui.painter().rect_filled(r, CornerRadius::ZERO, p.hover_bg);
+        }
+        if resp.clicked() {
+            *cur = i;
+        }
+        let y = bar.center().y - galley.size().y / 2.0;
+        ui.painter().galley(egui::pos2(x, y), galley.clone(), p.head);
+        if on {
+            let u = egui::Rect::from_min_max(egui::pos2(r.left(), bar.bottom() - 2.0), r.right_bottom());
+            ui.painter().rect_filled(u, CornerRadius::ZERO, p.info);
+        }
+        x = r.right() + TEXT_INSET * 2.0;
+    }
+    let mut hit = None;
+    for (k, (icon, tip)) in icons.iter().enumerate() {
+        let btn = egui::Rect::from_min_size(egui::pos2(bar.right() - h * (k + 1) as f32, bar.top()), egui::vec2(h, h));
+        let resp = ui.interact(btn, ui.scope_id().with(("tab_icon", k)), egui::Sense::click()).on_hover_text(*tip);
+        if resp.clicked() {
+            hit = Some(k);
+        }
+        paint_icon(ui.painter(), btn, *icon, resp.hovered(), &p);
+    }
+    hit
+}
+
 /// 구역 제목 + 오른쪽 끝 × (패널 숨기기). 눌렸으면 true. 다시 켜는 곳은 보기 메뉴.
 pub fn section_closable(ui: &mut egui::Ui, title: &str, tip: &str) -> bool {
     section_with_icons(ui, title, &[(BarIcon::Close, tip)]).is_some()
@@ -837,4 +881,61 @@ pub fn remove_button(
 /// 글자 크기 배율 (기본 14 px = 1). 고정 폭(표 열 · 패널 최소)을 글자 크기에 맞출 때.
 pub fn zoom(ui: &egui::Ui) -> f32 {
     egui::TextStyle::Body.resolve(ui.style()).size / 14.0
+}
+
+/// 터미널 16 색 (ANSI 0~15). 원색 대신 테마에 맞게 누그러뜨린 색 — 흰색 · 검정은 바탕에 묻히지 않게 회색으로.
+pub fn term_color(ui: &egui::Ui, idx: u8) -> Color32 {
+    const DARK_A: [Color32; 16] = [
+        c(85, 85, 85),
+        c(220, 110, 100),
+        c(80, 200, 140),
+        c(220, 190, 100),
+        c(100, 160, 230),
+        c(200, 130, 210),
+        c(110, 200, 200),
+        c(200, 200, 200),
+        c(130, 130, 130),
+        c(240, 140, 130),
+        c(120, 225, 170),
+        c(240, 215, 130),
+        c(140, 190, 245),
+        c(225, 160, 235),
+        c(150, 225, 225),
+        c(235, 235, 235),
+    ];
+    const LIGHT_A: [Color32; 16] = [
+        c(40, 40, 40),
+        c(180, 40, 30),
+        c(0, 125, 70),
+        c(150, 100, 0),
+        c(0, 90, 170),
+        c(150, 40, 140),
+        c(0, 120, 120),
+        c(120, 120, 120),
+        c(90, 90, 90),
+        c(200, 60, 50),
+        c(0, 150, 90),
+        c(175, 125, 0),
+        c(30, 110, 200),
+        c(175, 60, 165),
+        c(0, 145, 145),
+        c(60, 60, 60),
+    ];
+    match idx {
+        0..=15 => (if pal(ui).dark { DARK_A } else { LIGHT_A })[idx as usize],
+        16..=231 => {
+            const L: [u8; 6] = [0, 95, 135, 175, 215, 255];
+            let i = idx - 16;
+            c(L[(i / 36) as usize], L[(i / 6 % 6) as usize], L[(i % 6) as usize])
+        }
+        _ => {
+            let g = 8 + 10 * (idx - 232);
+            c(g, g, g)
+        }
+    }
+}
+
+/// 터미널 RGB 색 (`ESC[38;2;r;g;bm`). 받은 그대로.
+pub fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    c(r, g, b)
 }

@@ -1,6 +1,6 @@
 [package]
 name = "baram-xiao-c5-core"
-description = "baram-xiao-c5 UI-independent model: log buffer, (later) terminal, time series, attitude (no_std + alloc)"
+description = "baram-xiao-c5 UI-independent model: log buffer, terminal, time series, attitude (no_std + alloc)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,4 +8,6 @@ authors.workspace = true
 rust-version.workspace = true
 
 # 규칙: std 와 GUI 크레이트에 의존하지 않는다. alloc 까지만.
+# vte: VT 해석기 (alacritty, no_std) — 60 7절
 [dependencies]
+vte.workspace = true

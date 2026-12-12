@@ -1,0 +1,38 @@
+{
+  // 저장소 맨 위를 열었을 때 쓰는 태스크. 펌웨어 태스크는 firmware/stm32c5-fw · stm32c5-boot 의 .vscode 에 있다
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // 시험 GUI 실행 (로드맵 62~, software/baram-xiao-c5)
+      "label": "gui-run",
+      "type": "shell",
+      "command": "cargo run -p baram-xiao-c5",
+      "options": { "cwd": "${workspaceFolder}/software/baram-xiao-c5" },
+      "problemMatcher": ["$rustc"],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      // 릴리스 빌드로 실행 (스트림 · 그래프가 무거울 때)
+      "label": "gui-run-release",
+      "type": "shell",
+      "command": "cargo run --release -p baram-xiao-c5",
+      "options": { "cwd": "${workspaceFolder}/software/baram-xiao-c5" },
+      "problemMatcher": ["$rustc"],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      // 변경 후 검사: 시험 · clippy · no_std 빌드 (CLAUDE.md 시험 GUI 규칙)
+      "label": "gui-check",
+      "type": "shell",
+      "command": "cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo build -p baram-xiao-c5-proto -p baram-xiao-c5-core --target thumbv8m.main-none-eabihf",
+      "options": { "cwd": "${workspaceFolder}/software/baram-xiao-c5" },
+      "problemMatcher": ["$rustc"]
+    }
+  ]
+}

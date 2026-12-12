@@ -10,7 +10,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 우리 부트로더 `0x0800_8000` → TAG `0x0801_8000` 확인 → 앱 `0x0801_A000` ([03](03-boot-chain.md) · [42](42-app-jump.md)) |
 | 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12), **I2C · IMU LSM6DS3TR-C — raw 가속도 · 자이로 · 온도, INT1 로 ODR 확인** (31, 2026-12-13). **부트로더 `stm32c5-boot`** (B261213R15, 49 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44). **주 경로**: 앱이 외부 플래시 슬롯에 받고 `MODE_BIT_UPDATE` 리셋 뒤 부트로더가 옮긴다 — `download.py` 의 기본 (46, 2026-12-12, h5 슬롯 방식으로 다시 만듦). **새 앱은 USB 가 붙고 10 s 살면 슬롯에 확인 표시, 확인 전 리셋이 3 번을 넘으면 오래된 슬롯으로 되돌리고, 확인된 앱의 폴트 3 번은 부트로더에 머문다. 앱은 워치독(IWDG 4 s)을 켠다** (47, 2026-12-13). 이제 디버거 대신 CLI(`hwinfo` [`info` · `handoff` · `clock` · `ram` · `swtimer`] · `thread` · `module` · `usb` · `uart` · `log` · `md` · `button` · `reset` · `fault` · `flash` · `qspi` · `rtc` · `boot` · `wdg` · `assert` · `i2c` · `imu` · `lsm6ds3tr` · `heater`)로 본다 |
-| 시험 GUI | `software/baram-xiao-c5` (Rust · egui) — 보드를 일련번호로 찾아 DATA(CDC 1)에 붙고 INFO · VERSION · 로그를 본다. 가상 장치로 보드 없이도 돈다 (62, 2026-12-13) |
+| 시험 GUI | `software/baram-xiao-c5` (Rust · egui) — 보드를 일련번호로 찾아 DATA(CDC 1)에 붙고 INFO · VERSION · 로그를 본다 (62). **CLI(CDC 0)도 GUI 안의 터미널로 — baram-term 없이** (69). 가상 장치로 보드 없이도 돈다 (2026-12-13) |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
@@ -24,8 +24,9 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 1. ~~47 확인과 되돌리기 · 워치독~~ **보드 확인 (2026-12-13, B261213R15 · V261213R29)** — [47](47-confirm-rollback.md). 시험하지 않은 것은 47 "확인 필요"
 2. ~~31 IMU~~ **보드 확인 (2026-12-13, V261213R30)** — [31](31-imu.md). FIFO 는 64 에서. **자이로 · 온도 노이즈가 크다** — 히터 PA8 · I2C · 자이로 구동은 지웠다(2026-12-13, V261213R32, `imu noise` · `imu dump` · `heater`). 스피커 진동은 조금만 보탠다(FFT, `imu dump`). USB 포트 · 레지스터 설정(Zephyr · ST 예제 · Seeed)도 아니다. 자이로는 데이터시트의 15 ~ 150 배, 가속도는 거의 정상. 남은 의심은 보드 안쪽(IMU 전원 · 칩) — 배터리 노트북 · 다른 보드 · 스코프로 가른다. 64 는 104 ~ 208 Hz + LPF 를 기본으로, FIFO 읽기와 비교 (31 확인 필요)
 3. ~~62 GUI 뼈대~~ **실제 보드 확인 (2026-12-13, V261213R32)** — [62](62-gui-skeleton.md). DATA 포트로 INFO · VERSION · 로그를 받는다. 확인 못한 것은 62 "확인 필요"
-4. **69 GUI CLI 터미널** — 로드맵 순서 (아래 "순서 근거": 31 · 62 · 69 · 63 · 64 …)
-5. 이후는 아래 로드맵 순서대로
+4. ~~69 GUI CLI 터미널~~ **실제 보드 확인 (2026-12-13, V261213R32)** — [69](69-gui-terminal.md). baram-term 없이 GUI 안에서 CLI. 키보드 · 한글 입력 · 선택 · 다시 연결은 손으로 확인 필요 (69 "확인 필요")
+5. **63 펌웨어 dev 모듈** — CDC 1 의 `DEV_INFO` · `MOD_LIST` (가상 장치는 이미 흉내 냄). 로드맵 순서 (아래 "순서 근거": 31 · 62 · 69 · 63 · 64 …)
+6. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
 
@@ -108,7 +109,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 66b | **GUI CAN-FD 탭** — baram-can-studio 의 간소판: 포트 설정(모드 · 비트레이트 · FD/BRS · STB) · 버스 상태 · 트레이스 · 송신(한 번 · 주기). 명령 페이로드를 baram-can-studio 와 같게 두고(번호만 `0x0300` 대역) `baram-can-proto` · `baram-can-core` 를 그대로 쓴다 ([60](60-gui-architecture.md) 9절) | 예정 |
 | 67 | **GUI 펌웨어 업데이트** — 46 의 주 경로(앱에 보내기), 진행 표시, 다시 붙은 판 확인 · 되돌림 알림. 앱이 없으면 43 예비 경로 | 예정 |
 | 68 | **외부 제어 `ctl`** — 떠 있는 GUI 를 스크립트 · Claude 가 다룬다 (보드 시험 자동화), `ctl cli` | 예정 |
-| 69 | **GUI CLI 터미널** — CDC 0 을 GUI 안에서. VT100 해석(`vte`) + 우리 화면 모델, baram-term 과 같은 키 매핑, 스크롤백 · 선택 · 복사 · 강조 · 다시 연결. 별도 시리얼 터미널이 필요 없다 | 예정 |
+| [69](69-gui-terminal.md) | **GUI CLI 터미널** — CDC 0 을 GUI 안에서. `vte` + 우리 화면 모델(`core::term`, 스크롤백 10,000 줄), 60 7절 키 매핑 + 한글 → 영문 키, 선택 · 복사 · 붙여넣기(나눠 보냄), `[OK]` 등 강조, 다시 연결 표시, 포트를 다른 프로그램이 쥐면 `BUSY`. 아래 패널 TERMINAL · LOG 탭. 가상 장치에 가짜 CLI | ✅ 2026-12-13 |
 | ~~90~~ | TinyUF2 교체 · 쓰기 보호(WRP) | **보류** — 복구 수단을 줄인다. 45 결과를 보고 다시 정한다 |
 
 ### 순서 근거

@@ -7,6 +7,7 @@ mod app;
 mod backend;
 mod dev;
 mod i18n;
+mod panels;
 mod theme;
 
 fn main() -> eframe::Result {

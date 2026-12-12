@@ -7,7 +7,7 @@
 //! │ 상태 · 포트 · 판  │                                                    │
 //! ├ MODULES ──────────┤                                                    │
 //! │ (63 부터)         │                                                    │
-//! ├ LOG (보드 LOG 패킷 + 앱) ─────────────────────────────────────────── × ┤
+//! ├ TERMINAL (CDC 0, 69) │ LOG (보드 LOG 패킷 + 앱) ────────────────── × ┤
 //! ├ 상태 줄 ───────────────────────────────────────────────────────────────┤
 //! ```
 //!
@@ -26,6 +26,7 @@ use eframe::egui::{self, RichText};
 use crate::backend::{self, Counters, DevDesc, Event, Job, Kind, Lvl, Target};
 use crate::dev as shot;
 use crate::i18n::{self, Tr};
+use crate::panels::terminal::{Port, Terminal};
 use crate::theme::{self, Tone};
 
 const KEY: &str = "settings";
@@ -40,7 +41,11 @@ struct Settings {
     theme: String,
     font_px: f32,
     lang: String,
-    show_log: bool,
+    /// 아래 패널 (터미널 · 로그).
+    #[serde(alias = "show_log")]
+    show_bottom: bool,
+    /// 아래 패널의 탭: 0 터미널, 1 로그.
+    bottom_tab: usize,
     auto_reconnect: bool,
     /// 마지막에 붙은 보드의 일련번호 (다음 실행 때 목록에서 먼저 고른다).
     last_serial: String,
@@ -52,7 +57,8 @@ impl Default for Settings {
             theme: "dark".into(),
             font_px: 14.0,
             lang: "en".into(),
-            show_log: true,
+            show_bottom: true,
+            bottom_tab: 0,
             auto_reconnect: true,
             last_serial: String::new(),
         }
@@ -99,6 +105,7 @@ pub struct App {
     /// 붙은 (또는 잃은) 장치.
     cur: Option<(Target, Box<DevDesc>)>,
     log: LogBuf,
+    term: Terminal,
     start: Instant,
     last_try: Instant,
     /// 초당 받은 바이트 (상태 줄): (지난 표본 시각, 그때 rx, 속도).
@@ -121,6 +128,12 @@ impl App {
             if let Some(l) = &sh.lang {
                 s.lang = l.clone();
             }
+            match sh.tab.as_deref() {
+                Some("log") => s.bottom_tab = 1,
+                Some(_) => s.bottom_tab = 0,
+                None => {}
+            }
+            s.show_bottom = true;
         }
         s.theme = theme::by_name(&s.theme).name.into();
         theme::install_fonts(&cc.egui_ctx);
@@ -138,6 +151,7 @@ impl App {
             state: State::Offline,
             cur: None,
             log: LogBuf::new(LOG_CAP),
+            term: Terminal::new(),
             start: now,
             last_try: now,
             rate: (now, 0, 0.0),
@@ -221,12 +235,28 @@ impl App {
                     }
                     self.state = State::Offline;
                     self.cur = None;
+                    self.term.detached();
                 }
                 Event::Lost(why) => {
                     self.log.flush_board(now);
                     self.app_log(Lvl::Warn, &format!("port lost: {why}"));
                     self.state = State::Lost;
                     self.last_try = Instant::now();
+                    self.term.detached();
+                }
+                Event::CliOpened(tx) => {
+                    self.term.opened(tx.clone());
+                    if let Some(b) = self.shot.as_mut().and_then(|s| s.typing.take()) {
+                        let _ = tx.send(b);
+                    }
+                }
+                Event::Cli(b) => self.term.feed(&b),
+                Event::CliClosed(why) => {
+                    // 연결 중에만 알린다 (끊을 때 · 보드를 잃을 때는 DATA 쪽이 이미 알렸다)
+                    if self.state == State::Online && !matches!(self.term.port, Port::Closed(_)) {
+                        self.app_log(Lvl::Warn, &format!("cli port: {why}"));
+                    }
+                    self.term.closed(why);
                 }
             }
         }
@@ -296,7 +326,7 @@ impl App {
                     }
                 });
                 theme::menu_sep(ui);
-                m.check(ui, &mut self.s.show_log, t.log_panel);
+                m.check(ui, &mut self.s.show_bottom, t.bottom_panel);
                 theme::menu_sep(ui);
                 // 언어 이름은 그 언어로 쓴다 (지금 언어를 못 읽어도 찾을 수 있게)
                 m.sub(ui, t.language, true, |ui, m| {
@@ -364,7 +394,24 @@ impl App {
             }
             theme::sep(ui);
             ui.label(theme::text(ui, format!("LOG {}", self.log.len()), Tone::Dim));
+            theme::sep(ui);
+            let (s, tone) = self.cli_state();
+            ui.label(theme::text(ui, format!("CLI {s}"), tone))
+                .on_hover_text(format!("VT unknown {}", self.term.unknown()));
+            if self.term.bell_on() {
+                theme::sep(ui);
+                ui.label(theme::text(ui, "BEL", Tone::Warn));
+            }
         });
+    }
+
+    /// CLI 포트 상태 글자와 색 (DEVICE · 상태 줄).
+    fn cli_state(&self) -> (&'static str, Tone) {
+        match self.term.port {
+            Port::Open => ("OPEN", Tone::Ok),
+            Port::Closed(_) => ("BUSY", Tone::Warn),
+            Port::None => ("-", Tone::Dim),
+        }
     }
 
     // ── 패널
@@ -389,7 +436,8 @@ impl App {
             } else {
                 row(ui, t.f_port, RichText::new(&tg.data));
                 let cli = tg.cli.as_deref().unwrap_or("-");
-                row(ui, t.f_cli, theme::text(ui, format!("{cli}  ({})", t.cli_later), Tone::Dim));
+                let (s, tone) = self.cli_state();
+                row(ui, t.f_cli, theme::text(ui, format!("{cli}  {s}"), tone));
                 row(ui, t.f_serial, theme::text(ui, &tg.serial, Tone::Dim));
             }
             let Some(d) = desc else { return };
@@ -451,11 +499,45 @@ impl App {
         });
     }
 
+    /// 아래 패널: 터미널 · 로그 탭.
+    fn bottom_panel(&mut self, ui: &mut egui::Ui) {
+        let t = self.t();
+        let close = [(theme::BarIcon::Close, t.hide_panel_tip)];
+        if theme::section_tabs(ui, &[t.s_terminal, t.s_log], &mut self.s.bottom_tab, &close).is_some() {
+            self.s.show_bottom = false;
+        }
+        if self.s.bottom_tab == 0 {
+            self.terminal_panel(ui);
+        } else {
+            self.log_panel(ui);
+        }
+    }
+
+    fn terminal_panel(&mut self, ui: &mut egui::Ui) {
+        let t = self.t();
+        ui.horizontal(|ui| {
+            if ui.button(t.clear).clicked() {
+                self.term.clear();
+            }
+            theme::sep(ui);
+            let cli = self.cur.as_ref().and_then(|c| c.0.cli.clone());
+            match &self.term.port {
+                Port::Open => {
+                    ui.label(theme::text(ui, cli.unwrap_or_default(), Tone::Dim));
+                }
+                Port::Closed(why) => {
+                    ui.label(theme::text(ui, t.cli_fail, Tone::Warn)).on_hover_text(why);
+                }
+                Port::None => {
+                    ui.label(theme::text(ui, t.cli_not_open, Tone::Dim));
+                }
+            }
+        });
+        self.term.ui(ui, t.term_tip);
+    }
+
     fn log_panel(&mut self, ui: &mut egui::Ui) {
         let t = self.t();
-        if theme::section_closable(ui, t.s_log, t.hide_panel_tip) {
-            self.s.show_log = false;
-        }
         ui.horizontal(|ui| {
             if ui.button(t.clear).clicked() {
                 self.log.clear();
@@ -513,6 +595,9 @@ impl eframe::App for App {
         if self.state == State::Online {
             ctx.request_repaint_after(Duration::from_millis(500));
         }
+        if self.term.bell_on() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         if self.shot.as_ref().is_some_and(|s| s.menu.as_deref() == Some("About")) {
             self.show_about = true;
         }
@@ -528,15 +613,15 @@ impl eframe::App for App {
         egui::Panel::top("menu").frame(bar).show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("top").frame(frame).show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("status").frame(frame).show(ui, |ui| self.status_bar(ui));
-        if self.s.show_log {
+        if self.s.show_bottom {
             let h = ui.available_height();
-            egui::Panel::bottom("log")
+            egui::Panel::bottom("bottom")
                 .frame(frame)
                 .resizable(true)
                 .default_size(h * 0.45)
                 .min_size(60.0)
                 .max_size((h - 120.0).max(60.0))
-                .show(ui, |ui| self.log_panel(ui));
+                .show(ui, |ui| self.bottom_panel(ui));
         }
         egui::Panel::left("left").frame(frame).resizable(true).default_size(380.0 * z).min_size(240.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("left_scroll").auto_shrink(false).show(ui, |ui| {

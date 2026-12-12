@@ -4,8 +4,8 @@
 //! 보드 스레드가 `proto` 파서 · 인코더로 명령을 풀고 응답 · LOG 패킷을 만든다.
 //! 그래서 가상 장치로 통과한 화면 코드는 실제 보드에서도 같은 코드로 돈다.
 //!
-//! 지금 흉내 내는 것: INFO · VERSION, 63 의 DEV_INFO · MOD_LIST (실제 펌웨어보다 먼저), 부팅 로그와 2 초마다 로그 한 줄.
-//! 스트림 · 파라미터 · 가짜 CLI 는 64 · 65 · 69 에서 더한다.
+//! 지금 흉내 내는 것: INFO · VERSION, 63 의 DEV_INFO · MOD_LIST (실제 펌웨어보다 먼저), 부팅 로그와 2 초마다 로그 한 줄,
+//! CLI 포트 (69, `cli.c` 와 같은 줄 편집 · 이력 바이트). 스트림 · 파라미터는 64 · 65 에서 더한다.
 
 use super::{Rd, Wr};
 use std::io::{self, Read, Write};
@@ -22,14 +22,23 @@ use super::{Kind, Target};
 pub const VERSION_STR: &str = "V-VIRTUAL";
 
 pub fn target() -> Target {
-    Target { kind: Kind::Virtual, data: "virtual".into(), cli: None, serial: "VIRTUAL".into() }
+    Target { kind: Kind::Virtual, data: "virtual".into(), cli: Some("virtual-cli".into()), serial: "VIRTUAL".into() }
 }
 
-/// 가짜 보드를 띄운다. (PC 가 읽을 쪽, PC 가 쓸 쪽). 둘 다 버리면 보드 스레드가 끝난다.
+/// 가짜 보드의 DATA 포트를 띄운다. (PC 가 읽을 쪽, PC 가 쓸 쪽). 둘 다 버리면 보드 스레드가 끝난다.
 pub fn open() -> (Rd, Wr) {
+    pipe("virtual-board", board)
+}
+
+/// 가짜 보드의 CLI 포트.
+pub fn open_cli() -> (Rd, Wr) {
+    pipe("virtual-cli", cli)
+}
+
+fn pipe(name: &str, f: fn(Receiver<Vec<u8>>, Sender<Vec<u8>>)) -> (Rd, Wr) {
     let (to_board, from_pc) = mpsc::channel::<Vec<u8>>();
     let (to_pc, from_board) = mpsc::channel::<Vec<u8>>();
-    thread::Builder::new().name("virtual-board".into()).spawn(move || board(from_pc, to_pc)).expect("spawn virtual");
+    thread::Builder::new().name(name.into()).spawn(move || f(from_pc, to_pc)).expect("spawn virtual");
     (Box::new(VRead { rx: from_board, buf: Vec::new(), pos: 0 }), Box::new(VWrite { tx: to_board }))
 }
 
@@ -215,6 +224,180 @@ fn board(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
     }
 }
 
+// ── 가짜 CLI: 펌웨어 `cli.c` 의 cliUpdate 와 같은 바이트를 낸다 (에코 · 줄 편집 · 이력)
+
+const PROMPT: &str = "\n\rcli# ";
+
+/// 줄 편집 상태.
+#[derive(Default)]
+struct Cli {
+    line: Vec<u8>,
+    cursor: usize,
+    hist: Vec<Vec<u8>>,
+    hist_i: usize,
+    /// ESC 뒤 몇 바이트째인지 (0 = 보통).
+    esc: u8,
+    out: Vec<u8>,
+}
+
+impl Cli {
+    fn put(&mut self, s: &str) {
+        self.out.extend_from_slice(s.as_bytes());
+    }
+
+    fn key(&mut self, b: u8) {
+        match self.esc {
+            1 => {
+                self.esc = if b == b'[' { 2 } else { 0 };
+                return;
+            }
+            2 => {
+                self.esc = 0;
+                self.arrow(b);
+                return;
+            }
+            3 => {
+                // Home · End 뒤의 '~'
+                self.esc = 0;
+                return;
+            }
+            _ => {}
+        }
+        match b {
+            0x1B => self.esc = 1,
+            b'\r' => {
+                if !self.line.is_empty() {
+                    let l = std::mem::take(&mut self.line);
+                    self.hist.push(l.clone());
+                    self.hist_i = self.hist.len();
+                    self.put("\r\n");
+                    self.run(&String::from_utf8_lossy(&l));
+                }
+                self.line.clear();
+                self.cursor = 0;
+                self.put(PROMPT);
+            }
+            0x7F => {
+                if self.cursor < self.line.len() {
+                    self.line.remove(self.cursor);
+                    self.put("\x1B[1P");
+                }
+            }
+            0x08 => {
+                if self.cursor > 0 {
+                    self.cursor -= 1;
+                    self.line.remove(self.cursor);
+                    self.put("\x08 \x08\x1B[1P");
+                }
+            }
+            0x20..=0x7E => {
+                if self.line.len() >= 63 {
+                    return;
+                }
+                if self.cursor == self.line.len() {
+                    self.line.push(b);
+                    self.out.push(b);
+                } else {
+                    self.line.insert(self.cursor, b);
+                    self.put(&format!("\x1B[4h{}\x1B[4l", b as char));
+                }
+                self.cursor += 1;
+            }
+            _ => {}
+        }
+    }
+
+    fn arrow(&mut self, b: u8) {
+        match b {
+            b'D' if self.cursor > 0 => {
+                self.cursor -= 1;
+                self.put("\x1B[D");
+            }
+            b'C' if self.cursor < self.line.len() => {
+                self.cursor += 1;
+                self.put("\x1B[C");
+            }
+            b'A' | b'B' if !self.hist.is_empty() => {
+                if self.cursor > 0 {
+                    self.put(&format!("\x1B[{}D", self.cursor));
+                }
+                if !self.line.is_empty() {
+                    self.put(&format!("\x1B[{}P", self.line.len()));
+                }
+                let n = self.hist.len();
+                self.hist_i = if b == b'A' { (self.hist_i + n - 1) % n } else { (self.hist_i + 1) % n };
+                self.line = self.hist[self.hist_i].clone();
+                self.cursor = self.line.len();
+                let s = String::from_utf8_lossy(&self.line).into_owned();
+                self.put(&s);
+            }
+            b'1' => {
+                if self.cursor > 0 {
+                    self.put(&format!("\x1B[{}D", self.cursor));
+                }
+                self.cursor = 0;
+                self.esc = 3;
+            }
+            b'4' => {
+                if self.cursor < self.line.len() {
+                    self.put(&format!("\x1B[{}C", self.line.len() - self.cursor));
+                }
+                self.cursor = self.line.len();
+                self.esc = 3;
+            }
+            _ => {}
+        }
+    }
+
+    fn run(&mut self, l: &str) {
+        let args: Vec<&str> = l.split_whitespace().collect();
+        match args.as_slice() {
+            ["help"] => {
+                self.put("\r\n---------- cmd list ---------\r\n");
+                for c in ["help", "info", "imu", "led", "color", "clear"] {
+                    self.put(&format!("{c}\r\n"));
+                }
+                self.put("-----------------------------\r\n");
+            }
+            ["info"] => {
+                self.put(&format!("Name  : XIAO-C5-FW (virtual)\nVer   : {VERSION_STR}\n"));
+            }
+            ["imu", "info"] => {
+                self.put(
+                    "chip      : LSM6DS3TR-C (virtual)\nodr       : 833 Hz\nacc fs    : 4 g\ngyro fs   : 2000 dps\n",
+                );
+            }
+            ["imu", ..] => self.put("imu info\n"),
+            ["led", "on" | "off"] => self.put("[OK] led\n"),
+            ["led", ..] => self.put("led on|off\n"),
+            ["color"] => {
+                self.put("[OK] ok line\n[W_] warning line\n[E_] error line\n");
+                for i in 0..8 {
+                    self.put(&format!("\x1B[3{i}m3{i}\x1B[0m \x1B[9{i}m9{i}\x1B[0m  "));
+                }
+                self.put("\n\x1B[1mbold\x1B[0m \x1B[4munderline\x1B[0m \x1B[7mreverse\x1B[0m\n");
+            }
+            ["clear"] => self.put("\x1B[2J\x1B[H"),
+            [c, ..] => self.put(&format!("Command Not Found ({c})\n")),
+            [] => {}
+        }
+    }
+}
+
+fn cli(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
+    let mut c = Cli::default();
+    c.put(PROMPT);
+    loop {
+        if !c.out.is_empty() && to_pc.send(std::mem::take(&mut c.out)).is_err() {
+            return;
+        }
+        match from_pc.recv() {
+            Ok(bytes) => bytes.into_iter().for_each(|b| c.key(b)),
+            Err(_) => return,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +414,22 @@ mod tests {
         let (_, d) = reply(cmd::MOD_LIST, &[4]);
         assert_eq!(ModList::decode(&d).unwrap().count(), 0);
         assert_eq!(reply(0x0999, &[]).0, err::CMD_NO_CMD);
+    }
+
+    /// 가짜 CLI 의 바이트를 터미널 모델에 넣으면 펌웨어와 같은 화면이 된다.
+    #[test]
+    fn fake_cli_line_edit() {
+        use baram_xiao_c5_core::term::Term;
+        let mut c = Cli::default();
+        let mut t = Term::new(100);
+        t.resize(80, 24);
+        c.put(PROMPT);
+        for b in b"infx\x08o\r".iter().chain(b"ld\x1b[D\x1b[De\x1b[1~\x1b[4~\x1b[A") {
+            c.key(*b);
+        }
+        t.feed(&c.out);
+        let last = t.line(t.cursor().0).unwrap().text();
+        assert_eq!(last, "cli# info");
+        assert!((0..t.len()).any(|i| t.line(i).unwrap().text().starts_with("Ver   : V-VIRTUAL")));
     }
 }
