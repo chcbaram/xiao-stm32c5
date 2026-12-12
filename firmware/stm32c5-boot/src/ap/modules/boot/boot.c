@@ -44,6 +44,39 @@ MODULE_DEF(boot)
 
 
 
+static bool bootModuleInit(void)
+{
+  BootImgType_t img;
+  uint32_t      pre_time;
+
+
+#if CLI_USE(HW_BOOT)
+  cliAdd("boot", cliCmd);
+#endif
+
+  pre_time = millis();
+  img      = bootVerifyFirm();
+  logPrintf("[  ] boot : app %s (%d ms)\n", bootImgStr(img), (int)(millis() - pre_time));
+
+  if (resetGetBootMode() & (1 << MODE_BIT_BOOT))
+  {
+    logPrintf("[  ] boot : stay (boot request)\n");
+  }
+  else if (img != BOOT_IMG_TAG)
+  {
+    logPrintf("[  ] boot : stay (no valid app)\n");
+  }
+  else
+  {
+    bootJumpFirm();     // 돌아오면 실패
+    logPrintf("[  ] boot : stay (jump failed)\n");
+  }
+
+  // 머문다. 리셋 원인을 이제 기록한다 (점프했다면 앱이 했을 일)
+  resetCommit();
+  return true;
+}
+
 BootImgType_t bootVerifyFirm(void)
 {
   firm_tag_t tag;
@@ -126,39 +159,6 @@ bool bootGetVer(firm_ver_t *p_ver)
 
 
 
-
-static bool bootModuleInit(void)
-{
-  BootImgType_t img;
-  uint32_t      pre_time;
-
-
-#if CLI_USE(HW_BOOT)
-  cliAdd("boot", cliCmd);
-#endif
-
-  pre_time = millis();
-  img      = bootVerifyFirm();
-  logPrintf("[  ] boot : app %s (%d ms)\n", bootImgStr(img), (int)(millis() - pre_time));
-
-  if (resetGetBootMode() & (1 << MODE_BIT_BOOT))
-  {
-    logPrintf("[  ] boot : stay (boot request)\n");
-  }
-  else if (img != BOOT_IMG_TAG)
-  {
-    logPrintf("[  ] boot : stay (no valid app)\n");
-  }
-  else
-  {
-    bootJumpFirm();     // 돌아오면 실패
-    logPrintf("[  ] boot : stay (jump failed)\n");
-  }
-
-  // 머문다. 리셋 원인을 이제 기록한다 (점프했다면 앱이 했을 일)
-  resetCommit();
-  return true;
-}
 
 static bool bootRead(uint32_t addr, void *p_data, uint32_t length)
 {

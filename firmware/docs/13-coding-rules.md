@@ -41,7 +41,7 @@
 | 큰 묶음의 하위 파일은 역할 접두어 | `cmd/process/cmd_boot.c` · `cmd/driver/drv_usb.c` |
 | 모듈 이름은 `ap/modules` 전체에서 하나뿐 | `ap/modules/event` 와 `ap/modules/common/event` 를 같이 두지 않는다 |
 
-파일 안 배치는 드라이버와 같다: static 프로토타입 → `MODULE_DEF` → 공개 함수 → static 함수(`ModuleInit` · `ModuleUpdate` · `Thread` · 내부) → CLI.
+파일 안 배치: static 프로토타입 → `MODULE_DEF` → **`ModuleInit` · `ModuleUpdate` · `Thread`** (모듈이 어떻게 시작해 도는지 먼저, 사용자 요청 2026-12-12) → 공개 함수 → static 내부 함수 → CLI.
 
 파일 이름에 도는 방식을 넣지 않는 까닭 (사용자 결정, 2026-12-12, 로드맵 41):
 
