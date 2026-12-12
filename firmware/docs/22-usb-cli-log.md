@@ -16,15 +16,15 @@
 | hw | `hw/driver/log.c` | 로그 버퍼 세 개(boot · list · 보낼 것), LOG 패킷, CLI `log` |
 | hw | `hw/driver/hw_info.c` | 확인용 CLI — `hwinfo` · `handoff` · `clock` · `ram` |
 | common | `common/hw/src/cli.c` · `cli_gui.c`, `common/core/qbuffer.c` · `util_core.c` | NUCLEO 에서 그대로 |
-| ap | `ap/modules/common/usb/usb_thread.c` | `tud_task()` 스레드 (AboveNormal, 2 KB) |
-| ap | `ap/modules/common/log/log_thread.c` | 쌓인 로그를 CDC 1 로 보내는 스레드 (BelowNormal, 1.5 KB) |
+| ap | `ap/modules/common/usb/usb.c` | `tud_task()` 스레드 (AboveNormal, 2 KB) |
+| ap | `ap/modules/common/log/log.c` | 쌓인 로그를 CDC 1 로 보내는 스레드 (BelowNormal, 1.5 KB) |
 | ap | `ap/modules/common/cli/cli.c` | CLI 스레드 (Normal, 4 KB). CDC 0 이 새로 열리면 프롬프트를 다시 찍는다 |
 | ap | `ap/modules/module.c/h` | **최신판으로 바꿨다** (FRDM-IMXRT1186 · STM32H563 · N657 와 같은 파일). 모듈 표가 `const` 라 `.module` 을 RAM(`.data`)에서 FLASH 로 옮겼다. CLI `module info` |
 | tools | `tools/cdc_log.py` | CDC 1 의 LOG 패킷을 글자로 풀어 찍는다 (pyserial) |
 
 - `ap/modules/test/beat` (26 의 임시 시험)는 지웠다. LED 1 초 주기는 main 스레드 루프가 낸다.
 - 확인용 명령은 처음에 `system` 모듈로 만들었다가, 최근 프로젝트(NUCLEO · FRDM)처럼 hw 드라이버 `hw_info.c` 로 옮겼다(사용자 지적). `reset` 명령은 24 의 `reset.c` 에서.
-- 이름 규칙을 바꿨다: 스레드는 `_task` 가 아니라 **`_thread`** ([12](12-project-skeleton.md) 2절, 사용자 결정).
+- 이름 규칙을 바꿨다: 스레드는 `_task` 가 아니라 **`_thread`** ([12](12-project-skeleton.md) 2절, 사용자 결정). 41 에서 다시 바꿨다 — 파일 이름에는 도는 방식을 넣지 않는다(`usb_thread.c` → `usb.c`, `log_thread.c` → `log.c`).
 
 ### USB 장치
 

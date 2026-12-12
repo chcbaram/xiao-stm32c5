@@ -30,7 +30,7 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 구조는 NUCLEO-C5A3ZG(`~/hdd/git/NUCLEO-C5A3ZG/firmware/stm32c5-ai`)와 FRDM-IMXRT1186(`~/hdd/git/FRDM-IMXRT1186/firmware`)을 따른다: `main → bspInit → hwInit → apInit → apMain`, `ap/bsp/hw/common/lib` 계층.
 - 주석과 문서는 한국어. 로그 · CLI 출력은 영문.
 - 드라이버 `.c` 의 함수 배치: 맨 위에 static 프로토타입, 그다음 **공개 인터페이스 함수**, 그 아래 static 내부 함수, 맨 끝에 CLI (사용자 요청, 2026-12-12).
-- 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 파일 이름: 기본은 폴더 이름 = 파일 이름, 같은 이름의 hw 드라이버를 감싸는 스레드만 `_thread` (`_task` 는 쓰지 않는다), CLI 는 `common/cli/cli.c` ([12](firmware/docs/12-project-skeleton.md) 2절).
+- 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 파일 이름은 폴더 이름 = 파일 이름 (`common/log/log.c` · `common/cli/cli.c`) — 스레드인지 update 인지는 파일 이름에 넣지 않는다. 함수 이름은 `.init` = `xxxModuleInit`, `.update` = `xxxModuleUpdate`, 스레드 본체 = `xxxThread` (`task` 는 쓰지 않는다, 사용자 결정 2026-12-12) ([12](firmware/docs/12-project-skeleton.md) 2절).
 
 ## 시험 GUI (`software/baram-xiao-c5`, 로드맵 60~)
 

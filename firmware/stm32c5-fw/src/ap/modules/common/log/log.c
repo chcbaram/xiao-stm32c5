@@ -5,7 +5,7 @@
 
 
 /*
- * log_thread — 쌓인 로그를 CDC 1 로 보내는 스레드 (22)
+ * log — 쌓인 로그를 CDC 1 로 보내는 스레드 (22)
  *
  * logPrintf() 는 버퍼에 넣고 이 스레드를 깨우기만 한다 (부르는 쪽은 막히지 않는다).
  * 깨어나면 CDC 1 이 열려 있을 때 LOG 패킷으로 내보낸다.
@@ -17,20 +17,20 @@
  */
 
 
-static bool logThreadInit(void);
+static bool logModuleInit(void);
 static void logThread(void const *arg);
 
 MODULE_DEF(log)
 {
   .name     = "log",
   .priority = MODULE_PRI_1,     // usb(HIGH)의 cdcInit 이 uart 채널에 CDC 를 꽂은 뒤라야 열린다
-  .init     = logThreadInit,
+  .init     = logModuleInit,
 };
 
 
 
 
-static bool logThreadInit(void)
+static bool logModuleInit(void)
 {
   bool ret;
 

@@ -12,11 +12,10 @@ extern "C" {
  * 모듈 — 기능 묶음 하나 (stm32h7-lvgl · NUCLEO-C5A3ZG 와 같은 방식)
  *
  *   ap/modules/<묶음>/<이름>.c 에 MODULE_DEF 로 자기를 등록한다 (.module 섹션).
- *   이름 (내 git 프로젝트들의 다수 규칙, 2026-12-12 정함 — 12-project-skeleton.md 2절):
- *     기본은 폴더 이름 = 파일 이름 (imu/imu.c, boot/boot.c)
- *     같은 이름의 hw 드라이버를 감싸는 스레드는 _thread (common/usb/usb_thread.c, common/log/log_thread.c,
- *     cmd/cmd_thread.c, can/can_thread.c). _task 는 쓰지 않는다 (22 에서 바꿈)
- *     CLI 는 common/cli/cli.c (가장 많이 쓴 이름)
+ *   이름 (12-project-skeleton.md 2절, 2026-12-12):
+ *     파일 : 폴더 이름 = 파일 이름 (common/usb/usb.c, common/log/log.c, imu/imu.c, boot/boot.c).
+ *            스레드인지 update 인지는 파일 이름에 넣지 않는다 (폴더가 hw 드라이버와 구분해 준다)
+ *     함수 : .init = xxxModuleInit, .update = xxxModuleUpdate, 스레드 본체 = xxxThread
  *   init()   : 우선순위 순서로 한 번. 스레드가 필요하면 여기서 threadCreate() 로 등록한다.
  *   update() : 스레드가 따로 필요 없는 가벼운 일. apMain 의 moduleUpdate() 가 계속 부른다.
  *

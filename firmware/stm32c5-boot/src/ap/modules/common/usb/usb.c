@@ -8,7 +8,7 @@
 /*
  * usb — TinyUSB 장치 처리 (부트로더, 41)
  *
- * 앱은 usb 스레드(usb_thread.c)로 돌리지만 부트로더는 RTOS 가 없어 update 로 돈다.
+ * 앱은 usb 스레드로 돌리지만 부트로더는 RTOS 가 없어 update 로 돈다.
  * usbInit() · cdcInit() 은 hwInit() 이 이미 했다. 여기서는 tud_task 만 계속 부른다.
  */
 

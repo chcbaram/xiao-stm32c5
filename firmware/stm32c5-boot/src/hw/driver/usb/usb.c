@@ -52,7 +52,7 @@ bool usbInit(void)
 
 bool usbUpdate(void)
 {
-  tud_task();   // OPT_OS_FREERTOS: 이벤트 큐에서 기다린다
+  tud_task();   // OPT_OS_NONE: 쌓인 이벤트만 처리하고 돌아온다
   return true;
 }
 

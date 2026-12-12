@@ -67,7 +67,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 |---|---|---|
 | [20](20-led-blink-uf2.md) | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 기록(`handoff`) | ✅ 2026-12-12 |
 | [21](21-clock.md) | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), **USB 48 MHz = HSE 48 MHz 크리스털**(안 뜨면 HSIDIV3), LSE 32.768 kHz (기다리지 않고 켠다). LED 점멸 횟수로 확인 | ✅ 2026-12-12 |
-| [22](22-usb-cli-log.md) | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB 0.21 (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**, 일련번호 = 칩 UID. usb · log · cli 스레드, 확인용 CLI(`hw_info.c`), `tools/cdc_log.py`. `handoff` 읽기, **TinyUF2 RAM 사용 측정**, 처리량 935 KB/s. 모듈 파일 이름 `_task` → `_thread` | ✅ 2026-12-12 |
+| [22](22-usb-cli-log.md) | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB 0.21 (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**, 일련번호 = 칩 UID. usb · log · cli 스레드, 확인용 CLI(`hw_info.c`), `tools/cdc_log.py`. `handoff` 읽기, **TinyUF2 RAM 사용 측정**, 처리량 935 KB/s. 모듈 파일 이름 `_task` → `_thread` (41 에서 다시: 폴더 이름 = 파일 이름) | ✅ 2026-12-12 |
 | [23](23-button-swtimer.md) | **버튼 · swtimer** — BOOT 버튼(PH2, 누르면 High)을 사용자 버튼으로, 1 ms swtimer(FreeRTOS 틱 훅). CLI `button` · `swtimer` | ✅ 2026-12-12 |
 | [24](24-reset-fault.md) | **reset · 폴트 기록** — NO_INIT 을 RAM 위(`0x2003_E000`)로, 리셋 원인은 TAMP 백업 레지스터(POWER · PIN · SOFT · FAULT), HardFault · `rtosFatal` 기록 → 다음 부팅에 출력, CLI `reset` · `fault`. TinyUF2 더블탭 표시 위치(`0x2003_FFFC`) 발견 | ✅ 2026-12-12 |
 | [25](25-flash.md) | **내장 플래시** — NUCLEO 드라이버 + **TinyUF2 · 돌고 있는 이미지 거부(페이지 · 16 B 마다 다시 검사)**, `flash allow` 로 검사만. 지우기 2.2 ms · 8 KB 쓰기 12.5 ms, 같은 뱅크 지우기 때 인터럽트 2.1 ms 멈춤 | ✅ 2026-12-12 |

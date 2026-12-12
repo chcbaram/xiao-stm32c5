@@ -49,7 +49,7 @@ uint32_t cdcReadBuf(uint8_t ch, uint8_t *p_data, uint32_t length)
 
 /*
  * TX FIFO 에 넣기만 하고, 꽉 차서 더 못 넣을 때만 flush 하고 양보한다 (NUCLEO 와 같다).
- * tud_task() 는 usb 스레드가 돌린다. 포트가 닫혀 있으면 버린다 (0 을 돌려준다).
+ * tud_task() 는 usb 모듈(update)이 돌린다. 포트가 닫혀 있으면 버린다 (0 을 돌려준다).
  */
 uint32_t cdcWrite(uint8_t ch, uint8_t *p_data, uint32_t length)
 {

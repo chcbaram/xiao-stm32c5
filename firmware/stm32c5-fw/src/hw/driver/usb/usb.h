@@ -15,7 +15,7 @@ extern "C" {
 #define USB_PID   0x40C5
 
 
-bool     usbInit(void);       // 클럭 · 인터럽트 · TinyUSB 스택. 스레드는 usb_task 모듈이 만든다
+bool     usbInit(void);       // 클럭 · 인터럽트 · TinyUSB 스택. 스레드는 ap 의 usb 모듈이 만든다
 bool     usbUpdate(void);     // tud_task() — 이벤트가 올 때까지 블로킹
 bool     usbIsConnect(void);  // 호스트에 붙어 열거됐다
 uint32_t usbGetUid(uint32_t *p_uid);   // 칩 UID 96 비트
