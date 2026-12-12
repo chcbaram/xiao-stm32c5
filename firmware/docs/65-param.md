@@ -15,7 +15,7 @@
 |---|---|
 | `ap/modules/common/dev/dev.h` · `dev.c` | `dev_param_t` (형 · 플래그 · 이름 · 단위 · 범위 · 선택지 · `get` · `set` 콜백), `dev_value_t` (i32 · f32). 모듈이 `p_param` · `param_count` 를 걸면 `devAdd` 가 등록 순서대로 번호를 매긴다 (최대 `DEV_PARAM_MAX` 32). `DEV_INFO.param_count` · `PARAM` 비트. CLI `dev param [id value]` |
 | `ap/modules/common/cmd/process/cmd_dev.c` | `PARAM_DESC` (42 B + 선택지, 0 으로 끝), `PARAM_GET` · `PARAM_SET` (`u16 id` + 값 8 B). 없는 id `ERR_PARAM_ID`, 읽기 전용 `ERR_PARAM_RO`, `set` 이 거절하면 `ERR_PARAM_RANGE` |
-| `ap/modules/board/imu/imu_mod.c` | `ENUM` 셋: ODR `12|26|52|104|208|416|833|1660` Hz (3330 Hz 이상은 I2C 가 못 따라가 뺐다, 64-3), Acc `2|4|8|16` g, Gyro `125|250|500|1000|2000` dps. `set` 은 `imuSetOdr` 등을 부른 뒤 **그 자리에서** `imuUpdateDesc` — GUI 가 바로 다시 읽는 `STREAM_DESC` 가 새 값이다. 스레드는 FIFO 를 켠 때의 ODR 과 다르면 FIFO 를 다시 켠다 (`fifo.odr_hz`) |
+| `ap/modules/board/imu/imu_m.c` | `ENUM` 셋: ODR `12|26|52|104|208|416|833|1660` Hz (3330 Hz 이상은 I2C 가 못 따라가 뺐다, 64-3), Acc `2|4|8|16` g, Gyro `125|250|500|1000|2000` dps. `set` 은 `imuSetOdr` 등을 부른 뒤 **그 자리에서** `imuUpdateDesc` — GUI 가 바로 다시 읽는 `STREAM_DESC` 가 새 값이다. 스레드는 FIFO 를 켠 때의 ODR 과 다르면 FIFO 를 다시 켠다 (`fifo.odr_hz`) |
 
 ### GUI
 

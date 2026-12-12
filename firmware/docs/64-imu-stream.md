@@ -57,7 +57,7 @@ typedef struct
 - DEV_INFO: 스트림이 하나라도 있으면 `STREAM` 비트, `stream_count`. `stream_bw` 는 아직 0 (확인 필요).
 - 버퍼 RAM: 스트림 4 개 × 2 KB + 보내기 `cmd_t` 1 KB. 63 의 RAM 107,728 B → 117,504 B (248 KB 의 46 %).
 
-### IMU 모듈 (`board/imu/imu_mod.c`)
+### IMU 모듈 (`board/imu/imu_m.c`)
 
 - 스레드 하나(`_HW_DEF_THREAD_IMU_PRI` AboveNormal, 1 KB). hw `imu` 에 `imuSetCallBack()` 을 더해 INT1 데이터 준비에서 세마포어를 준다 — hw → ap 반대 방향은 콜백 (13 규칙). hw `imu` 와 이름이 같은 모듈이라 공개 함수는 없다.
 - 깨어날 때마다 `imuRead()` (14 B) → 7 채널 `i16` (acc x y z · gyro x y z · temp) 로 `devStreamPush`. 설정(ODR · 범위)이 바뀌었으면 채널 scale · `rate_hz` 를 먼저 고친다.

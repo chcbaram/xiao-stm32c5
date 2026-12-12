@@ -41,7 +41,7 @@
 | 규칙 | 예 |
 |---|---|
 | 묶음 하나 = 폴더 하나, **폴더 이름 = 파일 이름** | `boot/boot.c` · `common/dev/dev.c` · `board/system/system.c` |
-| **hw · common 에 같은 이름의 파일이 있으면 `_mod`** (사용자 결정, 2026-12-13). 이런 모듈은 공개 함수 · 헤더가 없어 `.c` 만 바뀐다. 함수 이름은 그대로 (`logModuleInit`) | `common/log/log_mod.c` ↔ `hw/driver/log.c` · `common/cmd/cmd_mod.c` ↔ `common/hw/src/cmd.c` · `board/led/led_mod.c` · `board/can/can_mod.c` |
+| **hw · common 에 같은 이름의 파일이 있으면 `_m`** (사용자 결정, 2026-12-13). 이런 모듈은 공개 함수 · 헤더가 없어 `.c` 만 바뀐다. 함수 이름은 그대로 (`logModuleInit`) | `common/log/log_m.c` ↔ `hw/driver/log.c` · `common/cmd/cmd_m.c` ↔ `common/hw/src/cmd.c` · `board/led/led_m.c` · `board/can/can_m.c` |
 | 스레드인지 update 인지는 파일 이름에 넣지 않는다 | `log_thread.c` ✗ · `log_update.c` ✗ |
 | 큰 묶음의 하위 파일은 역할 접두어 | `common/cmd/process/cmd_boot.c` · `common/cmd/driver/drv_uart.c` |
 | **hw 드라이버와 같은 이름의 모듈은 `common/` 에** — 드라이버를 앱 · 부트로더에서 돌리는 기반 모듈. 그 밖의 기능 모듈은 `ap/modules` 바로 아래 (사용자 결정, 2026-12-13, FRDM 앱 `99ca188` 과 같다) | `common/cli` · `common/log` · `common/usb` · `common/cmd` ↔ `boot` · `imu` |
@@ -55,7 +55,7 @@ CLI: 모듈은 `#if CLI_USE(...)` 로 감싸지 않고 `xxxModuleInit` 에서 �
 
 - 22 에서는 hw 드라이버와 같은 이름의 스레드 모듈에 `_thread`(그 전 다수 규칙은 `_task`)를 붙였다. 41 에서 부트로더가 같은 모듈을 update 로 돌리게 되자 `_update` 를 붙일지가 문제가 됐다.
 - 모듈 폴더가 이미 hw 드라이버와 구분해 준다(`ap/modules/common/log/log.c` ↔ `hw/driver/log.c`). `grep` · 컴파일 오류 · 오브젝트 파일에 경로가 같이 나온다.
-- 그런데 diff · 변경 목록(VS Code Source Control)은 파일 이름을 먼저 보이고 경로는 잘린다. `can.c` · `cmd.c` 만 보고는 hw 쪽인지 모듈인지 모른다 (사용자 지적, 2026-12-13). 그래서 hw · common 과 이름이 겹칠 때만 `_mod` 를 붙인다 — `_thread` · `_update` 와 달리 도는 방식이 아니라 계층을 나타내므로 구현이 바뀌어도 이름이 바뀌지 않는다. `_m` 보다 `_mod` 가 뜻이 바로 읽힌다 (`_def` · `_gui` 와 같은 모양).
+- 그런데 diff · 변경 목록(VS Code Source Control)은 파일 이름을 먼저 보이고 경로는 잘린다. `can.c` · `cmd.c` 만 보고는 hw 쪽인지 모듈인지 모른다 (사용자 지적, 2026-12-13). 그래서 hw · common 과 이름이 겹칠 때만 `_m` 을 붙인다 — `_thread` · `_update` 와 달리 도는 방식이 아니라 계층(모듈)을 나타내므로 구현이 바뀌어도 이름이 바뀌지 않는다. 처음엔 `_mod` 로 했다가 `_m` 으로 — 눈은 모듈 이름에 두고, 덧붙는 것은 구분만 될 만큼 최소로 (사용자 결정).
 - 스레드냐 update 냐는 바뀔 수 있는 구현이다. 파일 이름에 넣으면 바꿀 때마다, 앱 ↔ 부트로더로 옮길 때마다 이름이 바뀐다. 도는 방식은 함수 이름에 드러난다.
 - 이 규칙은 내 git 프로젝트 98 개의 `ap/modules` 다수 규칙(`boot/boot.c` 16, `system/system.c` 15, CLI `cli.c` 36)에서 출발했다.
 

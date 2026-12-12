@@ -16,9 +16,9 @@
 | hw | `hw/driver/log.c` | 로그 버퍼 세 개(boot · list · 보낼 것), LOG 패킷, CLI `log` |
 | hw | `hw/driver/hw_info.c` | 확인용 CLI — `hwinfo` · `handoff` · `clock` · `ram` (2026-12-12 에 `hwinfo handoff` 처럼 `hwinfo` 의 하위 명령으로 묶었다. 아래 기록은 그때의 명령 이름이다) |
 | common | `common/hw/src/cli.c` · `cli_gui.c`, `common/core/qbuffer.c` · `util_core.c` | NUCLEO 에서 그대로 |
-| ap | `ap/modules/common/usb/usb_mod.c` | `tud_task()` 스레드 (AboveNormal, 2 KB) |
-| ap | `ap/modules/common/log/log_mod.c` | 쌓인 로그를 CDC 1 로 보내는 스레드 (BelowNormal, 1.5 KB) |
-| ap | `ap/modules/common/cli/cli_mod.c` | CLI 스레드 (Normal, 4 KB). CDC 0 이 새로 열리면 프롬프트를 다시 찍는다 |
+| ap | `ap/modules/common/usb/usb_m.c` | `tud_task()` 스레드 (AboveNormal, 2 KB) |
+| ap | `ap/modules/common/log/log_m.c` | 쌓인 로그를 CDC 1 로 보내는 스레드 (BelowNormal, 1.5 KB) |
+| ap | `ap/modules/common/cli/cli_m.c` | CLI 스레드 (Normal, 4 KB). CDC 0 이 새로 열리면 프롬프트를 다시 찍는다 |
 | ap | `ap/modules/module.c/h` | **최신판으로 바꿨다** (FRDM-IMXRT1186 · STM32H563 · N657 와 같은 파일). 모듈 표가 `const` 라 `.module` 을 RAM(`.data`)에서 FLASH 로 옮겼다. CLI `module info` |
 | tools | `tools/cdc_log.py` | CDC 1 의 LOG 패킷을 글자로 풀어 찍는다 (pyserial) |
 
