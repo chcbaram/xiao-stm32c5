@@ -88,12 +88,15 @@
 
 ## 4. CLI 명령 함수
 
-| 규칙 | 예 |
-|---|---|
-| `cliCmd` + 명령 이름 (첫 글자만 대문자), static, 파일 맨 끝 | `cliAdd("qspi", cliCmdQspi)` · `cliAdd("hwinfo", cliCmdHwinfo)` · `cliAdd("md", cliCmdMd)` |
-| 한 파일에 명령이 여럿이면 명령마다 하나 | `hw_info.c`: `cliCmdHwinfo` · `cliCmdHandoff` · `cliCmdClock` · `cliCmdRam` · `cliCmdSwtimer` |
+| 경우 | 이름 | 예 |
+|---|---|---|
+| 파일에 명령이 하나 (대부분) | **`cliCmd`** — 모든 파일에서 같은 이름 | `qspi.c` · `flash.c` · `log.c` · `usb.c` · `osal/thread.c` · `module.c` … `cliAdd("qspi", cliCmd)` |
+| 파일에 명령이 여럿 | 모두 `cliCmd` + 명령 이름 (첫 글자만 대문자) | `hw_info.c`: `cliCmdHwinfo` · `cliCmdHandoff` · `cliCmdClock` · `cliCmdRam` · `cliCmdSwtimer`, `cli.c`: `cliCmdHelp` · `cliCmdMd` |
 
-- 예전 이름 `cliQspi` · `cliCmd` 는 cli 모듈의 접두어 `cli` 와 겹쳤다 — `thread` 명령의 `cliThread` 가 cli 모듈의 스레드 본체 `cliThread` 와 같은 이름이었고, `module` 명령의 `cliModule` 이 `cliModuleInit` 과 헷갈렸다. `cliCmd` 는 어떤 모듈 · 드라이버 접두어와도 겹치지 않는다(2026-12-12 바꿈).
+- static, 파일 맨 끝(2절 배치).
+- **파일마다 같은 콜백 이름을 쓰려는 것이다**(사용자, 2026-12-12). static 이라 충돌하지 않고, 어느 파일을 열어도 CLI 콜백은 `cliCmd` 다. 명령 이름에서 찾을 때는 `grep '"clock"'` 으로 `cliAdd` 줄을 찾는다.
+- 3절의 "모든 함수는 모듈 이름으로 시작" 의 예외다. `cliCmd` 는 "이 파일의 CLI 콜백" 한 가지 뜻으로 정해진 이름이라 `init` 같은 맨 이름과 다르다.
+- `cli` + 명령 이름(`cliQspi`)은 쓰지 않는다 — cli 자신의 함수와 이름 공간이 겹친다. `thread` 명령의 `cliThread` 가 cli 모듈 스레드 본체 `cliThread` 와 같았고, `module` 명령의 `cliModule` 은 `cliModuleInit` 과 헷갈렸다. 명령을 `open` · `read` · `main` 으로 지으면 `cliOpen` · `cliRead` · `cliMain` 과 겹친다. `cliCmd` 로 시작하는 cli 공개 함수는 없다.
 
 ## 5. include
 
@@ -133,6 +136,6 @@
 
 | 곳 | 결정 |
 |---|---|
-| CLI 명령 함수 이름이 `cliQspi` 모양 11 곳 · `cliCmd` 2 곳으로 섞였고, `cliThread` 가 두 개였다 | **`cliCmd` + 명령 이름으로 통일** (앱 · 부트로더, 2026-12-12). 4절 |
+| CLI 명령 함수 이름이 `cliQspi` 모양 11 곳 · `cliCmd` 2 곳으로 섞였고, `cliThread` 가 두 개였다 | **명령이 하나인 파일은 `cliCmd`, 여럿인 파일은 `cliCmd` + 명령 이름** (앱 · 부트로더, 2026-12-12). 4절 |
 | hw 헤더 `"usb/usb.h"` · `"osal/thread.h"` 에 폴더가 붙는다 | **그대로 둔다** — 소속을 드러내려고 묶은 것이다(사용자). "폴더가 붙으면 ap" 로 정하지 않고 "include 줄 = 파일 위치" 로 정했다. 5절 |
 | `cliGui()` 가 `const` 아닌 구조체 | 가져온 공용 코드라 예외로 둔다 |

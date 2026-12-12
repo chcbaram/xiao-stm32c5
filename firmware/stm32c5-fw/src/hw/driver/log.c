@@ -66,7 +66,7 @@ static SemaphoreHandle_t sem_wake;     // logPrintf → 로그 스레드 깨우�
 
 
 #if CLI_USE(HW_LOG)
-static void cliCmdLog(cli_args_t *args);
+static void cliCmd(cli_args_t *args);
 #endif
 
 
@@ -95,7 +95,7 @@ bool logInit(void)
   is_init = true;
 
 #if CLI_USE(HW_LOG)
-  cliAdd("log", cliCmdLog);
+  cliAdd("log", cliCmd);
 #endif
   return true;
 }
@@ -322,7 +322,7 @@ static void cliPrintBuf(log_buf_t *p_log)
   }
 }
 
-void cliCmdLog(cli_args_t *args)
+void cliCmd(cli_args_t *args)
 {
   bool ret = false;
 

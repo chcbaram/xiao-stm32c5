@@ -22,7 +22,7 @@
 
 
 #if CLI_USE(HW_FAULT)
-static void cliCmdFault(cli_args_t *args);
+static void cliCmd(cli_args_t *args);
 #endif
 static void faultPrint(void (*p_print)(const char *fmt, ...));
 
@@ -47,7 +47,7 @@ bool faultInit(void)
   }
 
 #if CLI_USE(HW_FAULT)
-  cliAdd("fault", cliCmdFault);
+  cliAdd("fault", cliCmd);
 #endif
   return true;
 }
@@ -156,7 +156,7 @@ static void faultTestFunc(void)
   __asm volatile("udf #0");
 }
 
-void cliCmdFault(cli_args_t *args)
+void cliCmd(cli_args_t *args)
 {
   bool ret = false;
 

@@ -32,7 +32,7 @@ typedef struct
 
 
 #ifdef _USE_HW_CLI
-static void cliCmdThread(cli_args_t *args);
+static void cliCmd(cli_args_t *args);
 #endif
 
 static bool is_begin = false;
@@ -61,7 +61,7 @@ bool threadInit(void)
   logPrintf("[OK] threadInit()\n");
 
 #ifdef _USE_HW_CLI
-  cliAdd("thread", cliCmdThread);
+  cliAdd("thread", cliCmd);
 #endif
   return true;
 }
@@ -144,7 +144,7 @@ bool threadBegin(void)
 
 
 #ifdef _USE_HW_CLI
-void cliCmdThread(cli_args_t *args)
+void cliCmd(cli_args_t *args)
 {
   bool ret = false;
 

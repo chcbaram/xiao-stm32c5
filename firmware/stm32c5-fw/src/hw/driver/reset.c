@@ -26,7 +26,7 @@
 
 
 #if CLI_USE(HW_RESET)
-static void cliCmdReset(cli_args_t *args);
+static void cliCmd(cli_args_t *args);
 #endif
 
 static bool     is_init     = false;
@@ -124,7 +124,7 @@ bool resetInit(void)
   }
 
 #if CLI_USE(HW_RESET)
-  cliAdd("reset", cliCmdReset);
+  cliAdd("reset", cliCmd);
 #endif
   return true;
 }
@@ -191,7 +191,7 @@ uint32_t resetGetCount(void)
 
 
 #if CLI_USE(HW_RESET)
-void cliCmdReset(cli_args_t *args)
+void cliCmd(cli_args_t *args)
 {
   bool ret = false;
 
