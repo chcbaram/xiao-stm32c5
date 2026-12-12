@@ -1,0 +1,259 @@
+#include "reset.h"
+#include "cli.h"
+
+
+#ifdef _USE_HW_RESET
+#include "stm32c5xx_ll_tamp.h"
+
+
+/*
+ * 리셋 원인과 부트 모드 (24) — NUCLEO reset.c 를 이 보드에 맞게 고쳤다.
+ *
+ * 이 보드는 리셋할 때마다 TinyUF2 가 먼저 돌고, TinyUF2 가 RCC RSR(리셋 원인 플래그)을
+ * 지우고 넘긴다 (22 의 handoff 에서 RSR = 0). 그래서 RSR 대신 TAMP 백업 레지스터
+ * (백업 도메인, 리셋을 넘는다)로 판단한다.
+ *
+ *   magic 없음                  → POWER  백업 도메인이 새로 켜졌다 = 전원 인가
+ *   남겨 둔 원인 있음            → 그 원인 (SOFT · FAULT) — 우리가 리셋하기 전에 적는다
+ *   둘 다 아님                   → PIN    리셋 버튼 등 외부 리셋 (워치독과는 구별 못 함)
+ *   handoff 의 RSR 이 0 이 아님  → RSR 대로 더한다 (TinyUF2 가 남겨 줄 때만)
+ *
+ * 백업 레지스터는 28~31 번을 쓴다 (hw_def.h). TinyUF2 가 낮은 번호를 쓸 수도 있어서다.
+ * 부팅 때 32 개 전체를 스냅샷으로 남긴다 (CLI `reset bkp`).
+ */
+
+#define RESET_BKP_MAGIC_VALUE   0x58433531U     // "XC51"
+
+
+#if CLI_USE(HW_RESET)
+static void cliReset(cli_args_t *args);
+#endif
+
+static bool     is_init     = false;
+static uint32_t reset_bits  = 0;
+static uint32_t boot_mode   = 0;
+static uint32_t reset_count = 0;
+static uint32_t bkp_snap[LL_TAMP_BKP_NUMBER];
+
+static const char *reset_bit_str[RESET_BIT_MAX] =
+  {
+    "RESET_BIT_POWER",
+    "RESET_BIT_PIN",
+    "RESET_BIT_WDG",
+    "RESET_BIT_SOFT",
+    "RESET_BIT_ETC",
+    "RESET_BIT_FAULT",
+  };
+
+static const char *mode_bit_str[MODE_BIT_MAX] =
+  {
+    "MODE_BIT_BOOT",
+    "MODE_BIT_UPDATE",
+  };
+
+
+
+
+static uint32_t bkpRead(uint32_t index)
+{
+  return LL_TAMP_BKP_GetRegister(index);
+}
+
+static void bkpWrite(uint32_t index, uint32_t data)
+{
+  LL_TAMP_BKP_SetRegister(index, data);
+}
+
+bool resetInit(void)
+{
+  uint32_t rsr = handoff.rcc_rsr;
+  uint32_t reason;
+
+
+  // 백업 레지스터는 RTCAPB 클럭과 백업 도메인 쓰기 허용이 있어야 쓴다 (bsp 의 lseStart 가 이미 허용)
+  HAL_PWR_DisableRTCDomainWriteProtection();
+  HAL_RCC_RTCAPB_EnableClock();
+
+  for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
+  {
+    bkp_snap[i] = bkpRead(i);
+  }
+
+  if (bkpRead(HW_RESET_BKP_MAGIC) != RESET_BKP_MAGIC_VALUE)
+  {
+    reset_bits |= (1 << RESET_BIT_POWER);
+    reset_count = 0;
+    boot_mode   = 0;
+    bkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
+  }
+  else
+  {
+    reason      = bkpRead(HW_RESET_BKP_REASON);
+    boot_mode   = bkpRead(HW_RESET_BKP_BOOT_MODE);
+    reset_count = bkpRead(HW_RESET_BKP_COUNT) + 1;
+
+    if (reason != 0)
+      reset_bits |= reason;
+    else
+      reset_bits |= (1 << RESET_BIT_PIN);
+  }
+
+  if (rsr & RCC_RSR_PINRSTF)                     reset_bits |= (1 << RESET_BIT_PIN);
+  if (rsr & RCC_RSR_BORRSTF)                     reset_bits |= (1 << RESET_BIT_POWER);
+  if (rsr & (RCC_RSR_IWDGRSTF | RCC_RSR_WWDGRSTF)) reset_bits |= (1 << RESET_BIT_WDG);
+  if (rsr & RCC_RSR_SFTRSTF)                     reset_bits |= (1 << RESET_BIT_SOFT);
+  if (rsr & RCC_RSR_LPWRRSTF)                    reset_bits |= (1 << RESET_BIT_ETC);
+
+  bkpWrite(HW_RESET_BKP_REASON, 0);
+  bkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
+  bkpWrite(HW_RESET_BKP_COUNT, reset_count);
+
+  is_init = true;
+
+  logPrintf("[OK] resetInit()\n");
+  logPrintf("     count     : %d\n", (int)reset_count);
+  for (int i = 0; i < RESET_BIT_MAX; i++)
+  {
+    if (reset_bits & (1 << i))
+      logPrintf("     %s\n", reset_bit_str[i]);
+  }
+  for (int i = 0; i < MODE_BIT_MAX; i++)
+  {
+    if (boot_mode & (1 << i))
+      logPrintf("     %s\n", mode_bit_str[i]);
+  }
+
+#if CLI_USE(HW_RESET)
+  cliAdd("reset", cliReset);
+#endif
+  return true;
+}
+
+void resetLog(void)
+{
+}
+
+void resetMarkReason(uint32_t reset_bit)
+{
+  HAL_PWR_DisableRTCDomainWriteProtection();
+  HAL_RCC_RTCAPB_EnableClock();
+  bkpWrite(HW_RESET_BKP_REASON, bkpRead(HW_RESET_BKP_REASON) | (1UL << reset_bit));
+}
+
+void resetToResetBy(uint32_t reset_bit)
+{
+  resetMarkReason(reset_bit);
+  HAL_CORTEX_NVIC_SystemReset();
+}
+
+void resetToReset(void)
+{
+  resetToResetBy(RESET_BIT_SOFT);
+}
+
+void resetToBoot(void)
+{
+  resetSetBootMode(1 << MODE_BIT_BOOT);
+  resetToReset();
+}
+
+void resetToUpdate(void)
+{
+  resetSetBootMode(1 << MODE_BIT_UPDATE);
+  resetToReset();
+}
+
+uint32_t resetGetBits(void)
+{
+  return reset_bits;
+}
+
+void resetSetBits(uint32_t data)
+{
+  reset_bits = data;
+}
+
+void resetSetBootMode(uint32_t data)
+{
+  boot_mode = data;
+  bkpWrite(HW_RESET_BKP_BOOT_MODE, data);
+}
+
+uint32_t resetGetBootMode(void)
+{
+  return boot_mode;
+}
+
+uint32_t resetGetCount(void)
+{
+  return reset_count;
+}
+
+
+#if CLI_USE(HW_RESET)
+void cliReset(cli_args_t *args)
+{
+  bool ret = false;
+
+
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    cliPrintf("count     : %d (boots since power-on)\n", (int)reset_count);
+    cliPrintf("RSR       : 0x%08X (at handoff, TinyUF2 clears it)\n", (int)handoff.rcc_rsr);
+    cliPrintf("reset bits:\n");
+    for (int i = 0; i < RESET_BIT_MAX; i++)
+    {
+      if (reset_bits & (1 << i))
+        cliPrintf("  %s\n", reset_bit_str[i]);
+    }
+    cliPrintf("boot mode : 0x%X\n", (int)boot_mode);
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "bkp"))
+  {
+    cliPrintf("TAMP BKPxR  (snapshot at boot / now)\n");
+    for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
+    {
+      uint32_t now = bkpRead(i);
+
+      if (bkp_snap[i] != 0 || now != 0)
+        cliPrintf("  %2d : 0x%08X / 0x%08X\n", (int)i, (int)bkp_snap[i], (int)now);
+    }
+    cliPrintf("  (others are 0)\n");
+    ret = true;
+  }
+
+  if (args->argc == 0 || (args->argc == 1 && args->isStr(0, "reset")))
+  {
+    if (args->argc == 0)
+    {
+      // 인자 없는 `reset` 은 도움말 (실수로 리셋하지 않게)
+    }
+    else
+    {
+      cliPrintf("reset...\n");
+      delay(100);
+      resetToReset();
+    }
+  }
+
+  if (args->argc == 1 && args->isStr(0, "boot"))
+  {
+    cliPrintf("reset (boot mode)...\n");
+    delay(100);
+    resetToBoot();
+    ret = true;
+  }
+
+  if (ret == false)
+  {
+    cliPrintf("reset info\n");
+    cliPrintf("reset bkp\n");
+    cliPrintf("reset reset\n");
+    cliPrintf("reset boot\n");
+  }
+}
+#endif
+
+#endif

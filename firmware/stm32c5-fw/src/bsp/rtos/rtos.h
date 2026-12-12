@@ -15,7 +15,9 @@ extern "C" {
 #include "cpu_utils.h"
 
 
-void rtosFatal(const char *msg);
+void rtosFatal(const char *msg);          // 기록 → LED 2 초 → 리셋 (24)
+void rtosFatalBlink(uint32_t time_ms);    // 인터럽트가 꺼져도 도는 LED 10 Hz 깜박임
+void faultRecord(const char *p_msg, uint32_t *p_stack);   // hw 의 fault.c 가 준다 (bsp 에는 약한 빈 함수)
 
 
 #ifdef __cplusplus

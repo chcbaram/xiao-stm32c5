@@ -1,0 +1,93 @@
+# 24. reset · 폴트 기록
+
+> 리셋을 넘어 남아야 하는 값(NO_INIT)을 TinyUF2 가 덮지 않는 RAM 위쪽으로 옮겼다. TinyUF2 가 RSR 을 지우므로 리셋 원인은 TAMP 백업 레지스터로 판단한다. HardFault 와 RTOS 치명 오류를 NO_INIT 에 기록해 다음 부팅에 찍는다. 전부 보드에서 확인했다(2026-12-12).
+> 관련: [02-memory-map.md](02-memory-map.md) 4절 · [22-usb-cli-log.md](22-usb-cli-log.md) 2절 · [26-freertos.md](26-freertos.md)
+
+---
+
+## 1. NO_INIT 을 RAM 위로
+
+22 에서 NUCLEO 와 같은 자리(`0x2000_0000`)의 NO_INIT 이 리셋 때마다 TinyUF2 의 `.data` · `.bss` 로 덮이는 것을 쟀다.
+
+| 범위 | 크기 | 쓰임 |
+|---|---|---|
+| `0x2000_0000` ~ `0x2003_E000` | 248 KB | RAM — `.data` · `.bss` · 힙 · MSP 스택(맨 위 `0x2003_E000` 에서 아래로) |
+| `0x2003_E000` ~ `0x2003_FC00` | 7 KB | **NO_INIT** — `handoff` · 폴트 기록 · `ram` 시험 기록 |
+| `0x2003_FC00` ~ `0x2004_0000` | 1 KB | 비운다 — **TinyUF2 가 맨 끝 4 B(`0x2003_FFFC`)를 쓴다** (아래 3절) |
+
+## 2. 리셋 원인 — TAMP 백업 레지스터
+
+TinyUF2 는 RCC RSR(리셋 원인 플래그)을 지우고 넘긴다. 전원 인가 뒤에도 RSR 이 0 이었다. 그래서 백업 도메인(리셋을 넘고, 전원이 끊기면 지워진다)의 TAMP 백업 레지스터로 판단한다. NUCLEO 도 백업 레지스터를 쓴다.
+
+| 번호 | 쓰임 |
+|---|---|
+| BKP28 | magic `0x58433531` ("XC51") — 없으면 백업 도메인이 새로 켜졌다 = **전원 인가** |
+| BKP29 | 우리가 리셋하기 전에 적는 원인 비트 (SOFT · FAULT) — 읽고 지운다 |
+| BKP30 | 부트 모드 (`reset boot` → 41 의 부트로더가 읽는다) — 읽고 지운다 |
+| BKP31 | 전원 인가 뒤 부팅 횟수 |
+
+| 판단 | 원인 |
+|---|---|
+| magic 없음 | `POWER` |
+| BKP29 에 원인 있음 | 그 원인 (`SOFT` · `FAULT`) |
+| 둘 다 아님 | `PIN` — 리셋 버튼 등. **워치독과는 구별하지 못한다** (47 에서 워치독을 쓸 때 다시) |
+| handoff 의 RSR 이 0 이 아님 | RSR 대로 더한다 (지금은 늘 0) |
+
+- 28~31 번을 쓴 까닭: TinyUF2 가 낮은 번호를 쓸 수도 있어서다. 부팅 때 32 개 전체를 스냅샷으로 남겼는데(`reset bkp`) **TinyUF2 는 백업 레지스터를 하나도 쓰지 않았다.**
+- CLI: `reset info` · `reset bkp` · `reset reset` · `reset boot`. 인자 없는 `reset` 은 도움말만 (실수로 리셋하지 않게).
+
+## 3. TinyUF2 가 쓰는 RAM 의 마지막 조각
+
+24 의 `ram` 시험은 세 범위를 잰다: NO_INIT 의 남는 자리, 힙 · 스택 예약 뒤 ~ MSP 아래, 맨 위 1 KB.
+
+| 범위 | 리셋 버튼 한 번 뒤 |
+|---|---|
+| `0x2003_E114` ~ `0x2003_FC00` (NO_INIT) | 바뀐 것 없음 |
+| `0x2001_5FD0` ~ `0x2003_DC00` | 바뀐 것 없음 |
+| `0x2003_FC00` ~ `0x2004_0000` | **`0x2003_FFFC` 4 B 만 바뀜** — 값 `0x0000_0000` |
+
+- 22 결과와 합치면 TinyUF2 는 RAM 의 **맨 앞(`.data` · `.bss`, 적어도 `0x2000_0000` ~ `0x2000_2000`)과 맨 끝 4 B** 를 쓴다.
+- 맨 끝 4 B 는 **TinyUF2 의 더블탭 표시**로 보인다. TinyUF2 는 리셋 때 그 자리에 표시를 써 두고, 잠깐 기다리는 사이 리셋이 또 오면 부트로더에 머물고, 아니면 표시를 0 으로 지우고 앱으로 간다고 알려져 있다. 0 으로 지워진 것과 맞는다. **앱이 그 자리에 TinyUF2 의 표시 값을 쓰고 리셋하면 리셋 두 번 없이 UF2 드라이브로 들어갈 수 있을 것이다** — 44 의 `reset uf2` 에서 시험한다 (값은 그때 확인).
+
+## 4. 폴트 기록
+
+| 경로 | 하는 일 |
+|---|---|
+| HardFault (MemManage · BusFault · UsageFault 는 켜지 않아 HardFault 로 올라온다) | 쌓인 레지스터(R0~R3 · R12 · LR · PC · PSR), CFSR · HFSR · MMFAR · BFAR, 스레드 이름, 가동 시간, 횟수를 NO_INIT 에 → 원인 FAULT → LED 10 Hz 2 초 → 리셋 |
+| `rtosFatal()` (스택 넘침 · 메모리 부족 · `configASSERT`) | 메시지(`StackOverflow:<스레드>`, `MallocFailed`, `assert <함수>:<줄>`)를 같은 기록에 → LED 2 초 → 리셋. **26 처럼 LED 만 계속 깜박이지 않는다** |
+| 다음 부팅 | `faultInit()` 이 로그로 찍는다. CLI `fault info` 로 다시 본다 (`fault clear`) |
+
+- 기록은 hw 의 `fault.c` 가 하고, bsp 의 `rtosFatal` 은 약한(weak) 빈 `faultRecord()` 를 부른다 — bsp 가 hw 를 모르게 (23 의 swtimer 와 같은 방식).
+- `configASSERT` 는 ISR 에서도 걸릴 수 있어 `logPrintf`(뮤텍스)를 부르지 않게 바꿨다.
+- PC · LR 은 `arm-none-eabi-addr2line -f -e build/stm32c5-fw.elf <PC> <LR>` 로 푼다.
+
+## 5. 확인한 것 (V261212R10)
+
+| 시험 | 결과 |
+|---|---|
+| 새 펌웨어 첫 부팅 | `POWER` (magic 이 처음 생겼다), 백업 레지스터는 28 번 말고 모두 0 |
+| `reset reset` | `SOFT`, 부팅 횟수 1, **handoff `boot_count` 1** — NO_INIT 이 리셋을 넘는다 (22 에서는 늘 0) |
+| 리셋 버튼 한 번 | `PIN`, `ram check` 는 3절 표 |
+| `fault test udf` | `FAULT`, `HardFault` · 스레드 `cli` · CFSR `0x00010000`(UNDEFINSTR) · HFSR `0x40000000`(FORCED). PC → `faultTestFunc` (`fault.c:156`), LR → `cliFault` (`fault.c:190`) |
+| `fault test fatal` | `FAULT`, `CliTest` · 스레드 `cli` · 횟수 2 |
+| USB 뽑았다 꽂기 | `POWER`, 횟수 0, 폴트 기록 없음 (RAM 도 지워졌다). **LSE 가 처음 뜨는 데 602 ms** |
+| `help` | 모든 명령이 있다 → 23 의 `hwInit` 순서 변경(R9) 확인 |
+
+## 6. 막혔던 지점
+
+- 없음. 다만 이 단계의 판단(백업 레지스터 사용, NO_INIT 자리)은 22 의 RAM 측정이 있어서 짐작 없이 정할 수 있었다.
+
+## 7. 검증 방법
+
+1. `reset info` · `reset bkp` · `handoff`.
+2. `reset reset` → `SOFT`, `boot_count` 증가.
+3. `ram fill` → 리셋 버튼 한 번 → `ram check` · `reset info`(`PIN`).
+4. `fault test udf` · `fault test fatal` → 다시 붙은 뒤 `fault info`.
+5. USB 를 뽑았다 꽂기 → `POWER`.
+
+## 확인 필요
+
+- [ ] TinyUF2 더블탭 표시 값과, 앱에서 써서 UF2 드라이브로 들어가는지 — 44
+- [ ] 워치독 리셋을 PIN 과 구별하기 — 47 (워치독을 켤 때 갱신 직전에 원인을 적어 두는 방식 등)
+- [ ] 리셋 루프 — 부팅 중 폴트가 계속 나면 2 초마다 리셋된다. 리셋 두 번(TinyUF2)은 늘 되므로 복구는 된다. 부트로더(47)의 부팅 횟수 제한과 함께 본다
+- [ ] 폴트 때 스택 덤프(위쪽 몇 워드) — 필요해지면

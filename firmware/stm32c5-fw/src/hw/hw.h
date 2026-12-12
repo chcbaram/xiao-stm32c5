@@ -10,6 +10,8 @@ extern "C" {
 
 #include "led.h"
 #include "button.h"
+#include "reset.h"
+#include "fault.h"
 #include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"

@@ -16,7 +16,7 @@
 | 틱 | 1 kHz, **SysTick 을 HAL 과 함께 쓴다** (`SysTick_Handler` 가 `HAL_IncTick` + `xPortSysTickHandler`) | 같다 |
 | 인터럽트 우선순위 | 커널 15, FreeRTOS API 를 부르는 ISR 은 5 이상 (`configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY`) | 같다 |
 | 스택 검사 | `configCHECK_FOR_STACK_OVERFLOW 2`, 메모리 부족 훅 | 같다 |
-| 치명 오류 | 스택 넘침 · 메모리 부족 · `configASSERT` → `rtosFatal()` — **LED 를 약 10 Hz 로 계속** 깜박인다 | 새로 (NUCLEO 는 로그 후 멈춤) |
+| 치명 오류 | 스택 넘침 · 메모리 부족 · `configASSERT` → `rtosFatal()` — **LED 를 약 10 Hz 로 계속** 깜박인다. 24 부터는 폴트 기록을 남기고 2 초 뒤 리셋한다 ([24](24-reset-fault.md) 4절) | 새로 (NUCLEO 는 로그 후 멈춤) |
 
 - 가져온 범위: 커널 `.c`(croutine 제외) · `include` · CM33 NTZ 포트 · heap_4 · CMSIS_RTOS_V2. 다른 힙 · CMSIS-RTOS v1 은 뺐다 (`src/lib/SOURCES.md`).
 - `main` → `bspInit` → `osKernelInitialize` → **`main` 스레드**(2 KB)에서 `hwInit → apInit → apMain`. NUCLEO 와 같다.
@@ -51,5 +51,5 @@
 
 - [x] 스레드별 스택 여유 — 22 에서 `thread info` 로 보았다 ([22](22-usb-cli-log.md) 2절)
 - [x] 힙 64 KB 가 22 뒤에 얼마나 남는지 — 54992 B
-- [ ] `rtosFatal` 의 원인 문자열을 NO_INIT 에 남겨 다음 부팅에 찍기 — 24
+- [x] `rtosFatal` 의 원인 문자열을 NO_INIT 에 남겨 다음 부팅에 찍기 — 24 에서 했다
 - [x] `beat` 스레드는 22 에서 지웠다

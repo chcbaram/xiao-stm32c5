@@ -7,43 +7,61 @@
 // NUCLEO-C5A3ZG 와 같다.
 
 
-static void fatalBlink(void);
 
 
 
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
-  (void)xTask;
+  static char msg[32];
 
-  logPrintf("StackOverflow : %s\r\n", pcTaskName);
-  rtosFatal("StackOverflow");
+  (void)xTask;
+  snprintf(msg, sizeof(msg), "StackOverflow:%s", pcTaskName);
+  rtosFatal(msg);
 }
 
 void vApplicationMallocFailedHook(void)
 {
-  logPrintf("MallocFailed\r\n");
   rtosFatal("MallocFailed");
 }
 
 /*
- * 되돌아오지 않는 오류. 콘솔이 없을 때도 보이도록 LED(PB12)를 아주 빠르게(약 10 Hz) 깜박인다.
+ * 되돌아오지 않는 오류 (24).
+ *   ① msg 를 폴트 기록(NO_INIT)에 남긴다 — faultRecord() 는 hw 의 fault.c 가 준다 (없으면 아래 약한 빈 함수)
+ *   ② LED(PB12)를 약 10 Hz 로 2 초 깜박인다 (콘솔이 없어도 보이게)
+ *   ③ 리셋한다. 다음 부팅에 원인 FAULT 와 기록이 찍힌다
  * 인터럽트를 끄고 레지스터를 바로 쓴다 — HAL · RTOS 상태를 믿지 않는다.
- * 24(폴트 기록)에서 msg 를 NO_INIT 에 남겨 다음 부팅에 찍게 한다.
  */
 void rtosFatal(const char *msg)
 {
-  (void)msg;
   __disable_irq();
-  fatalBlink();
+  faultRecord(msg, NULL);
+  rtosFatalBlink(2000);
+  NVIC_SystemReset();
 }
 
-static void fatalBlink(void)
+void rtosFatalAssert(const char *func, int line)
+{
+  static char msg[32];
+
+  __disable_irq();
+  snprintf(msg, sizeof(msg), "assert %s:%d", func, line);
+  rtosFatal(msg);
+}
+
+__attribute__((weak)) void faultRecord(const char *p_msg, uint32_t *p_stack)
+{
+  (void)p_msg;
+  (void)p_stack;
+}
+
+// 인터럽트가 꺼진 채로도 돈다 (시간은 루프로 어림한다)
+void rtosFatalBlink(uint32_t time_ms)
 {
   RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
   GPIOB->MODER = (GPIOB->MODER & ~(3UL << (12 * 2))) | (1UL << (12 * 2));
 
-  while (1)
+  for (uint32_t t = 0; t < time_ms; t += 50)
   {
     GPIOB->ODR ^= (1UL << 12);
     for (volatile uint32_t i = 0; i < SystemCoreClock / 80; i++)

@@ -105,8 +105,8 @@ logPrintf() ─┬─ boot 버퍼 2 KB   (CLI `log boot`)
 ## 확인 필요
 
 - [ ] TinyUF2 RAM 의 끝 — `0x2000_2000` 보다 위로 이어지는지 (NO_INIT 을 위로 옮기면 필요 없다)
-- [ ] 맨 위 1 KB(`0x2003_FC00` ~ `0x2004_0000`) — TinyUF2 스택이 쓰는지. NO_INIT 을 이 아래에 두면 상관없다
-- [ ] LSE 가 처음 뜨는 시간(`lse_ready_ms`) — 백업 도메인이 이미 돌고 있어 `already running` 만 보았다. 전원을 완전히 뺐다 꽂고 잰다
+- [x] 맨 위 1 KB — TinyUF2 는 맨 끝 4 B(`0x2003_FFFC`)만 쓴다 (24)
+- [x] LSE 가 처음 뜨는 시간 — 602 ms (24)
 - [ ] 1200 bps 터치로 TinyUF2 진입 — 44
 - [ ] 호스트가 USB 를 suspend/resume 할 때 (PC 잠자기) 다시 붙는지
 - [ ] CDC 0 · 1 을 동시에 크게 쓸 때 서로 막지 않는지 — 63 에서 패킷과 같이

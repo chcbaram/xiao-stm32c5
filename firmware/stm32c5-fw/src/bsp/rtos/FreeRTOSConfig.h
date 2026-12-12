@@ -108,7 +108,9 @@
 /* Assert routed to logPrintf. */
 void logPrintf(const char *fmt, ...);
 void rtosFatal(const char *msg);
-#define configASSERT( x ) if( ( x ) == 0 ) { logPrintf("configASSERT()\n  %s\n", __FUNCTION__); rtosFatal("configASSERT"); }
+void rtosFatalAssert(const char *func, int line);
+/* ISR 에서도 걸릴 수 있으므로 logPrintf(뮤텍스)를 부르지 않는다. 함수 · 줄을 폴트 기록에 남긴다 (24) */
+#define configASSERT( x ) if( ( x ) == 0 ) { rtosFatalAssert(__FUNCTION__, __LINE__); }
 
 /* Map the FreeRTOS port handlers to the CMSIS standard names.
  * SysTick is deliberately left unmapped: it.c owns SysTick_Handler and routes

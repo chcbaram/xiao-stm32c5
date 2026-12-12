@@ -10,6 +10,7 @@ ENTRY(Reset_Handler)
 /* Highest address of the user mode stack */
 _estack = ORIGIN(RAM) + LENGTH(RAM); /* end of "RAM" Ram type memory */
 __StackTop = _estack;
+_noinit_end = ORIGIN(NO_INIT) + LENGTH(NO_INIT);
 
 _Min_Heap_Size = 0x200;      /* required amount of heap  */
 _Min_Stack_Size = 0x400; /* required amount of stack */
@@ -22,13 +23,18 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
  * 0x0800_0000 ~ 0x0800_7FFF 는 TinyUF2 다. 절대 이 범위로 링크하지 않는다.
  * 끝은 저장 영역(0x080F_C000) 앞까지 (02-memory-map.md).
  *
- * NO_INIT 8 KB 는 NUCLEO 와 같은 자리. TinyUF2 가 이 RAM 을 덮는지는
- * 22 에서 잰다 (02-memory-map.md 4절).
+ * NO_INIT 은 RAM 위쪽에 둔다 (24). NUCLEO 처럼 맨 앞(0x2000_0000)에 두었더니 리셋 때마다
+ * TinyUF2 가 그 자리를 자기 .data · .bss 로 덮었다. 22 의 무늬 시험에서
+ * 0x2001_7E00 ~ 0x2003_FC00 은 그대로 남았다 (02-memory-map.md 4절).
+ *
+ *   0x2000_0000 ~ 0x2003_E000  RAM 248 KB (.data · .bss · 힙 · MSP 스택은 맨 위에서 아래로)
+ *   0x2003_E000 ~ 0x2003_FC00  NO_INIT 7 KB (handoff · 폴트 기록 · ram 시험)
+ *   0x2003_FC00 ~ 0x2004_0000  비워 둔다 (22 에서 재지 못한 1 KB, 24 의 ram 시험으로 잰다)
  */
 MEMORY
 {
-  NO_INIT   (xrw) : ORIGIN = 0x20000000, LENGTH = 8K
-  RAM       (xrw) : ORIGIN = 0x20002000, LENGTH = 256K-8K
+  RAM       (xrw) : ORIGIN = 0x20000000, LENGTH = 0x3E000
+  NO_INIT   (xrw) : ORIGIN = 0x2003E000, LENGTH = 0x1C00
 
   VECTOR     (rx) : ORIGIN = 0x08008000, LENGTH = 1K
   VER        (rx) : ORIGIN = 0x08008400, LENGTH = 1K

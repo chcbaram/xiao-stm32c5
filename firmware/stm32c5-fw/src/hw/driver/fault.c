@@ -1,0 +1,211 @@
+#include "fault.h"
+
+
+#ifdef _USE_HW_FAULT
+#include "cli.h"
+#include "reset.h"
+
+
+/*
+ * 폴트 기록 (24) — NUCLEO fault.c 에 CFSR · HFSR · MMFAR · BFAR, 스레드 이름, 시각, 횟수를 더했다.
+ *
+ *   HardFault 등 → faultReset() → NO_INIT 에 기록 → 리셋 원인 FAULT → LED 2 초 → 리셋
+ *   rtosFatal()  → faultRecord() 로 기록 (bsp/rtos/rtos.c 가 부른다)
+ *   다음 부팅    → faultInit() 이 로그로 찍는다. CLI `fault info` 로 다시 본다
+ *
+ * NO_INIT 은 RAM 위쪽이라 TinyUF2 를 거쳐도 남는다 (24 에서 옮겼다).
+ * 디버거가 없으므로 PC · LR 을 `arm-none-eabi-addr2line -e build/stm32c5-fw.elf <PC>` 로 푼다.
+ */
+
+#define FAULT_MAGIC       0x5555AAAAU
+#define FAULT_MAGIC_SEEN  0x5555AAABU     // 찍은 뒤에도 CLI 로 볼 수 있게 남긴다
+
+
+#if CLI_USE(HW_FAULT)
+static void cliFault(cli_args_t *args);
+#endif
+static void faultPrint(void (*p_print)(const char *fmt, ...));
+
+static __attribute__((section(".noinit"))) volatile fault_log_t fault_log;
+static bool is_new = false;
+
+
+
+
+bool faultInit(void)
+{
+  if (fault_log.magic_number == FAULT_MAGIC)
+  {
+    is_new = true;
+    fault_log.magic_number = FAULT_MAGIC_SEEN;
+    faultPrint(logPrintf);
+  }
+  else if (fault_log.magic_number != FAULT_MAGIC_SEEN)
+  {
+    // NO_INIT 이 처음이다 (전원 인가). 횟수를 0 부터
+    memset((void *)&fault_log, 0, sizeof(fault_log));
+  }
+
+#if CLI_USE(HW_FAULT)
+  cliAdd("fault", cliFault);
+#endif
+  return true;
+}
+
+static void copyStr(volatile char *p_dst, const char *p_src, uint32_t size)
+{
+  uint32_t i = 0;
+
+  if (p_src != NULL)
+  {
+    for (; i < size - 1 && p_src[i] != 0; i++)
+      p_dst[i] = p_src[i];
+  }
+  for (; i < size; i++)
+    p_dst[i] = 0;
+}
+
+void faultRecord(const char *p_msg, uint32_t *p_stack)
+{
+  uint32_t count = (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN) ? fault_log.count : 0;
+  const char *p_task = NULL;
+
+  fault_log.count     = count + 1;
+  fault_log.uptime_ms = HAL_GetTick();
+  fault_log.CFSR      = SCB->CFSR;
+  fault_log.HFSR      = SCB->HFSR;
+  fault_log.MMFAR     = SCB->MMFAR;
+  fault_log.BFAR      = SCB->BFAR;
+
+  if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+  {
+    p_task = pcTaskGetName(NULL);
+  }
+  copyStr(fault_log.task, p_task != NULL ? p_task : "-", sizeof(fault_log.task));
+  copyStr(fault_log.msg, p_msg, sizeof(fault_log.msg));
+
+  if (p_stack != NULL)
+  {
+    fault_log.is_reg  = true;
+    fault_log.REG_R0  = p_stack[0];
+    fault_log.REG_R1  = p_stack[1];
+    fault_log.REG_R2  = p_stack[2];
+    fault_log.REG_R3  = p_stack[3];
+    fault_log.REG_R12 = p_stack[4];
+    fault_log.REG_LR  = p_stack[5];
+    fault_log.REG_PC  = p_stack[6];
+    fault_log.REG_PSR = p_stack[7];
+  }
+  else
+  {
+    fault_log.is_reg = false;
+  }
+
+  fault_log.magic_number = FAULT_MAGIC;
+#ifdef _USE_HW_RESET
+  resetMarkReason(RESET_BIT_FAULT);
+#endif
+}
+
+bool faultReset(const char *p_msg, uint32_t *p_stack)
+{
+  __disable_irq();
+  faultRecord(p_msg, p_stack);
+  rtosFatalBlink(2000);     // 콘솔이 없어도 보이게 LED 2 초 (bsp/rtos)
+  NVIC_SystemReset();
+  return true;
+}
+
+static void faultPrint(void (*p_print)(const char *fmt, ...))
+{
+  p_print("Fault Message\n");
+  p_print("  Msg    : %s\n", fault_log.msg);
+  p_print("  Task   : %s\n", fault_log.task);
+  p_print("  Count  : %d\n", (int)fault_log.count);
+  p_print("  Uptime : %d ms\n", (int)fault_log.uptime_ms);
+  if (fault_log.is_reg == true)
+  {
+    p_print("  PC     : 0x%08X\n", (int)fault_log.REG_PC);
+    p_print("  LR     : 0x%08X\n", (int)fault_log.REG_LR);
+    p_print("  PSR    : 0x%08X\n", (int)fault_log.REG_PSR);
+    p_print("  R0-R3  : 0x%08X 0x%08X 0x%08X 0x%08X\n", (int)fault_log.REG_R0, (int)fault_log.REG_R1,
+            (int)fault_log.REG_R2, (int)fault_log.REG_R3);
+    p_print("  R12    : 0x%08X\n", (int)fault_log.REG_R12);
+  }
+  p_print("  CFSR   : 0x%08X  HFSR 0x%08X\n", (int)fault_log.CFSR, (int)fault_log.HFSR);
+  if (fault_log.CFSR & SCB_CFSR_MMARVALID_Msk) p_print("  MMFAR  : 0x%08X\n", (int)fault_log.MMFAR);
+  if (fault_log.CFSR & SCB_CFSR_BFARVALID_Msk) p_print("  BFAR   : 0x%08X\n", (int)fault_log.BFAR);
+}
+
+
+#if CLI_USE(HW_FAULT)
+static void cliPrintAdapter(const char *fmt, ...)
+{
+  char buf[128];
+  va_list args;
+
+  va_start(args, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, args);
+  va_end(args);
+  cliPrintf("%s", buf);
+}
+
+static void faultTestFunc(void)
+{
+  // 없는 명령(UDF) → UsageFault. 따로 켜지 않았으므로 HardFault 로 올라간다
+  __asm volatile("udf #0");
+}
+
+void cliFault(cli_args_t *args)
+{
+  bool ret = false;
+
+
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    if (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN)
+    {
+      cliPrintf("last fault (%s this boot)\n", is_new ? "reported" : "from earlier boot");
+      faultPrint(cliPrintAdapter);
+    }
+    else
+    {
+      cliPrintf("no fault record\n");
+    }
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "clear"))
+  {
+    memset((void *)&fault_log, 0, sizeof(fault_log));
+    cliPrintf("cleared\n");
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "test") && args->isStr(1, "udf"))
+  {
+    cliPrintf("UDF in thread '%s'...\n", pcTaskGetName(NULL));
+    delay(100);
+    faultTestFunc();
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "test") && args->isStr(1, "fatal"))
+  {
+    cliPrintf("rtosFatal()...\n");
+    delay(100);
+    rtosFatal("CliTest");
+    ret = true;
+  }
+
+  if (ret == false)
+  {
+    cliPrintf("fault info\n");
+    cliPrintf("fault clear\n");
+    cliPrintf("fault test udf\n");
+    cliPrintf("fault test fatal\n");
+  }
+}
+#endif
+
+#endif

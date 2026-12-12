@@ -35,16 +35,19 @@ extern uint32_t _fw_flash_begin;
 extern volatile const firm_ver_t firm_ver;
 
 
+extern uint32_t _noinit_end;
+extern uint32_t _estack;
+
 #define RAM_TEST_MAGIC      0x52414D54U     // "RAMT"
-#define RAM_NOINIT_END      0x20002000U
-#define RAM_TOP_KEEP        (1 * 1024)      // MSP(인터럽트 스택) 자리. 스레드는 PSP 라 ISR 만 쓴다
+#define RAM_STACK_KEEP      (1 * 1024)      // MSP(인터럽트 스택) 자리. 스레드는 PSP 라 ISR 만 쓴다
 #define RAM_END             0x20040000U
+#define RAM_RANGE_CNT       3
 
 typedef struct
 {
   uint32_t magic;
-  uint32_t r_begin[2];
-  uint32_t r_end[2];
+  uint32_t r_begin[RAM_RANGE_CNT];
+  uint32_t r_end[RAM_RANGE_CNT];
 } ram_test_t;
 
 static volatile ram_test_t ram_test __attribute__((section(".noinit")));
@@ -186,10 +189,13 @@ void cliClock(cli_args_t *args)
  */
 static void ramRange(uint32_t *p_begin, uint32_t *p_end)
 {
+  // ① NO_INIT 의 남는 자리 ② 힙 · 스택 예약 뒤 ~ MSP 아래 ③ NO_INIT 위 ~ RAM 끝 (쓰지 않는 1 KB)
   p_begin[0] = ((uint32_t)&_enoinit + 3) & ~3U;
-  p_end[0]   = RAM_NOINIT_END;
+  p_end[0]   = (uint32_t)&_noinit_end;
   p_begin[1] = ((uint32_t)&__StackLimit + 15) & ~15U;
-  p_end[1]   = RAM_END - RAM_TOP_KEEP;
+  p_end[1]   = (uint32_t)&_estack - RAM_STACK_KEEP;
+  p_begin[2] = (uint32_t)&_noinit_end;
+  p_end[2]   = RAM_END;
 }
 
 static uint32_t ramPattern(uint32_t addr)
@@ -204,16 +210,16 @@ void cliRam(cli_args_t *args)
 
   if (args->argc == 1 && args->isStr(0, "fill"))
   {
-    uint32_t r_begin[2], r_end[2];
+    uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
 
     ramRange(r_begin, r_end);
-    for (int r = 0; r < 2; r++)
+    for (int r = 0; r < RAM_RANGE_CNT; r++)
     {
       ram_test.r_begin[r] = r_begin[r];
       ram_test.r_end[r]   = r_end[r];
     }
 
-    for (int r = 0; r < 2; r++)
+    for (int r = 0; r < RAM_RANGE_CNT; r++)
     {
       for (uint32_t a = ram_test.r_begin[r]; a < ram_test.r_end[r]; a += 4)
       {
@@ -229,13 +235,13 @@ void cliRam(cli_args_t *args)
 
   if (args->argc == 1 && args->isStr(0, "check"))
   {
-    uint32_t r_begin[2], r_end[2];
+    uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
 
     ramRange(r_begin, r_end);
     cliPrintf("record : magic 0x%08X (%s)\n", (int)ram_test.magic,
               ram_test.magic == RAM_TEST_MAGIC ? "kept" : "lost - NO_INIT overwritten after fill");
     {
-      for (int r = 0; r < 2; r++)
+      for (int r = 0; r < RAM_RANGE_CNT; r++)
       {
         uint32_t changed = 0;
         uint32_t run_begin = 0;

@@ -7,7 +7,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R9"
+#define _DEF_FIRMWATRE_VERSION    "V261212R10"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 
@@ -38,6 +38,16 @@
 
 #define _USE_HW_LED
 #define      HW_LED_MAX_CH          1     // USER_LED (PB12, active-low)
+
+//-- reset · 폴트 기록 (24)
+//
+#define _USE_HW_RESET
+#define      HW_RESET_BKP_MAGIC     28    // TAMP 백업 레지스터 번호. TinyUF2 가 낮은 번호를 쓸 수 있어 위쪽을 쓴다
+#define      HW_RESET_BKP_REASON    29    // 우리가 리셋하기 전에 남기는 원인 비트
+#define      HW_RESET_BKP_BOOT_MODE 30    // 부트로더(41)에게 넘기는 모드
+#define      HW_RESET_BKP_COUNT     31    // 전원 인가 뒤 부팅 횟수
+
+#define _USE_HW_FAULT
 
 //-- 버튼 · swtimer (23)
 //
@@ -93,6 +103,8 @@ typedef enum
 #define _USE_CLI_HW_UART            0
 #define _USE_CLI_HW_MODULE          1
 #define _USE_CLI_HW_BUTTON          1
+#define _USE_CLI_HW_RESET           1
+#define _USE_CLI_HW_FAULT           1
 
 
 #endif
