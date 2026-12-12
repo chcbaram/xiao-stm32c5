@@ -24,6 +24,7 @@
 #if CLI_USE(HW_FAULT)
 static void cliCmd(cli_args_t *args);
 #endif
+static void faultCopyStr(volatile char *p_dst, const char *p_src, uint32_t size);
 static void faultPrint(void (*p_print)(const char *fmt, ...));
 
 static __attribute__((section(".noinit"))) volatile fault_log_t fault_log;
@@ -52,19 +53,6 @@ bool faultInit(void)
   return true;
 }
 
-static void copyStr(volatile char *p_dst, const char *p_src, uint32_t size)
-{
-  uint32_t i = 0;
-
-  if (p_src != NULL)
-  {
-    for (; i < size - 1 && p_src[i] != 0; i++)
-      p_dst[i] = p_src[i];
-  }
-  for (; i < size; i++)
-    p_dst[i] = 0;
-}
-
 void faultRecord(const char *p_msg, uint32_t *p_stack)
 {
   uint32_t count = (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN) ? fault_log.count : 0;
@@ -81,8 +69,8 @@ void faultRecord(const char *p_msg, uint32_t *p_stack)
   {
     p_task = pcTaskGetName(NULL);
   }
-  copyStr(fault_log.task, p_task != NULL ? p_task : "-", sizeof(fault_log.task));
-  copyStr(fault_log.msg, p_msg, sizeof(fault_log.msg));
+  faultCopyStr(fault_log.task, p_task != NULL ? p_task : "-", sizeof(fault_log.task));
+  faultCopyStr(fault_log.msg, p_msg, sizeof(fault_log.msg));
 
   if (p_stack != NULL)
   {
@@ -137,9 +125,22 @@ void faultPrint(void (*p_print)(const char *fmt, ...))
   if (fault_log.CFSR & SCB_CFSR_BFARVALID_Msk) p_print("  BFAR   : 0x%08X\n", (int)fault_log.BFAR);
 }
 
+void faultCopyStr(volatile char *p_dst, const char *p_src, uint32_t size)
+{
+  uint32_t i = 0;
+
+  if (p_src != NULL)
+  {
+    for (; i < size - 1 && p_src[i] != 0; i++)
+      p_dst[i] = p_src[i];
+  }
+  for (; i < size; i++)
+    p_dst[i] = 0;
+}
+
 
 #if CLI_USE(HW_FAULT)
-static void cliPrintAdapter(const char *fmt, ...)
+static void faultCliPrint(const char *fmt, ...)
 {
   char buf[128];
   va_list args;
@@ -166,7 +167,7 @@ void cliCmd(cli_args_t *args)
     if (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN)
     {
       cliPrintf("last fault (%s this boot)\n", is_new ? "reported" : "from earlier boot");
-      faultPrint(cliPrintAdapter);
+      faultPrint(faultCliPrint);
     }
     else
     {

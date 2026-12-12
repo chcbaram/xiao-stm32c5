@@ -40,8 +40,6 @@ extern "C" {
 
 #define BOOT_CMD_VER              1
 
-#define HW_DEV_MODE_BOOT          0
-#define HW_DEV_MODE_APP           1
 
 
 /*

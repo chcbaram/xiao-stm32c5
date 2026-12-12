@@ -31,7 +31,6 @@ typedef struct
 } bsp_clock_t;
 
 
-// 로그. 22 에서 log 모듈이 대신한다. 그 전에는 아무것도 하지 않는다 (bsp.c 의 약한 함수)
 void logPrintf(const char *fmt, ...);
 
 bool bspInit(void);

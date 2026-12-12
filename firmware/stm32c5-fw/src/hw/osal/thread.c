@@ -46,7 +46,7 @@ static thread_info_t info;
 /*
  * 스레드 등록 · 생성 (NUCLEO-C5A3ZG 와 같다)
  *
- * 모듈은 init 에서 threadCreate() 로 등록만 하고, apMain 이 threadBegin() 으로 한꺼번에 만든다.
+ * 모듈은 init 에서 threadCreate() 로 등록만 하고, apInit 이 moduleInit() 다음 threadBegin() 으로 한꺼번에 만든다 (stm32h7-gfx 와 같다).
  * CLI 명령 `thread info` · `thread task` 는 22 에서 CLI 가 생기면 붙는다.
  */
 bool threadInit(void)

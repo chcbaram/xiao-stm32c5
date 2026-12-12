@@ -9,7 +9,7 @@ extern "C" {
 
 
 /*
- * 모듈 — 기능 묶음 하나 (stm32h7-lvgl · NUCLEO-C5A3ZG 와 같은 방식)
+ * 모듈 — 기능 묶음 하나 (FRDM-IMXRT1186 의 module 과 같은 방식)
  *
  *   ap/modules/<묶음>/<이름>.c 에 MODULE_DEF 로 자기를 등록한다 (.module 섹션).
  *   이름 (12-project-skeleton.md 2절, 2026-12-12):

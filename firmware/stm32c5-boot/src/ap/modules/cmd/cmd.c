@@ -43,7 +43,7 @@ static uint16_t rx_last    = 0xFFFF;
 
 bool cmdModuleInit(void)
 {
-  drvUartInit(&cmd_driver, HW_CMD_CH, 115200);
+  drvUartInit(&cmd_driver, HW_CMD_UART_CH, 115200);
   cmdInit(&cmd, &cmd_driver);
   cmdOpen(&cmd);
 
@@ -78,7 +78,7 @@ void cliCmd(cli_args_t *args)
 
   if (args->argc == 1 && args->isStr(0, "info"))
   {
-    cliPrintf("ch      : uart %d (CDC 1)\n", HW_CMD_CH);
+    cliPrintf("ch      : uart %d (CDC 1)\n", HW_CMD_UART_CH);
     cliPrintf("max len : %d\n", CMD_MAX_DATA_LENGTH);
     cliPrintf("rx      : %d (err %d)\n", (int)rx_cnt, (int)rx_err_cnt);
     cliPrintf("last    : 0x%04X\n", rx_last);

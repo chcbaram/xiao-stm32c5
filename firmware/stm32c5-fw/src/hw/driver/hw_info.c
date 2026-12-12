@@ -1,7 +1,7 @@
 #include "hw_info.h"
 
 
-#ifdef _USE_HW_HW_INFO
+#ifdef _USE_HW_INFO
 #include "cli.h"
 #include "swtimer.h"
 
@@ -20,7 +20,7 @@
  */
 
 
-#if CLI_USE(HW_HW_INFO)
+#if CLI_USE(HW_INFO)
 static void cliCmdHwinfo(cli_args_t *args);
 static void cliCmdHandoff(cli_args_t *args);
 static void cliCmdClock(cli_args_t *args);
@@ -59,7 +59,7 @@ static volatile ram_test_t ram_test __attribute__((section(".noinit")));
 
 bool hwInfoInit(void)
 {
-#if CLI_USE(HW_HW_INFO)
+#if CLI_USE(HW_INFO)
   cliAdd("hwinfo",  cliCmdHwinfo);
   cliAdd("handoff", cliCmdHandoff);
   cliAdd("clock",   cliCmdClock);
@@ -74,8 +74,8 @@ bool hwInfoInit(void)
 
 
 
-#if CLI_USE(HW_HW_INFO)
-static const char *rsrStr(uint32_t rsr, char *buf, int len)
+#if CLI_USE(HW_INFO)
+static const char *hwInfoRsrStr(uint32_t rsr, char *buf, int len)
 {
   buf[0] = 0;
   if (rsr & RCC_RSR_LPWRRSTF) strncat(buf, "LPWR ", len - strlen(buf) - 1);
@@ -88,7 +88,7 @@ static const char *rsrStr(uint32_t rsr, char *buf, int len)
   return buf;
 }
 
-static const char *swsStr(uint32_t cfgr1)
+static const char *hwInfoSwsStr(uint32_t cfgr1)
 {
   switch ((cfgr1 & RCC_CFGR1_SWS) >> RCC_CFGR1_SWS_Pos)
   {
@@ -116,8 +116,8 @@ void cliCmdHwinfo(cli_args_t *args)
   cliPrintf("MCU       : STM32C5A3 (DBGMCU IDCODE 0x%08X)\n", (int)DBGMCU->IDCODE);
   cliPrintf("Flash     : %d KB\n", (int)(*(volatile uint16_t *)FLASHSIZE_BASE));
   cliPrintf("UID       : %08X %08X %08X\n", (int)uid[2], (int)uid[1], (int)uid[0]);
-  cliPrintf("SYSCLK    : %d MHz (%s)\n", (int)(HAL_RCC_GetSYSCLKFreq() / 1000000), swsStr(RCC->CFGR1));
-  cliPrintf("Reset     : %s (RSR 0x%08X, at handoff)\n", rsrStr(handoff.rcc_rsr, rsr_buf, sizeof(rsr_buf)), (int)handoff.rcc_rsr);
+  cliPrintf("SYSCLK    : %d MHz (%s)\n", (int)(HAL_RCC_GetSYSCLKFreq() / 1000000), hwInfoSwsStr(RCC->CFGR1));
+  cliPrintf("Reset     : %s (RSR 0x%08X, at handoff)\n", hwInfoRsrStr(handoff.rcc_rsr, rsr_buf, sizeof(rsr_buf)), (int)handoff.rcc_rsr);
   cliPrintf("BootCount : %d (handoff NO_INIT)\n", (int)handoff.boot_count);
   cliPrintf("Uptime    : %d ms\n", (int)millis());
   cliPrintf("Heap      : %d / %d bytes free\n", (int)xPortGetFreeHeapSize(), configTOTAL_HEAP_SIZE);
@@ -154,7 +154,7 @@ void cliCmdHandoff(cli_args_t *args)
             (handoff.rcc_cr1 & RCC_CR1_PSISON) != 0, (handoff.rcc_cr1 & RCC_CR1_HSEON) != 0,
             (handoff.rcc_cr1 & RCC_CR1_HSERDY) != 0);
   cliPrintf("RCC CR2      : 0x%08X\n", (int)handoff.rcc_cr2);
-  cliPrintf("RCC CFGR1    : 0x%08X  (SYSCLK %s)\n", (int)handoff.rcc_cfgr1, swsStr(handoff.rcc_cfgr1));
+  cliPrintf("RCC CFGR1    : 0x%08X  (SYSCLK %s)\n", (int)handoff.rcc_cfgr1, hwInfoSwsStr(handoff.rcc_cfgr1));
   cliPrintf("RCC CFGR2    : 0x%08X\n", (int)handoff.rcc_cfgr2);
   cliPrintf("RCC AHB1ENR  : 0x%08X\n", (int)handoff.rcc_ahb1enr);
   cliPrintf("RCC AHB2ENR  : 0x%08X\n", (int)handoff.rcc_ahb2enr);
@@ -163,7 +163,7 @@ void cliCmdHandoff(cli_args_t *args)
   cliPrintf("RCC APB2ENR  : 0x%08X  (USB %d)\n", (int)handoff.rcc_apb2enr, (handoff.rcc_apb2enr & RCC_APB2ENR_USBEN) != 0);
   cliPrintf("RCC APB3ENR  : 0x%08X\n", (int)handoff.rcc_apb3enr);
   cliPrintf("RCC CCIPR1   : 0x%08X\n", (int)handoff.rcc_ccipr1);
-  cliPrintf("RCC RSR      : 0x%08X  (%s)\n", (int)handoff.rcc_rsr, rsrStr(handoff.rcc_rsr, rsr_buf, sizeof(rsr_buf)));
+  cliPrintf("RCC RSR      : 0x%08X  (%s)\n", (int)handoff.rcc_rsr, hwInfoRsrStr(handoff.rcc_rsr, rsr_buf, sizeof(rsr_buf)));
   cliPrintf("FLASH ACR    : 0x%08X\n", (int)handoff.flash_acr);
   cliPrintf("ICACHE CR    : 0x%08X\n", (int)handoff.icache_cr);
   cliPrintf("USB CNTR     : 0x%08X\n", (int)handoff.usb_cntr);
@@ -176,7 +176,7 @@ void cliCmdClock(cli_args_t *args)
   const bsp_clock_t *clk = bspGetClock();
   bool lse_ready = bspLseIsReady();
 
-  cliPrintf("SYSCLK    : %d Hz (%s)\n", (int)HAL_RCC_GetSYSCLKFreq(), swsStr(RCC->CFGR1));
+  cliPrintf("SYSCLK    : %d Hz (%s)\n", (int)HAL_RCC_GetSYSCLKFreq(), hwInfoSwsStr(RCC->CFGR1));
   cliPrintf("HCLK      : %d Hz\n", (int)HAL_RCC_GetHCLKFreq());
   cliPrintf("HSE       : %s\n", clk->hse_ok ? "OK (48 MHz crystal)" : "FAIL");
   cliPrintf("CK48(USB) : %s\n", clk->ck48_src == HAL_RCC_CK48_CLK_SRC_HSE ? "HSE" : "HSIDIV3");
@@ -193,7 +193,7 @@ void cliCmdClock(cli_args_t *args)
  * 시험 범위는 링커 기호로 정해지므로 리셋 뒤에도 같게 다시 구한다
  * (TinyUF2 가 NO_INIT 을 덮으면 magic 이 사라지므로 magic 에 기대지 않는다 — 22 에서 실제로 덮였다)
  */
-static void ramRange(uint32_t *p_begin, uint32_t *p_end)
+static void hwInfoRamRange(uint32_t *p_begin, uint32_t *p_end)
 {
   // ① NO_INIT 의 남는 자리 ② 힙 · 스택 예약 뒤 ~ MSP 아래 ③ NO_INIT 위 ~ RAM 끝 (쓰지 않는 1 KB)
   p_begin[0] = ((uint32_t)&_enoinit + 3) & ~3U;
@@ -204,7 +204,7 @@ static void ramRange(uint32_t *p_begin, uint32_t *p_end)
   p_end[2]   = RAM_END;
 }
 
-static uint32_t ramPattern(uint32_t addr)
+static uint32_t hwInfoRamPattern(uint32_t addr)
 {
   return 0xA5000000U ^ addr ^ (addr << 7);
 }
@@ -218,7 +218,7 @@ void cliCmdRam(cli_args_t *args)
   {
     uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
 
-    ramRange(r_begin, r_end);
+    hwInfoRamRange(r_begin, r_end);
     for (int r = 0; r < RAM_RANGE_CNT; r++)
     {
       ram_test.r_begin[r] = r_begin[r];
@@ -229,7 +229,7 @@ void cliCmdRam(cli_args_t *args)
     {
       for (uint32_t a = ram_test.r_begin[r]; a < ram_test.r_end[r]; a += 4)
       {
-        *(volatile uint32_t *)a = ramPattern(a);
+        *(volatile uint32_t *)a = hwInfoRamPattern(a);
       }
       cliPrintf("fill   : 0x%08X ~ 0x%08X (%d KB)\n", (int)ram_test.r_begin[r], (int)ram_test.r_end[r],
                 (int)((ram_test.r_end[r] - ram_test.r_begin[r]) / 1024));
@@ -243,7 +243,7 @@ void cliCmdRam(cli_args_t *args)
   {
     uint32_t r_begin[RAM_RANGE_CNT], r_end[RAM_RANGE_CNT];
 
-    ramRange(r_begin, r_end);
+    hwInfoRamRange(r_begin, r_end);
     cliPrintf("record : magic 0x%08X (%s)\n", (int)ram_test.magic,
               ram_test.magic == RAM_TEST_MAGIC ? "kept" : "lost - NO_INIT overwritten after fill");
     {
@@ -257,7 +257,7 @@ void cliCmdRam(cli_args_t *args)
         cliPrintf("check  : 0x%08X ~ 0x%08X\n", (int)r_begin[r], (int)r_end[r]);
         for (uint32_t a = r_begin[r]; a <= r_end[r]; a += 4)
         {
-          bool diff = (a < r_end[r]) && (*(volatile uint32_t *)a != ramPattern(a));
+          bool diff = (a < r_end[r]) && (*(volatile uint32_t *)a != hwInfoRamPattern(a));
 
           if (diff)
           {
@@ -290,7 +290,7 @@ void cliCmdRam(cli_args_t *args)
 #ifdef _USE_HW_SWTIMER
 static volatile uint32_t swtimer_test_cnt = 0;
 
-static void swtimerTestFunc(void *arg)
+static void hwInfoSwtimerFunc(void *arg)
 {
   (void)arg;
   swtimer_test_cnt++;     // ISR 문맥 (틱 훅)
@@ -311,7 +311,7 @@ void cliCmdSwtimer(cli_args_t *args)
       cliPrintf("no free swtimer handle\n");
       return;
     }
-    swtimerSet(h, 100, LOOP_TIME, swtimerTestFunc, NULL);
+    swtimerSet(h, 100, LOOP_TIME, hwInfoSwtimerFunc, NULL);
   }
 
   swtimer_test_cnt = 0;

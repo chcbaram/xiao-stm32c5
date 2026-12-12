@@ -38,8 +38,7 @@ firmware/
     ├── CMakeLists.txt          자기 src 만 쓴다. 앱 폴더를 참조하지 않는다 (41)
     ├── .vscode/  prj/
     ├── tools/
-    │   ├── cmdproto.py         cmd 패킷 (43)
-    │   └── download.py         USB CDC 다운로드 (43)
+    │   └── arm-none-eabi-gcc.cmake
     └── src/
         ├── main.c
         ├── ap/                 boot 판정 · cmd 처리
@@ -47,7 +46,7 @@ firmware/
         └── hw/                 hw.c · hw_def.h (부트로더가 켜는 드라이버만)
 ```
 
-PC 쪽 공용 도구(`mkuf2.py` · `mkfwtag.py` · `setup_tools.py`)는 저장소 맨 위 `tools/` 에 둔다.
+PC 쪽 공용 도구(`mkuf2.py` · `mkfwtag.py` · `setup_tools.py` · `cmdproto.py` · `download.py`)는 저장소 맨 위 `tools/` 에 둔다. 기존 프로젝트는 펌웨어 폴더마다 `tools/` 를 두었지만, 여기서는 앱 · 부트로더 · 시험 GUI 가 같은 도구를 쓰므로 한 곳에 모은다 (사용자 결정, 2026-12-12). 펌웨어 폴더의 `tools/` 에는 툴체인 파일만 있다.
 
 ## 2. 계층 규칙
 
@@ -80,7 +79,7 @@ cmake -S . -B build -G Ninja
 cmake --build build              # stm32c5-fw.elf · .bin · .hex · .map
 cmake --build build --target uf2 # build/stm32c5-fw.uf2 — 42 부터 TAG + 앱, 0x0801_8000 부터
 cmake --build build --target flash-uf2   # XIAOC5BOOT 에 복사. 없으면 UF2_WAIT(30)초 기다린다 (20)
-cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 거쳐 (43 ~)
+cmake --build build --target flash-cdc   # USB CDC 로 부트로더 · 앱을 거쳐 (43 ~)
 ```
 
 부트로더도 같은 모양이다(`firmware/stm32c5-boot`, 워크스페이스 `prj/vscode/stm32c5-boot.code-workspace`, 태스크 이름도 같다). `flash-uf2` 로 설치한다 (41). 부트로더만 `-Os` 로 빌드한다.

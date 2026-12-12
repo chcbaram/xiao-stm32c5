@@ -77,6 +77,9 @@ static SemaphoreHandle_t sem_wake;     // logPrintf → 로그 스레드 깨우�
 #if CLI_USE(HW_LOG)
 static void cliCmd(cli_args_t *args);
 #endif
+static bool logBufPrintf(log_buf_t *p_log, char *p_data, uint32_t length);
+static void logPendWrite(uint8_t *p_data, uint32_t length);
+static uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length);
 
 
 
@@ -139,66 +142,6 @@ bool logIsOpen(void)
   return is_open;
 }
 
-static bool logBufPrintf(log_buf_t *p_log, char *p_data, uint32_t length)
-{
-  uint32_t buf_last;
-  uint8_t *p_buf;
-  int buf_len;
-
-
-  buf_last = p_log->buf_index + length + 8;
-  if (buf_last > p_log->buf_length_max)
-  {
-    p_log->buf_index = 0;
-    buf_last = p_log->buf_index + length + 8;
-
-    if (buf_last > p_log->buf_length_max)
-    {
-      return false;
-    }
-  }
-
-  p_buf = &p_log->buf[p_log->buf_index];
-
-  buf_len = snprintf((char *)p_buf, length + 8, "%04X\t%s", p_log->line_index, p_data);
-  p_log->line_index++;
-  p_log->buf_index += buf_len;
-
-  if (buf_len + p_log->buf_length <= p_log->buf_length_max)
-  {
-    p_log->buf_length += buf_len;
-  }
-
-  return true;
-}
-
-// pend 에 넣는다. 자리가 없으면 오래된 것부터 버린다
-static void pendWrite(uint8_t *p_data, uint32_t length)
-{
-  uint32_t space = (pend_q.len - 1) - qbufferAvailable(&pend_q);
-
-  if (length > pend_q.len - 1)
-  {
-    pend_drop += length - (pend_q.len - 1);
-    p_data += length - (pend_q.len - 1);
-    length  = pend_q.len - 1;
-  }
-  if (length > space)
-  {
-    uint8_t  dummy[32];
-    uint32_t drop = length - space;
-
-    pend_drop += drop;
-    while (drop > 0)
-    {
-      uint32_t n = drop > sizeof(dummy) ? sizeof(dummy) : drop;
-      qbufferRead(&pend_q, dummy, n);
-      drop -= n;
-    }
-  }
-  qbufferWrite(&pend_q, p_data, length);
-}
-
 void logPrintf(const char *fmt, ...)
 {
   va_list args;
@@ -223,7 +166,7 @@ void logPrintf(const char *fmt, ...)
 
     if (is_enable)
     {
-      pendWrite((uint8_t *)print_buf, len);
+      logPendWrite((uint8_t *)print_buf, len);
     }
   }
 
@@ -244,32 +187,6 @@ bool logWait(uint32_t timeout_ms)
   (void)timeout_ms;
   return true;
 #endif
-}
-
-static uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length)
-{
-  uint32_t idx = 0;
-  uint8_t  sum = 0;
-
-  p_pkt[idx++] = 0x02;
-  p_pkt[idx++] = 0xFD;
-  p_pkt[idx++] = LOG_PKT_TYPE;
-  p_pkt[idx++] = 0x00;            // CMD
-  p_pkt[idx++] = 0x00;
-  p_pkt[idx++] = 0x00;            // ERR
-  p_pkt[idx++] = 0x00;
-  p_pkt[idx++] = (uint8_t)(length >> 0);
-  p_pkt[idx++] = (uint8_t)(length >> 8);
-  memcpy(&p_pkt[idx], p_data, length);
-  idx += length;
-
-  for (uint32_t i = 0; i < idx; i++)
-  {
-    sum += p_pkt[i];
-  }
-  p_pkt[idx++] = (uint8_t)(~sum + 1);   // 2 의 보수
-
-  return idx;
 }
 
 bool logUpdate(void)
@@ -307,9 +224,95 @@ bool logUpdate(void)
   return true;
 }
 
+bool logBufPrintf(log_buf_t *p_log, char *p_data, uint32_t length)
+{
+  uint32_t buf_last;
+  uint8_t *p_buf;
+  int buf_len;
+
+
+  buf_last = p_log->buf_index + length + 8;
+  if (buf_last > p_log->buf_length_max)
+  {
+    p_log->buf_index = 0;
+    buf_last = p_log->buf_index + length + 8;
+
+    if (buf_last > p_log->buf_length_max)
+    {
+      return false;
+    }
+  }
+
+  p_buf = &p_log->buf[p_log->buf_index];
+
+  buf_len = snprintf((char *)p_buf, length + 8, "%04X\t%s", p_log->line_index, p_data);
+  p_log->line_index++;
+  p_log->buf_index += buf_len;
+
+  if (buf_len + p_log->buf_length <= p_log->buf_length_max)
+  {
+    p_log->buf_length += buf_len;
+  }
+
+  return true;
+}
+
+// pend 에 넣는다. 자리가 없으면 오래된 것부터 버린다
+void logPendWrite(uint8_t *p_data, uint32_t length)
+{
+  uint32_t space = (pend_q.len - 1) - qbufferAvailable(&pend_q);
+
+  if (length > pend_q.len - 1)
+  {
+    pend_drop += length - (pend_q.len - 1);
+    p_data += length - (pend_q.len - 1);
+    length  = pend_q.len - 1;
+  }
+  if (length > space)
+  {
+    uint8_t  dummy[32];
+    uint32_t drop = length - space;
+
+    pend_drop += drop;
+    while (drop > 0)
+    {
+      uint32_t n = drop > sizeof(dummy) ? sizeof(dummy) : drop;
+      qbufferRead(&pend_q, dummy, n);
+      drop -= n;
+    }
+  }
+  qbufferWrite(&pend_q, p_data, length);
+}
+
+uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length)
+{
+  uint32_t idx = 0;
+  uint8_t  sum = 0;
+
+  p_pkt[idx++] = 0x02;
+  p_pkt[idx++] = 0xFD;
+  p_pkt[idx++] = LOG_PKT_TYPE;
+  p_pkt[idx++] = 0x00;            // CMD
+  p_pkt[idx++] = 0x00;
+  p_pkt[idx++] = 0x00;            // ERR
+  p_pkt[idx++] = 0x00;
+  p_pkt[idx++] = (uint8_t)(length >> 0);
+  p_pkt[idx++] = (uint8_t)(length >> 8);
+  memcpy(&p_pkt[idx], p_data, length);
+  idx += length;
+
+  for (uint32_t i = 0; i < idx; i++)
+  {
+    sum += p_pkt[i];
+  }
+  p_pkt[idx++] = (uint8_t)(~sum + 1);   // 2 의 보수
+
+  return idx;
+}
+
 
 #if CLI_USE(HW_LOG)
-static void cliPrintBuf(log_buf_t *p_log)
+static void logPrintBuf(log_buf_t *p_log)
 {
   uint32_t index = 0;
 
@@ -353,13 +356,13 @@ void cliCmd(cli_args_t *args)
 
   if (args->argc == 1 && args->isStr(0, "boot"))
   {
-    cliPrintBuf(&log_buf_boot);
+    logPrintBuf(&log_buf_boot);
     ret = true;
   }
 
   if (args->argc == 1 && args->isStr(0, "list"))
   {
-    cliPrintBuf(&log_buf_list);
+    logPrintBuf(&log_buf_list);
     ret = true;
   }
 

@@ -44,6 +44,7 @@ extern uint32_t _fw_flash_end;
 #if CLI_USE(HW_FLASH)
 static void cliCmd(cli_args_t *args);
 #endif
+static bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end);
 static bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length);
 static bool flashIsUserAddr(uint32_t addr, uint32_t length);
 static void flashInvalidateCache(void);
@@ -85,12 +86,6 @@ bool flashInit(void)
   return ret;
 }
 
-static bool rangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end)
-{
-  // [a_begin, a_end) 와 [b_begin, b_end) 가 겹치나
-  return (a_begin < b_end) && (b_begin < a_end);
-}
-
 bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason)
 {
   const char *reason    = NULL;
@@ -104,75 +99,16 @@ bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason)
     reason = "address overflow";
   else if (addr < FLASH_ADDR_BASE || end > FLASH_ADDR_END)
     reason = "outside flash";
-  else if (rangeOverlap(addr, end, FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END))
+  else if (flashRangeOverlap(addr, end, FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END))
     reason = "TinyUF2 area (0x08000000~0x08007FFF)";
-  else if (rangeOverlap(addr, end, FLASH_BOOT_BEGIN, FLASH_BOOT_END))
+  else if (flashRangeOverlap(addr, end, FLASH_BOOT_BEGIN, FLASH_BOOT_END))
     reason = "bootloader area (0x08008000~0x08017FFF)";
-  else if (rangeOverlap(addr, end, img_begin, img_end))
+  else if (flashRangeOverlap(addr, end, img_begin, img_end))
     reason = "running image";
 
   if (p_reason != NULL)
     *p_reason = (reason != NULL) ? reason : "ok";
   return reason == NULL;
-}
-
-bool flashIsUserAddr(uint32_t addr, uint32_t length)
-{
-  return flashIsAllowed(addr, length, NULL);
-}
-
-bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length)
-{
-  bool ret = false;
-
-  uint32_t page_start;
-  uint32_t page_end;
-  uint32_t flash_start;
-  uint32_t flash_end;
-
-
-  page_start  = FLASH_PAGE_ADDR(page_num);
-  page_end    = page_start + FLASH_PAGE_SIZE - 1;
-  flash_start = addr;
-  flash_end   = addr + length - 1;
-
-
-  if (page_start >= flash_start && page_start <= flash_end)
-  {
-    ret = true;
-  }
-
-  if (page_end >= flash_start && page_end <= flash_end)
-  {
-    ret = true;
-  }
-
-  if (flash_start >= page_start && flash_start <= page_end)
-  {
-    ret = true;
-  }
-
-  if (flash_end >= page_start && flash_end <= page_end)
-  {
-    ret = true;
-  }
-
-  return ret;
-}
-
-// 플래시 내용이 바뀌면 ICACHE 에 남아있는 이전 데이터가 그대로 읽힐 수 있다.
-// (ICACHE 는 코드 영역의 명령/리터럴 접근을 모두 캐싱한다)
-//
-void flashInvalidateCache(void)
-{
-  if (LL_ICACHE_IsEnabled(ICACHE) == 0U)
-    return;
-
-  LL_ICACHE_Invalidate(ICACHE);
-  while (LL_ICACHE_IsActiveFlag_BUSY(ICACHE) != 0U)
-  {
-  }
-  LL_ICACHE_ClearFlag_BSYEND(ICACHE);
 }
 
 bool flashErase(uint32_t addr, uint32_t length)
@@ -307,6 +243,71 @@ bool flashRead(uint32_t addr, uint8_t *p_data, uint32_t length)
   return ret;
 }
 
+bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end)
+{
+  // [a_begin, a_end) 와 [b_begin, b_end) 가 겹치나
+  return (a_begin < b_end) && (b_begin < a_end);
+}
+
+bool flashIsUserAddr(uint32_t addr, uint32_t length)
+{
+  return flashIsAllowed(addr, length, NULL);
+}
+
+bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length)
+{
+  bool ret = false;
+
+  uint32_t page_start;
+  uint32_t page_end;
+  uint32_t flash_start;
+  uint32_t flash_end;
+
+
+  page_start  = FLASH_PAGE_ADDR(page_num);
+  page_end    = page_start + FLASH_PAGE_SIZE - 1;
+  flash_start = addr;
+  flash_end   = addr + length - 1;
+
+
+  if (page_start >= flash_start && page_start <= flash_end)
+  {
+    ret = true;
+  }
+
+  if (page_end >= flash_start && page_end <= flash_end)
+  {
+    ret = true;
+  }
+
+  if (flash_start >= page_start && flash_start <= page_end)
+  {
+    ret = true;
+  }
+
+  if (flash_end >= page_start && flash_end <= page_end)
+  {
+    ret = true;
+  }
+
+  return ret;
+}
+
+// 플래시 내용이 바뀌면 ICACHE 에 남아있는 이전 데이터가 그대로 읽힐 수 있다.
+// (ICACHE 는 코드 영역의 명령/리터럴 접근을 모두 캐싱한다)
+//
+void flashInvalidateCache(void)
+{
+  if (LL_ICACHE_IsEnabled(ICACHE) == 0U)
+    return;
+
+  LL_ICACHE_Invalidate(ICACHE);
+  while (LL_ICACHE_IsActiveFlag_BUSY(ICACHE) != 0U)
+  {
+  }
+  LL_ICACHE_ClearFlag_BSYEND(ICACHE);
+}
+
 
 
 
@@ -317,7 +318,7 @@ bool flashRead(uint32_t addr, uint8_t *p_data, uint32_t length)
 static volatile uint32_t gap_last = 0;
 static volatile uint32_t gap_max  = 0;
 
-static void gapISR(void *arg)
+static void flashGapISR(void *arg)
 {
   uint32_t now = DWT->CYCCNT;
   uint32_t gap = now - gap_last;
@@ -327,7 +328,7 @@ static void gapISR(void *arg)
   gap_last = now;
 }
 
-static void gapReset(void)
+static void flashGapReset(void)
 {
   __disable_irq();
   gap_last = 0;
@@ -336,14 +337,14 @@ static void gapReset(void)
   delay(3);    // 기준점 잡기
 }
 
-static void cycleInit(void)
+static void flashCycleInit(void)
 {
   DCB->DEMCR |= DCB_DEMCR_TRCENA_Msk;
   DWT->CYCCNT = 0;
   DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
-static uint32_t cycleToUs(uint32_t cycles)
+static uint32_t flashCycleToUs(uint32_t cycles)
 {
   return cycles / (SystemCoreClock / 1000000U);
 }
@@ -368,24 +369,24 @@ static void flashBench(uint32_t addr)
     cliPrintf("refused : 0x%08X (%s)\n", (int)addr, reason);
     return;
   }
-  cycleInit();
+  flashCycleInit();
 
   static swtimer_handle_t h = -1;
   uint32_t gap_erase, gap_write, gap_idle;
   if (h < 0)
   {
     h = swtimerGetHandle();
-    if (h >= 0) swtimerSet(h, 1, LOOP_TIME, gapISR, NULL);
+    if (h >= 0) swtimerSet(h, 1, LOOP_TIME, flashGapISR, NULL);
   }
   if (h >= 0) swtimerStart(h);
 
-  gapReset();
+  flashGapReset();
   delay(20);
   gap_idle = gap_max;
 
   cliPrintf("page    : 0x%08X (bank %d, code runs in bank %d)\n", (int)addr, (int)bank, (int)run_bank);
 
-  gapReset();
+  flashGapReset();
   c0 = DWT->CYCCNT; t0 = HAL_GetTick();
   bool ok_e = flashErase(addr, FLASH_PAGE_SIZE);
   c_erase = DWT->CYCCNT - c0; t_erase = HAL_GetTick() - t0;
@@ -396,7 +397,7 @@ static void flashBench(uint32_t addr)
   {
     buf[i] = addr + i * 4;
   }
-  gapReset();
+  flashGapReset();
   c0 = DWT->CYCCNT; t0 = HAL_GetTick();
   bool ok_w = flashWrite(addr, (uint8_t *)buf, FLASH_PAGE_SIZE);
   c_write = DWT->CYCCNT - c0; t_write = HAL_GetTick() - t0;
@@ -416,13 +417,13 @@ static void flashBench(uint32_t addr)
     if (((volatile uint32_t *)addr)[i] != 0xFFFFFFFFU) not_blank++;
   }
 
-  cliPrintf("erase   : %s  %6d us  (tick %d ms)\n", ok_e ? "OK" : "FAIL", (int)cycleToUs(c_erase), (int)t_erase);
-  cliPrintf("write 8K: %s  %6d us  (tick %d ms)  %d B/s\n", ok_w ? "OK" : "FAIL", (int)cycleToUs(c_write), (int)t_write,
-            (int)((uint64_t)FLASH_PAGE_SIZE * 1000000U / (cycleToUs(c_write) + 1)));
+  cliPrintf("erase   : %s  %6d us  (tick %d ms)\n", ok_e ? "OK" : "FAIL", (int)flashCycleToUs(c_erase), (int)t_erase);
+  cliPrintf("write 8K: %s  %6d us  (tick %d ms)  %d B/s\n", ok_w ? "OK" : "FAIL", (int)flashCycleToUs(c_write), (int)t_write,
+            (int)((uint64_t)FLASH_PAGE_SIZE * 1000000U / (flashCycleToUs(c_write) + 1)));
   cliPrintf("verify  : %s (%d words differ)\n", bad == 0 ? "OK" : "FAIL", (int)bad);
   cliPrintf("erase 2 : %s, blank %s\n", ok_e2 ? "OK" : "FAIL", not_blank == 0 ? "OK" : "FAIL");
   cliPrintf("max tick gap: idle %d us, erase %d us, write %d us (1000 = no stall)\n",
-            (int)cycleToUs(gap_idle), (int)cycleToUs(gap_erase), (int)cycleToUs(gap_write));
+            (int)flashCycleToUs(gap_idle), (int)flashCycleToUs(gap_erase), (int)flashCycleToUs(gap_write));
 }
 
 void cliCmd(cli_args_t *args)

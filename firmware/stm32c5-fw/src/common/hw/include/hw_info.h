@@ -7,7 +7,7 @@ extern "C" {
 
 #include "hw_def.h"
 
-#ifdef _USE_HW_HW_INFO
+#ifdef _USE_HW_INFO
 
 bool hwInfoInit(void);      // CLI: hwinfo · handoff · clock · ram
 

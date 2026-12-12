@@ -38,7 +38,7 @@
 
 ## 4. 막혔던 지점
 
-- **swtimer 가 0 틱이었다.** 틱 훅이 있는 `cpu_utils.c` 는 bsp 층이라 `hw_def.h` 를 보지 않는다. 그래서 `#ifdef _USE_HW_SWTIMER` 안의 `swtimerISR()` 호출이 컴파일에서 빠졌다(경고도 없다). 틱 훅은 무조건 부르고, `bsp/rtos/rtos.c` 에 약한(weak) 빈 `swtimerISR()` 를 두었다. swtimer 를 쓰면 `swtimer.c` 의 것이 대신한다 — bsp 의 약한 `logPrintf` 와 같은 방식.
+- **swtimer 가 0 틱이었다.** 틱 훅이 있는 `cpu_utils.c` 는 bsp 층이라 `hw_def.h` 를 보지 않는다. 그래서 `#ifdef _USE_HW_SWTIMER` 안의 `swtimerISR()` 호출이 컴파일에서 빠졌다(경고도 없다). 틱 훅은 무조건 부르고, `bsp/rtos/rtos.c` 에 약한(weak) 빈 `swtimerISR()` 를 두었다. swtimer 를 쓰면 `swtimer.c` 의 것이 대신한다 — (그때 bsp 의 약한 `logPrintf` 와 같은 방식. 그 `logPrintf` 는 지금은 없다).
   - 교훈: **bsp 파일에서 `_USE_HW_*` 를 쓰면 조용히 빠진다.** bsp 는 hw 설정을 모른다(계층 규칙, [12](12-project-skeleton.md) 2절).
 - **`hwInit` 순서.** `threadInit` 이 `cliAdd("thread")` 를 `cliInit` 보다 먼저 부르고 있었다. `cliInit` 이 명령 목록을 지우지 않아 우연히 살아 있었다. NUCLEO · FRDM 처럼 `cliInit` → `logInit` 을 맨 앞으로 옮겼다(사용자 지적).
 

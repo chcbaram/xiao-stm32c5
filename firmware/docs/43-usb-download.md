@@ -78,7 +78,7 @@ PC (download.py)                      앱 V…R18                    부트로�
 
 - **앱 `ap.c` 의 시험 LED 를 뺐다.** 20 · 21 · 26 에서 쓰던 "빠르게 3 번 → 클럭 상태 긴 점멸 N 번 → LSE 3 초 기다림"을 지우고 1 초 주기 토글만 남겼다. 클럭 · LSE 는 CLI `clock` 으로 본다. 치명 오류의 10 Hz 깜박임(`rtosFatalBlink`)은 남겼다.
 - `hw_def.h` 를 다른 프로젝트(FRDM · stm32h5)와 같은 배치로: 스레드 우선순위 · 스택 → 한 줄 `_USE_HW_*` → 블록들 → `//-- Flash Layout` → `//-- CLI` → 핀 enum. 앱 · 부트로더의 Flash Layout 블록은 글자까지 같게 둔다.
-- `hw_info.c` · `osal/thread.c` 의 CLI 를 `#if CLI_USE(HW_HW_INFO)` · `CLI_USE(HW_THREAD)` 로 (다른 드라이버와 같게).
+- `hw_info.c` · `osal/thread.c` 의 CLI 를 `#if CLI_USE(HW_INFO)` (그때는 `HW_HW_INFO`) · `CLI_USE(HW_THREAD)` 로 (다른 드라이버와 같게).
 
 ## 남은 것
 

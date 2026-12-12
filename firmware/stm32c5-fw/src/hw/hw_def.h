@@ -25,7 +25,7 @@
 
 
 #define _USE_HW_RTOS
-#define _USE_HW_HW_INFO
+#define _USE_HW_INFO
 #define _USE_HW_FAULT
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
@@ -77,9 +77,9 @@
 #define      HW_LOG_PEND_BUF_MAX    4096
 
 #define _USE_HW_CMD
-#define      HW_CMD_CH              HW_UART_CH_DATA
+#define      HW_CMD_UART_CH         HW_UART_CH_DATA
 #define      HW_CMD_MAX_DATA_LENGTH 1024
-#define      HW_DEV_MODE            1                 // HW_DEV_MODE_APP
+#define      HW_DEV_MODE            HW_DEV_MODE_APP
 #define      HW_UF2_FAMILY_ID       0x00C5C5C5U
 
 
@@ -102,7 +102,7 @@
 
 //-- CLI
 //
-#define _USE_CLI_HW_HW_INFO         1
+#define _USE_CLI_HW_INFO            1
 #define _USE_CLI_HW_FAULT           1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1

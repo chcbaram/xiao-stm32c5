@@ -9,24 +9,12 @@
 #if CLI_USE(HW_USB)
 static void cliCmd(cli_args_t *args);
 #endif
+static void usbClockInit(void);
 
 static bool is_init = false;
 
 
 
-
-/*
- * USB 클럭 · 인터럽트
- *   CK48 원천은 bspInit 이 정한다 (21: HSE 48 MHz, 안 뜨면 HSIDIV3)
- *   FreeRTOS API 를 부르는 ISR 이라 우선순위는 syscall 범위(5 이상)로 (NUCLEO 와 같다)
- */
-static void usbClockInit(void)
-{
-  HAL_RCC_USB_EnableClock();
-
-  HAL_CORTEX_NVIC_SetPriority(USB_DRD_FS_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_7, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
-  HAL_CORTEX_NVIC_EnableIRQ(USB_DRD_FS_IRQn);
-}
 
 bool usbInit(void)
 {
@@ -108,6 +96,19 @@ size_t usbGetSerial(uint16_t desc_str1[], size_t max_chars)
     }
   }
   return len;
+}
+
+/*
+ * USB 클럭 · 인터럽트
+ *   CK48 원천은 bspInit 이 정한다 (21: HSE 48 MHz, 안 뜨면 HSIDIV3)
+ *   FreeRTOS API 를 부르는 ISR 이라 우선순위는 syscall 범위(5 이상)로 (NUCLEO 와 같다)
+ */
+void usbClockInit(void)
+{
+  HAL_RCC_USB_EnableClock();
+
+  HAL_CORTEX_NVIC_SetPriority(USB_DRD_FS_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_7, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
+  HAL_CORTEX_NVIC_EnableIRQ(USB_DRD_FS_IRQn);
 }
 
 

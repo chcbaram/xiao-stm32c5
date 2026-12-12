@@ -14,7 +14,7 @@
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 
 
-#define _USE_HW_HW_INFO
+#define _USE_HW_INFO
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
 #define _USE_HW_UPD
@@ -57,9 +57,9 @@
 #define      HW_LOG_PEND_BUF_MAX    2048
 
 #define _USE_HW_CMD
-#define      HW_CMD_CH              HW_UART_CH_DATA
+#define      HW_CMD_UART_CH         HW_UART_CH_DATA
 #define      HW_CMD_MAX_DATA_LENGTH 1024              // FW_WRITE [offset 4][data 1008]
-#define      HW_DEV_MODE            0                 // HW_DEV_MODE_BOOT
+#define      HW_DEV_MODE            HW_DEV_MODE_BOOT
 #define      HW_UF2_FAMILY_ID       0x00C5C5C5U
 
 
@@ -82,7 +82,7 @@
 
 //-- CLI
 //
-#define _USE_CLI_HW_HW_INFO         1
+#define _USE_CLI_HW_INFO            1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
 #define _USE_CLI_HW_UPD             1

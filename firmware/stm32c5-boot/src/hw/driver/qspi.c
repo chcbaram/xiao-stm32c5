@@ -61,22 +61,22 @@ static hal_xspi_handle_t hxspi;
 static void cliCmd(cli_args_t *args);
 #endif
 
-static void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst);
-static bool cmdOnly(uint8_t inst);
-static bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length);
-static bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length);
-static bool readStatus(uint8_t sr[3]);
-static bool waitReady(uint32_t timeout_ms);
-static bool writeEnable(void);
-static bool flashReset(void);
-static void gpioInit(void);
+static void qspiCmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst);
+static bool qspiCmdOnly(uint8_t inst);
+static bool qspiReadReg(uint8_t inst, uint8_t *p_data, uint32_t length);
+static bool qspiReadRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length);
+static bool qspiReadStatus(uint8_t sr[3]);
+static bool qspiWaitReady(uint32_t timeout_ms);
+static bool qspiWriteEnable(void);
+static bool qspiFlashReset(void);
+static void qspiGpioInit(void);
 static bool qspiSetup(uint32_t presc);
-static bool checkRange(uint32_t addr, uint32_t length);
-static bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length);
-static bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length);
-static bool eraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms);
-static void icacheInvalidate(void);
-static bool setQuadVolatile(bool enable);
+static bool qspiCheckRange(uint32_t addr, uint32_t length);
+static bool qspiReadIndirect(uint32_t addr, uint8_t *p_data, uint32_t length);
+static bool qspiProgramPage(uint32_t addr, const uint8_t *p_data, uint32_t length);
+static bool qspiEraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms);
+static void qspiIcacheInvalidate(void);
+static bool qspiSetQuadVolatile(bool enable);
 
 
 
@@ -89,7 +89,7 @@ bool qspiInit(void)
   is_init = false;
   is_mmap = false;
 
-  gpioInit();
+  qspiGpioInit();
 
   HAL_RCC_XSPI1_SetKernelClkSource(HAL_RCC_XSPI1_CLK_SRC_HCLK);
   HAL_RCC_XSPI1_EnableClock();
@@ -97,9 +97,9 @@ bool qspiInit(void)
 
   if (HAL_XSPI_Init(&hxspi, HAL_XSPI1) != HAL_OK) goto fail;
   if (!qspiSetup(prescaler)) goto fail;
-  if (!flashReset()) goto fail;
-  if (!readReg(CMD_READ_ID, id, 3)) goto fail;
-  if (!readStatus(sr)) goto fail;
+  if (!qspiFlashReset()) goto fail;
+  if (!qspiReadReg(CMD_READ_ID, id, 3)) goto fail;
+  if (!qspiReadStatus(sr)) goto fail;
 
   // 0x00 · 0xFF 는 칩이 응답하지 않는 것
   if ((id[0] == 0x00 && id[1] == 0x00) || (id[0] == 0xFF && id[1] == 0xFF)) goto fail;
@@ -107,8 +107,8 @@ bool qspiInit(void)
   is_quad = (sr[1] & SR2_QE) != 0;
   if (!is_quad)
   {
-    setQuadVolatile(true);    // 실패하면 1 선으로 그대로 간다
-    readStatus(sr);
+    qspiSetQuadVolatile(true);    // 실패하면 1 선으로 그대로 간다
+    qspiReadStatus(sr);
   }
   is_init = true;
 
@@ -139,8 +139,8 @@ bool qspiGetInfo(qspi_info_t *p_info)
 {
   if (!is_init || is_mmap) return false;
 
-  if (!readReg(CMD_READ_ID, p_info->jedec_id, 3)) return false;
-  if (!readStatus(p_info->sr)) return false;
+  if (!qspiReadReg(CMD_READ_ID, p_info->jedec_id, 3)) return false;
+  if (!qspiReadStatus(p_info->sr)) return false;
 
   p_info->quad   = is_quad;
   p_info->clk_hz = HAL_RCC_GetHCLKFreq() / (prescaler + 1);
@@ -149,13 +149,13 @@ bool qspiGetInfo(qspi_info_t *p_info)
 
 bool qspiRead(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
-  if (!checkRange(addr, length)) return false;
-  return readIndirect(addr, p_data, length);
+  if (!qspiCheckRange(addr, length)) return false;
+  return qspiReadIndirect(addr, p_data, length);
 }
 
 bool qspiWrite(uint32_t addr, const uint8_t *p_data, uint32_t length)
 {
-  if (!checkRange(addr, length)) return false;
+  if (!qspiCheckRange(addr, length)) return false;
 
   while (length > 0)
   {
@@ -163,7 +163,7 @@ bool qspiWrite(uint32_t addr, const uint8_t *p_data, uint32_t length)
     uint32_t len = QSPI_PAGE_SIZE - (addr % QSPI_PAGE_SIZE);
     if (len > length) len = length;
 
-    if (!programPage(addr, p_data, len)) return false;
+    if (!qspiProgramPage(addr, p_data, len)) return false;
 
     addr   += len;
     p_data += len;
@@ -176,7 +176,7 @@ bool qspiErase(uint32_t addr, uint32_t length)
 {
   uint32_t end;
 
-  if (!checkRange(addr, length)) return false;
+  if (!qspiCheckRange(addr, length)) return false;
 
   // 요청 범위를 포함하는 4 KB 섹터들을 지운다
   end  = addr + length;
@@ -186,12 +186,12 @@ bool qspiErase(uint32_t addr, uint32_t length)
   {
     if ((addr % QSPI_BLOCK_SIZE) == 0 && (end - addr) >= QSPI_BLOCK_SIZE)
     {
-      if (!eraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS)) return false;
+      if (!qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS)) return false;
       addr += QSPI_BLOCK_SIZE;
     }
     else
     {
-      if (!eraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS)) return false;
+      if (!qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS)) return false;
       addr += QSPI_SECTOR_SIZE;
     }
   }
@@ -213,7 +213,7 @@ bool qspiEnableMemoryMapped(bool enable)
     return true;
   }
 
-  cmdInit(&cmd, is_quad ? CMD_QUAD_OUT_READ : CMD_FAST_READ);
+  qspiCmdInit(&cmd, is_quad ? CMD_QUAD_OUT_READ : CMD_FAST_READ);
   cmd.operation_type = HAL_XSPI_OPERATION_READ_CFG;
   cmd.addr_mode      = HAL_XSPI_ADDR_1LINE;
   cmd.data_mode      = is_quad ? HAL_XSPI_REGULAR_DATA_4LINES : HAL_XSPI_REGULAR_DATA_1LINE;
@@ -221,7 +221,7 @@ bool qspiEnableMemoryMapped(bool enable)
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
 
   // 쓰기 설정도 채워 둔다 (메모리 맵으로 쓰지는 않는다)
-  cmdInit(&cmd, is_quad ? CMD_QUAD_PAGE_PROG : CMD_PAGE_PROG);
+  qspiCmdInit(&cmd, is_quad ? CMD_QUAD_PAGE_PROG : CMD_PAGE_PROG);
   cmd.operation_type = HAL_XSPI_OPERATION_WRITE_CFG;
   cmd.addr_mode      = HAL_XSPI_ADDR_1LINE;
   cmd.data_mode      = is_quad ? HAL_XSPI_REGULAR_DATA_4LINES : HAL_XSPI_REGULAR_DATA_1LINE;
@@ -232,7 +232,7 @@ bool qspiEnableMemoryMapped(bool enable)
   mmap.timeout_period_cycle = 0;
   if (HAL_XSPI_StartMemoryMappedMode(&hxspi, &mmap) != HAL_OK) return false;
 
-  icacheInvalidate();     // 지우기 · 쓰기 뒤 이전 내용이 캐시에서 읽히지 않게
+  qspiIcacheInvalidate();     // 지우기 · 쓰기 뒤 이전 내용이 캐시에서 읽히지 않게
   is_mmap = true;
   return true;
 }
@@ -247,7 +247,7 @@ bool qspiIsMemoryMapped(void)
 
 // ---- 내부 함수 ----
 
-void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
+void qspiCmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
 {
   memset(p_cmd, 0, sizeof(*p_cmd));
 
@@ -269,19 +269,19 @@ void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
   p_cmd->dqs_mode_status                 = HAL_XSPI_DQS_DISABLED;
 }
 
-bool cmdOnly(uint8_t inst)
+bool qspiCmdOnly(uint8_t inst)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  cmdInit(&cmd, inst);
+  qspiCmdInit(&cmd, inst);
   return HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length)
+bool qspiReadReg(uint8_t inst, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  cmdInit(&cmd, inst);
+  qspiCmdInit(&cmd, inst);
   cmd.data_mode = HAL_XSPI_REGULAR_DATA_1LINE;
   cmd.size_byte = length;
 
@@ -290,11 +290,11 @@ bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length)
 }
 
 // 주소 + 더미가 붙는 1 선 읽기 (SFDP 0x5A, UID 0x4B)
-bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length)
+bool qspiReadRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  cmdInit(&cmd, inst);
+  qspiCmdInit(&cmd, inst);
   cmd.addr        = addr;
   cmd.addr_mode   = HAL_XSPI_ADDR_1LINE;
   cmd.data_mode   = HAL_XSPI_REGULAR_DATA_1LINE;
@@ -305,21 +305,21 @@ bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, u
   return HAL_XSPI_Receive(&hxspi, p_data, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-bool readStatus(uint8_t sr[3])
+bool qspiReadStatus(uint8_t sr[3])
 {
-  if (!readReg(CMD_READ_SR1, &sr[0], 1)) return false;
-  if (!readReg(CMD_READ_SR2, &sr[1], 1)) return false;
-  if (!readReg(CMD_READ_SR3, &sr[2], 1)) return false;
+  if (!qspiReadReg(CMD_READ_SR1, &sr[0], 1)) return false;
+  if (!qspiReadReg(CMD_READ_SR2, &sr[1], 1)) return false;
+  if (!qspiReadReg(CMD_READ_SR3, &sr[2], 1)) return false;
   return true;
 }
 
 // WIP 가 0 이 될 때까지 XSPI 자동 폴링
-bool waitReady(uint32_t timeout_ms)
+bool qspiWaitReady(uint32_t timeout_ms)
 {
   hal_xspi_regular_cmd_t cmd;
   hal_xspi_auto_polling_config_t poll;
 
-  cmdInit(&cmd, CMD_READ_SR1);
+  qspiCmdInit(&cmd, CMD_READ_SR1);
   cmd.data_mode = HAL_XSPI_REGULAR_DATA_1LINE;
   cmd.size_byte = 1;
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
@@ -334,14 +334,14 @@ bool waitReady(uint32_t timeout_ms)
   return HAL_XSPI_ExecRegularAutoPoll(&hxspi, &poll, timeout_ms) == HAL_OK;
 }
 
-bool writeEnable(void)
+bool qspiWriteEnable(void)
 {
   hal_xspi_regular_cmd_t cmd;
   hal_xspi_auto_polling_config_t poll;
 
-  if (!cmdOnly(CMD_WRITE_ENABLE)) return false;
+  if (!qspiCmdOnly(CMD_WRITE_ENABLE)) return false;
 
-  cmdInit(&cmd, CMD_READ_SR1);
+  qspiCmdInit(&cmd, CMD_READ_SR1);
   cmd.data_mode = HAL_XSPI_REGULAR_DATA_1LINE;
   cmd.size_byte = 1;
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
@@ -356,15 +356,15 @@ bool writeEnable(void)
   return HAL_XSPI_ExecRegularAutoPoll(&hxspi, &poll, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-bool flashReset(void)
+bool qspiFlashReset(void)
 {
-  if (!cmdOnly(CMD_RESET_ENABLE)) return false;
-  if (!cmdOnly(CMD_RESET)) return false;
+  if (!qspiCmdOnly(CMD_RESET_ENABLE)) return false;
+  if (!qspiCmdOnly(CMD_RESET)) return false;
   delay(1);     // tRST 30 us 이상
   return true;
 }
 
-void gpioInit(void)
+void qspiGpioInit(void)
 {
   hal_gpio_config_t gpio_config;
 
@@ -415,7 +415,7 @@ bool qspiSetup(uint32_t presc)
   return true;
 }
 
-bool checkRange(uint32_t addr, uint32_t length)
+bool qspiCheckRange(uint32_t addr, uint32_t length)
 {
   if (!is_init || is_mmap) return false;
   if (length == 0) return false;
@@ -424,11 +424,11 @@ bool checkRange(uint32_t addr, uint32_t length)
   return true;
 }
 
-bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
+bool qspiReadIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  cmdInit(&cmd, is_quad ? CMD_QUAD_OUT_READ : CMD_FAST_READ);
+  qspiCmdInit(&cmd, is_quad ? CMD_QUAD_OUT_READ : CMD_FAST_READ);
   cmd.addr        = addr;
   cmd.addr_mode   = HAL_XSPI_ADDR_1LINE;
   cmd.data_mode   = is_quad ? HAL_XSPI_REGULAR_DATA_4LINES : HAL_XSPI_REGULAR_DATA_1LINE;
@@ -439,13 +439,13 @@ bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
   return HAL_XSPI_Receive(&hxspi, p_data, 1000) == HAL_OK;
 }
 
-bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
+bool qspiProgramPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  if (!writeEnable()) return false;
+  if (!qspiWriteEnable()) return false;
 
-  cmdInit(&cmd, is_quad ? CMD_QUAD_PAGE_PROG : CMD_PAGE_PROG);
+  qspiCmdInit(&cmd, is_quad ? CMD_QUAD_PAGE_PROG : CMD_PAGE_PROG);
   cmd.addr      = addr;
   cmd.addr_mode = HAL_XSPI_ADDR_1LINE;
   cmd.data_mode = is_quad ? HAL_XSPI_REGULAR_DATA_4LINES : HAL_XSPI_REGULAR_DATA_1LINE;
@@ -454,24 +454,24 @@ bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
   if (HAL_XSPI_Transmit(&hxspi, p_data, TIMEOUT_CMD_MS) != HAL_OK) return false;
 
-  return waitReady(TIMEOUT_PAGE_MS);
+  return qspiWaitReady(TIMEOUT_PAGE_MS);
 }
 
-bool eraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms)
+bool qspiEraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms)
 {
   hal_xspi_regular_cmd_t cmd;
 
-  if (!writeEnable()) return false;
+  if (!qspiWriteEnable()) return false;
 
-  cmdInit(&cmd, inst);
+  qspiCmdInit(&cmd, inst);
   cmd.addr      = addr;
   cmd.addr_mode = HAL_XSPI_ADDR_1LINE;
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
 
-  return waitReady(timeout_ms);
+  return qspiWaitReady(timeout_ms);
 }
 
-void icacheInvalidate(void)
+void qspiIcacheInvalidate(void)
 {
   if (LL_ICACHE_IsEnabled(ICACHE) == 0U) return;
   LL_ICACHE_Invalidate(ICACHE);
@@ -480,25 +480,25 @@ void icacheInvalidate(void)
 }
 
 // QE 를 휘발성으로 켠다 (0x50 → 0x31). 전원이 꺼지면 원래대로
-bool setQuadVolatile(bool enable)
+bool qspiSetQuadVolatile(bool enable)
 {
   uint8_t sr[3];
   uint8_t sr2;
   hal_xspi_regular_cmd_t cmd;
 
-  if (!readStatus(sr)) return false;
+  if (!qspiReadStatus(sr)) return false;
   sr2 = enable ? (sr[1] | SR2_QE) : (sr[1] & ~SR2_QE);
 
-  if (!cmdOnly(CMD_VOL_SR_WRITE_ENABLE)) return false;
+  if (!qspiCmdOnly(CMD_VOL_SR_WRITE_ENABLE)) return false;
 
-  cmdInit(&cmd, CMD_WRITE_SR2);
+  qspiCmdInit(&cmd, CMD_WRITE_SR2);
   cmd.data_mode = HAL_XSPI_REGULAR_DATA_1LINE;
   cmd.size_byte = 1;
   if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) != HAL_OK) return false;
   if (HAL_XSPI_Transmit(&hxspi, &sr2, TIMEOUT_CMD_MS) != HAL_OK) return false;
-  if (!waitReady(TIMEOUT_CMD_MS)) return false;
+  if (!qspiWaitReady(TIMEOUT_CMD_MS)) return false;
 
-  if (!readStatus(sr)) return false;
+  if (!qspiReadStatus(sr)) return false;
   is_quad = (sr[1] & SR2_QE) != 0;
   return is_quad == enable;
 }
@@ -507,24 +507,24 @@ bool setQuadVolatile(bool enable)
 
 
 #if CLI_USE(HW_QSPI)
-static void cycleInit(void)
+static void qspiCycleInit(void)
 {
   DCB->DEMCR |= DCB_DEMCR_TRCENA_Msk;
   DWT->CYCCNT = 0;
   DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
-static uint32_t cycleToUs(uint32_t cycles)
+static uint32_t qspiCycleToUs(uint32_t cycles)
 {
   return cycles / (SystemCoreClock / 1000000U);
 }
 
-static uint32_t kbps(uint32_t bytes, uint32_t us)
+static uint32_t qspiKbps(uint32_t bytes, uint32_t us)
 {
   return (uint32_t)((uint64_t)bytes * 1000U / (us + 1U));    // KB/s (1000 B 단위)
 }
 
-static uint32_t patternWord(uint32_t addr, uint32_t seed)
+static uint32_t qspiPatternWord(uint32_t addr, uint32_t seed)
 {
   return (addr * 2654435761U) ^ seed;
 }
@@ -536,7 +536,7 @@ static uint32_t bench_buf[4096 / 4];
  *   빈 블록 지우기 → 64 KB 쓰기 → 간접 읽기 · 메모리 맵 읽기 + 검증
  *   → 데이터가 있는 4 KB 섹터 지우기 → 데이터가 있는 64 KB 블록 지우기 → 빈칸 확인
  */
-static bool benchWrite(uint32_t addr, uint32_t seed, uint32_t *p_cycle)
+static bool qspiBenchWrite(uint32_t addr, uint32_t seed, uint32_t *p_cycle)
 {
   bool ok = true;
   uint32_t c0;
@@ -545,7 +545,7 @@ static bool benchWrite(uint32_t addr, uint32_t seed, uint32_t *p_cycle)
   for (uint32_t off = 0; off < QSPI_BLOCK_SIZE && ok; off += sizeof(bench_buf))
   {
     for (uint32_t i = 0; i < sizeof(bench_buf) / 4; i++)
-      bench_buf[i] = patternWord(addr + off + i * 4, seed);
+      bench_buf[i] = qspiPatternWord(addr + off + i * 4, seed);
     c0 = DWT->CYCCNT;
     ok = qspiWrite(addr + off, (uint8_t *)bench_buf, sizeof(bench_buf));
     *p_cycle += DWT->CYCCNT - c0;
@@ -553,7 +553,7 @@ static bool benchWrite(uint32_t addr, uint32_t seed, uint32_t *p_cycle)
   return ok;
 }
 
-static bool benchRead(uint32_t addr, uint32_t seed, bool indirect, uint32_t *p_cycle, uint32_t *p_diff)
+static bool qspiBenchRead(uint32_t addr, uint32_t seed, bool indirect, uint32_t *p_cycle, uint32_t *p_diff)
 {
   bool ok = true;
   uint32_t c0;
@@ -563,41 +563,41 @@ static bool benchRead(uint32_t addr, uint32_t seed, bool indirect, uint32_t *p_c
   for (uint32_t off = 0; off < QSPI_BLOCK_SIZE && ok; off += sizeof(bench_buf))
   {
     c0 = DWT->CYCCNT;
-    if (indirect) ok = readIndirect(addr + off, (uint8_t *)bench_buf, sizeof(bench_buf));
+    if (indirect) ok = qspiReadIndirect(addr + off, (uint8_t *)bench_buf, sizeof(bench_buf));
     else          ok = qspiRead(addr + off, (uint8_t *)bench_buf, sizeof(bench_buf));
     *p_cycle += DWT->CYCCNT - c0;
     for (uint32_t i = 0; i < sizeof(bench_buf) / 4; i++)
-      if (bench_buf[i] != (seed ? patternWord(addr + off + i * 4, seed) : 0xFFFFFFFFU)) (*p_diff)++;
+      if (bench_buf[i] != (seed ? qspiPatternWord(addr + off + i * 4, seed) : 0xFFFFFFFFU)) (*p_diff)++;
   }
   return ok;
 }
 
-static void benchBlock(uint32_t addr)
+static void qspiBenchBlock(uint32_t addr)
 {
   uint32_t c0, c, diff;
   uint32_t seed;
   bool ok;
 
-  cycleInit();
+  qspiCycleInit();
   seed = (uint32_t)HAL_GetTick() * 7919U + 1U;
 
   cliPrintf("block     : 0x%06X, %s, CLK %d MHz\n", (int)addr, is_quad ? "quad" : "single",
             (int)(HAL_RCC_GetHCLKFreq() / (prescaler + 1) / 1000000U));
 
   c0 = DWT->CYCCNT;
-  ok = eraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
+  ok = qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
   c  = DWT->CYCCNT - c0;
-  cliPrintf("erase 64K : %s %7d us  (blank block)\n", ok ? "OK  " : "FAIL", (int)cycleToUs(c));
+  cliPrintf("erase 64K : %s %7d us  (blank block)\n", ok ? "OK  " : "FAIL", (int)qspiCycleToUs(c));
   if (!ok) return;
 
-  ok = benchWrite(addr, seed, &c);
-  cliPrintf("write 64K : %s %7d us  %d KB/s (page %d us)\n", ok ? "OK  " : "FAIL", (int)cycleToUs(c),
-            (int)kbps(QSPI_BLOCK_SIZE, cycleToUs(c)), (int)(cycleToUs(c) / (QSPI_BLOCK_SIZE / QSPI_PAGE_SIZE)));
+  ok = qspiBenchWrite(addr, seed, &c);
+  cliPrintf("write 64K : %s %7d us  %d KB/s (page %d us)\n", ok ? "OK  " : "FAIL", (int)qspiCycleToUs(c),
+            (int)qspiKbps(QSPI_BLOCK_SIZE, qspiCycleToUs(c)), (int)(qspiCycleToUs(c) / (QSPI_BLOCK_SIZE / QSPI_PAGE_SIZE)));
   if (!ok) return;
 
-  ok = benchRead(addr, seed, true, &c, &diff);
-  cliPrintf("read      : %s %7d us  %d KB/s, verify %d words differ\n", ok ? "OK  " : "FAIL", (int)cycleToUs(c),
-            (int)kbps(QSPI_BLOCK_SIZE, cycleToUs(c)), (int)diff);
+  ok = qspiBenchRead(addr, seed, true, &c, &diff);
+  cliPrintf("read      : %s %7d us  %d KB/s, verify %d words differ\n", ok ? "OK  " : "FAIL", (int)qspiCycleToUs(c),
+            (int)qspiKbps(QSPI_BLOCK_SIZE, qspiCycleToUs(c)), (int)diff);
   if (!ok) return;
 
   if (qspiEnableMemoryMapped(true))
@@ -610,10 +610,10 @@ static void benchBlock(uint32_t addr)
     for (uint32_t i = 0; i < QSPI_BLOCK_SIZE / 4; i++) sum += p[i];
     c = DWT->CYCCNT - c0;
     for (uint32_t i = 0; i < QSPI_BLOCK_SIZE / 4; i++)
-      if (p[i] != patternWord(addr + i * 4, seed)) diff++;
+      if (p[i] != qspiPatternWord(addr + i * 4, seed)) diff++;
     qspiEnableMemoryMapped(false);
-    cliPrintf("mmap 64K  : OK   %7d us  %d KB/s, verify %d words differ (sum %08X)\n", (int)cycleToUs(c),
-              (int)kbps(QSPI_BLOCK_SIZE, cycleToUs(c)), (int)diff, (unsigned)sum);
+    cliPrintf("mmap 64K  : OK   %7d us  %d KB/s, verify %d words differ (sum %08X)\n", (int)qspiCycleToUs(c),
+              (int)qspiKbps(QSPI_BLOCK_SIZE, qspiCycleToUs(c)), (int)diff, (unsigned)sum);
   }
   else
   {
@@ -621,28 +621,28 @@ static void benchBlock(uint32_t addr)
   }
 
   c0 = DWT->CYCCNT;
-  ok = eraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS);
+  ok = qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS);
   c  = DWT->CYCCNT - c0;
-  cliPrintf("erase 4K  : %s %7d us  (written sector)\n", ok ? "OK  " : "FAIL", (int)cycleToUs(c));
+  cliPrintf("erase 4K  : %s %7d us  (written sector)\n", ok ? "OK  " : "FAIL", (int)qspiCycleToUs(c));
   if (!ok) return;
 
   c0 = DWT->CYCCNT;
-  ok = eraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
+  ok = qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
   c  = DWT->CYCCNT - c0;
-  cliPrintf("erase 64K : %s %7d us  (written block)\n", ok ? "OK  " : "FAIL", (int)cycleToUs(c));
+  cliPrintf("erase 64K : %s %7d us  (written block)\n", ok ? "OK  " : "FAIL", (int)qspiCycleToUs(c));
   if (!ok) return;
 
-  ok = benchRead(addr, 0, false, &c, &diff);
+  ok = qspiBenchRead(addr, 0, false, &c, &diff);
   cliPrintf("blank     : %s\n", (ok && diff == 0) ? "OK" : "FAIL");
 }
 
-static void printSfdp(void)
+static void qspiPrintSfdp(void)
 {
   uint8_t hdr[16];
   uint8_t param[64];
   uint32_t ptr, len;
 
-  if (!readRegAddr(CMD_READ_SFDP, 0, 8, hdr, sizeof(hdr)))
+  if (!qspiReadRegAddr(CMD_READ_SFDP, 0, 8, hdr, sizeof(hdr)))
   {
     cliPrintf("sfdp read fail\n");
     return;
@@ -654,7 +654,7 @@ static void printSfdp(void)
   len = hdr[11] * 4U;
   ptr = hdr[12] | (hdr[13] << 8) | (hdr[14] << 16);
   if (len > sizeof(param)) len = sizeof(param);
-  if (!readRegAddr(CMD_READ_SFDP, ptr, 8, param, len)) return;
+  if (!qspiReadRegAddr(CMD_READ_SFDP, ptr, 8, param, len)) return;
 
   uint32_t dw[16] = {0, };
   for (uint32_t i = 0; i < len / 4; i++)
@@ -700,7 +700,7 @@ void cliCmd(cli_args_t *args)
                 info.sr[0], info.sr[1], (info.sr[1] & SR2_QE) ? 1 : 0, info.sr[2]);
       cliPrintf("mode      : %s\n", info.quad ? "quad (0x6B read, 0x32 write)" : "single (0x0B read, 0x02 write)");
       cliPrintf("clock     : %d MHz (prescaler %d)\n", (int)(info.clk_hz / 1000000U), (int)prescaler);
-      if (readRegAddr(CMD_READ_UID, 0, 8, uid, sizeof(uid)))
+      if (qspiReadRegAddr(CMD_READ_UID, 0, 8, uid, sizeof(uid)))
       {
         cliPrintf("unique id : ");
         for (int i = 0; i < 16; i++) cliPrintf("%02X", uid[i]);
@@ -718,7 +718,7 @@ void cliCmd(cli_args_t *args)
 
   if (args->argc == 1 && args->isStr(0, "sfdp"))
   {
-    if (is_init && !is_mmap) printSfdp();
+    if (is_init && !is_mmap) qspiPrintSfdp();
     ret = true;
   }
 
@@ -736,7 +736,7 @@ void cliCmd(cli_args_t *args)
   {
     bool on = args->isStr(1, "on");
     if (is_init && !is_mmap)
-      cliPrintf("QE (volatile) %s : %s\n", on ? "on" : "off", setQuadVolatile(on) ? "OK" : "FAIL");
+      cliPrintf("QE (volatile) %s : %s\n", on ? "on" : "off", qspiSetQuadVolatile(on) ? "OK" : "FAIL");
     ret = true;
   }
 
@@ -811,7 +811,7 @@ void cliCmd(cli_args_t *args)
     if (!is_init || is_mmap || (addr % QSPI_BLOCK_SIZE) != 0 || addr >= QSPI_FLASH_SIZE)
       cliPrintf("addr must be a 64 KB block in 0 ~ 0x%06X\n", (int)(QSPI_FLASH_SIZE - QSPI_BLOCK_SIZE));
     else
-      benchBlock(addr);
+      qspiBenchBlock(addr);
     ret = true;
   }
 

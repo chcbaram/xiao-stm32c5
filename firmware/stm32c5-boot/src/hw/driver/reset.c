@@ -37,6 +37,8 @@
 #if CLI_USE(HW_RESET)
 static void cliCmd(cli_args_t *args);
 #endif
+static uint32_t resetBkpRead(uint32_t index);
+static void resetBkpWrite(uint32_t index, uint32_t data);
 
 static bool     is_init     = false;
 static uint32_t reset_bits  = 0;
@@ -64,16 +66,6 @@ static const char *mode_bit_str[MODE_BIT_MAX] =
 
 
 
-static uint32_t bkpRead(uint32_t index)
-{
-  return LL_TAMP_BKP_GetRegister(index);
-}
-
-static void bkpWrite(uint32_t index, uint32_t data)
-{
-  LL_TAMP_BKP_SetRegister(index, data);
-}
-
 bool resetInit(void)
 {
   uint32_t rsr = handoff.rcc_rsr;
@@ -86,10 +78,10 @@ bool resetInit(void)
 
   for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
   {
-    bkp_snap[i] = bkpRead(i);
+    bkp_snap[i] = resetBkpRead(i);
   }
 
-  if (bkpRead(HW_RESET_BKP_MAGIC) != RESET_BKP_MAGIC_VALUE)
+  if (resetBkpRead(HW_RESET_BKP_MAGIC) != RESET_BKP_MAGIC_VALUE)
   {
     reset_bits |= (1 << RESET_BIT_POWER);
     reset_count = 0;
@@ -97,9 +89,9 @@ bool resetInit(void)
   }
   else
   {
-    reason      = bkpRead(HW_RESET_BKP_REASON);
-    boot_mode   = bkpRead(HW_RESET_BKP_BOOT_MODE);
-    reset_count = bkpRead(HW_RESET_BKP_COUNT) + 1;
+    reason      = resetBkpRead(HW_RESET_BKP_REASON);
+    boot_mode   = resetBkpRead(HW_RESET_BKP_BOOT_MODE);
+    reset_count = resetBkpRead(HW_RESET_BKP_COUNT) + 1;
 
     if (reason != 0)
       reset_bits |= reason;
@@ -140,10 +132,10 @@ void resetCommit(void)
   HAL_PWR_DisableRTCDomainWriteProtection();
   HAL_RCC_RTCAPB_EnableClock();
 
-  bkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
-  bkpWrite(HW_RESET_BKP_REASON, 0);
-  bkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
-  bkpWrite(HW_RESET_BKP_COUNT, reset_count);
+  resetBkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
+  resetBkpWrite(HW_RESET_BKP_REASON, 0);
+  resetBkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
+  resetBkpWrite(HW_RESET_BKP_COUNT, reset_count);
 }
 
 void resetLog(void)
@@ -154,7 +146,7 @@ void resetMarkReason(uint32_t reset_bit)
 {
   HAL_PWR_DisableRTCDomainWriteProtection();
   HAL_RCC_RTCAPB_EnableClock();
-  bkpWrite(HW_RESET_BKP_REASON, bkpRead(HW_RESET_BKP_REASON) | (1UL << reset_bit));
+  resetBkpWrite(HW_RESET_BKP_REASON, resetBkpRead(HW_RESET_BKP_REASON) | (1UL << reset_bit));
 }
 
 void resetToResetBy(uint32_t reset_bit)
@@ -200,7 +192,7 @@ void resetSetBits(uint32_t data)
 void resetSetBootMode(uint32_t data)
 {
   boot_mode = data;
-  bkpWrite(HW_RESET_BKP_BOOT_MODE, data);
+  resetBkpWrite(HW_RESET_BKP_BOOT_MODE, data);
 }
 
 uint32_t resetGetBootMode(void)
@@ -211,6 +203,16 @@ uint32_t resetGetBootMode(void)
 uint32_t resetGetCount(void)
 {
   return reset_count;
+}
+
+uint32_t resetBkpRead(uint32_t index)
+{
+  return LL_TAMP_BKP_GetRegister(index);
+}
+
+void resetBkpWrite(uint32_t index, uint32_t data)
+{
+  LL_TAMP_BKP_SetRegister(index, data);
 }
 
 
@@ -239,7 +241,7 @@ void cliCmd(cli_args_t *args)
     cliPrintf("TAMP BKPxR  (snapshot at boot / now)\n");
     for (uint32_t i = 0; i < LL_TAMP_BKP_NUMBER; i++)
     {
-      uint32_t now = bkpRead(i);
+      uint32_t now = resetBkpRead(i);
 
       if (bkp_snap[i] != 0 || now != 0)
         cliPrintf("  %2d : 0x%08X / 0x%08X\n", (int)i, (int)bkp_snap[i], (int)now);

@@ -4,7 +4,7 @@
 /*
  * cmd 전송 계층 — uart 채널 (43)
  *
- * HW_CMD_CH 는 uart 가상 채널로 꽂힌 CDC 1 이다 (cdcInit 이 uartSetDriver 를 부른다).
+ * HW_CMD_UART_CH 는 uart 가상 채널로 꽂힌 CDC 1 이다 (cdcInit 이 uartSetDriver 를 부른다).
  * 한 채널을 다른 곳(CDC 1 은 log)도 쓸 수 있으니 패킷을 쓰는 동안 uartLock(ch) 을 잡는다.
  * FRDM-IMXRT1186 drv_uart.c 를 가져왔다 (보율 바꾸기 · RX 필터는 뺐다).
  */

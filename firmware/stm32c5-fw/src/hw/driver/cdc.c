@@ -14,7 +14,41 @@ static volatile uint32_t cdc_open_cnt[CDC_MAX_CH];
 static uart_driver_t cdc_uart_driver[CDC_MAX_CH];
 
 
+//-- uart 가상 채널로 꽂기 (cli · log 는 uart 함수만 쓴다)
+//
+#define CDC_UART_FUNCS(n)                                                    \
+  static bool     cdc##n##Open(uint32_t baud) { (void)baud; return true; }  \
+  static bool     cdc##n##Close(void)         { return true; }              \
+  static uint32_t cdc##n##Available(void)     { return cdcAvailable(n); }   \
+  static bool     cdc##n##Flush(void)                                        \
+  {                                                                          \
+    uint8_t dummy[32];                                                       \
+    while (cdcAvailable(n) > 0) cdcReadBuf(n, dummy, sizeof(dummy));         \
+    return true;                                                             \
+  }                                                                          \
+  static uint8_t  cdc##n##Read(void)          { return cdcRead(n); }        \
+  static uint32_t cdc##n##Write(uint8_t *p_data, uint32_t length)            \
+  {                                                                          \
+    return cdcWrite(n, p_data, length);                                      \
+  }
 
+CDC_UART_FUNCS(0)
+CDC_UART_FUNCS(1)
+
+
+
+
+bool cdcInit(void)
+{
+  cdc_uart_driver[0] = (uart_driver_t){cdc0Open, cdc0Close, cdc0Available, cdc0Flush, cdc0Read, cdc0Write};
+  cdc_uart_driver[1] = (uart_driver_t){cdc1Open, cdc1Close, cdc1Available, cdc1Flush, cdc1Read, cdc1Write};
+
+  uartSetDriver(HW_UART_CH_CLI,  &cdc_uart_driver[HW_CDC_CH_CLI]);
+  uartSetDriver(HW_UART_CH_DATA, &cdc_uart_driver[HW_CDC_CH_DATA]);
+
+  is_init = true;
+  return true;
+}
 
 bool cdcIsInit(void)
 {
@@ -123,40 +157,6 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
     resetToUf2();
   }
 #endif
-}
-
-
-//-- uart 가상 채널로 꽂기 (cli · log 는 uart 함수만 쓴다)
-//
-#define CDC_UART_FUNCS(n)                                                    \
-  static bool     cdc##n##Open(uint32_t baud) { (void)baud; return true; }  \
-  static bool     cdc##n##Close(void)         { return true; }              \
-  static uint32_t cdc##n##Available(void)     { return cdcAvailable(n); }   \
-  static bool     cdc##n##Flush(void)                                        \
-  {                                                                          \
-    uint8_t dummy[32];                                                       \
-    while (cdcAvailable(n) > 0) cdcReadBuf(n, dummy, sizeof(dummy));         \
-    return true;                                                             \
-  }                                                                          \
-  static uint8_t  cdc##n##Read(void)          { return cdcRead(n); }        \
-  static uint32_t cdc##n##Write(uint8_t *p_data, uint32_t length)            \
-  {                                                                          \
-    return cdcWrite(n, p_data, length);                                      \
-  }
-
-CDC_UART_FUNCS(0)
-CDC_UART_FUNCS(1)
-
-bool cdcInit(void)
-{
-  cdc_uart_driver[0] = (uart_driver_t){cdc0Open, cdc0Close, cdc0Available, cdc0Flush, cdc0Read, cdc0Write};
-  cdc_uart_driver[1] = (uart_driver_t){cdc1Open, cdc1Close, cdc1Available, cdc1Flush, cdc1Read, cdc1Write};
-
-  uartSetDriver(HW_UART_CH_CLI,  &cdc_uart_driver[HW_CDC_CH_CLI]);
-  uartSetDriver(HW_UART_CH_DATA, &cdc_uart_driver[HW_CDC_CH_DATA]);
-
-  is_init = true;
-  return true;
 }
 
 #endif
