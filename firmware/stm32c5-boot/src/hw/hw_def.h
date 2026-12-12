@@ -8,14 +8,25 @@
 
 
 /*
- * 부트로더 (41) — 앱(stm32c5-fw)의 드라이버를 경로로 가져와 여기서 켤 것만 고른다 (12 4절).
- * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음). 드라이버는 RTOS 없이도 컴파일되게 되어 있다.
+ * 부트로더 (41 ~) — 앱과 독립된 프로젝트. 드라이버는 앱에서 복사해 왔다 (41 1절).
+ * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음).
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R3"
+#define _DEF_FIRMWATRE_VERSION    "B261212R5"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 
 
 #define _USE_HW_HW_INFO
+
+
+//-- 내장 플래시 파티션 (02 2절, 40 2절)
+//
+#define FLASH_ADDR_BOOT           0x08008000U     // 부트로더 64 KB
+#define FLASH_SIZE_BOOT           0x00010000U
+#define FLASH_ADDR_TAG            0x08018000U     // TAG 페이지 8 KB (firm_tag_t)
+#define FLASH_SIZE_TAG            0x00002000U
+#define FLASH_ADDR_FIRM           0x0801A000U     // 앱: 벡터 1 KB · +0x400 firm_ver_t · 코드
+#define FLASH_SIZE_FIRM           (0x080FC000U - FLASH_ADDR_FIRM)   // 저장 영역(0x080F_C000) 앞까지 904 KB
+#define FLASH_SIZE_VEC            0x00000400U     // 앱 벡터 테이블 자리 (firm_ver_t 는 그 뒤)
 
 #define _USE_HW_LED
 #define      HW_LED_MAX_CH          1     // USER_LED (PB12, active-low)
@@ -78,6 +89,7 @@
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
+#define _USE_CLI_HW_BOOT            1
 
 
 #endif

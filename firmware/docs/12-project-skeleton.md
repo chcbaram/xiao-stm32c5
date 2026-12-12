@@ -78,7 +78,7 @@ stm32h7-gfx · NUCLEO-C5A3ZG 와 같은 방식이다. 묶음 하나가 폴더 �
 cd firmware/stm32c5-fw
 cmake -S . -B build -G Ninja
 cmake --build build              # stm32c5-fw.elf · .bin · .hex · .map
-cmake --build build --target uf2 # build/stm32c5-fw.uf2 (20 ~ 41)
+cmake --build build --target uf2 # build/stm32c5-fw.uf2 — 42 부터 TAG + 앱, 0x0801_8000 부터
 cmake --build build --target flash-uf2   # XIAOC5BOOT 에 복사. 없으면 UF2_WAIT(30)초 기다린다 (20)
 cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 거쳐 (43 ~)
 ```
@@ -99,7 +99,7 @@ cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 �
 | `down-cdc` | 빌드 → TAG 붙이기(`mkfwtag.py`) → **USB CDC 로 부트로더를 거쳐** 내장 플래시에 (`download.py`, 예비 경로). 앱이 돌고 있으면 `FW_UPDATE` 로 부트로더로 보낸 뒤 받는다. 리셋 두 번이 필요 없다 | 43 |
 | `down-stage` | 빌드 → 앱에 보내 **외부 플래시 슬롯**에 → 리셋 → 부트로더가 검증 · 백업 · 옮기기 (주 경로). 다운로드의 기본이 된다 | 46 |
 
-- 42 에서 앱이 `0x0801_A000` 으로 옮겨 가면 `down-uf2` 는 앱에 쓰지 않는다(TinyUF2 가 `0x0800_8000` 의 부트로더를 덮게 된다). 그때부터 앱의 `down-uf2` 는 지우고 `down-cdc` · `down-stage` 를 쓴다. `down-uf2` 는 부트로더(`stm32c5-boot`) 쪽 태스크로 남아 부트로더 설치 · 복구에 쓴다.
+- 42 부터 앱의 `down-uf2` 는 **TAG + 앱을 `0x0801_8000` 부터** 쓴다(`mkfwtag.py` → `mkuf2.py`). 부트로더 자리는 건드리지 않으므로 앱 `down-uf2` 를 계속 쓴다. 부트로더의 `down-uf2` 는 부트로더 설치 · 복구용이다. 43 · 46 의 `down-cdc` · `down-stage` 는 리셋 두 번이 필요 없는 길로 더해진다 ([42](42-app-jump.md) 2절).
 - 포트는 USB 일련번호(칩 UID)와 인터페이스(CDC 1)로 찾는다. 이름을 적지 않는다 ([61](61-device-protocol.md) 2절).
 
 ## 4. 부트로더와 앱이 코드를 나누는 방식

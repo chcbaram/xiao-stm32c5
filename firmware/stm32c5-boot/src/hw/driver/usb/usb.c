@@ -61,6 +61,22 @@ bool usbIsConnect(void)
   return tud_mounted() && !tud_suspended();
 }
 
+void usbDeInit(void)
+{
+  // 부트로더 → 앱 점프 전 (42). D+ 풀업을 떼고 PC 가 떨어진 것을 볼 시간을 준 뒤 블록을 리셋한다.
+  // 앱이 USB 를 처음부터 다시 연다 (앱의 handoff 도 USB 블록을 리셋하지만, 떼는 시간이 없다).
+  if (is_init)
+  {
+    tud_disconnect();
+    delay(100);
+  }
+  HAL_CORTEX_NVIC_DisableIRQ(USB_DRD_FS_IRQn);
+  RCC->APB2RSTR |= RCC_APB2RSTR_USBRST;
+  RCC->APB2RSTR &= ~RCC_APB2RSTR_USBRST;
+  HAL_RCC_USB_DisableClock();
+  is_init = false;
+}
+
 void USB_DRD_FS_IRQHandler(void)
 {
   tud_int_handler(BOARD_TUD_RHPORT);

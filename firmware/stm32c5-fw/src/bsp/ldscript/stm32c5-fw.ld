@@ -18,8 +18,8 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 
 /* Memories definition
  *
- * 로드맵 20~41: TinyUF2 가 0x0800_8000 으로 바로 점프한다. 앱을 여기에 둔다.
- * 로드맵 42~  : 이 자리는 우리 부트로더가 쓰고 앱은 0x0801_A000 으로 옮긴다.
+ * 0x0800_8000 ~ 0x0801_7FFF 는 우리 부트로더(stm32c5-boot), 0x0801_8000 은 TAG 페이지(8 KB).
+ * 앱은 0x0801_A000 부터 (42). 부트로더가 TAG 를 확인하고 여기로 점프한다.
  * 0x0800_0000 ~ 0x0800_7FFF 는 TinyUF2 다. 절대 이 범위로 링크하지 않는다.
  * 끝은 저장 영역(0x080F_C000) 앞까지 (02-memory-map.md).
  *
@@ -36,9 +36,9 @@ MEMORY
   RAM       (xrw) : ORIGIN = 0x20000000, LENGTH = 0x3E000
   NO_INIT   (xrw) : ORIGIN = 0x2003E000, LENGTH = 0x1C00
 
-  VECTOR     (rx) : ORIGIN = 0x08008000, LENGTH = 1K
-  VER        (rx) : ORIGIN = 0x08008400, LENGTH = 1K
-  FLASH      (rx) : ORIGIN = 0x08008800, LENGTH = 0x080FC000 - 0x08008800
+  VECTOR     (rx) : ORIGIN = 0x0801A000, LENGTH = 1K
+  VER        (rx) : ORIGIN = 0x0801A400, LENGTH = 1K
+  FLASH      (rx) : ORIGIN = 0x0801A800, LENGTH = 0x080FC000 - 0x0801A800
 }
 
 /* Sections */
@@ -236,6 +236,8 @@ SECTIONS
   {
     _fw_flash_end = .;
   } >FLASH
+
+  _fw_flash_size = _fw_flash_end - _fw_flash_begin;   /* firm_ver_t.firm_size (42) */
 
   /* Remove information from the compiler libraries */
   /DISCARD/ :

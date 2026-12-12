@@ -20,6 +20,10 @@
  *
  * 백업 레지스터는 28~31 번을 쓴다 (hw_def.h). TinyUF2 가 낮은 번호를 쓸 수도 있어서다.
  * 부팅 때 32 개 전체를 스냅샷으로 남긴다 (CLI `reset bkp`).
+ *
+ * 부트로더 (42): resetInit() 은 **읽기만 한다.** 앱으로 점프하면 원인 · 횟수 · 모드를 앱의
+ * resetInit() 이 그대로 읽어 기록한다 (부트로더가 지우면 앱은 원인을 못 본다).
+ * 부트로더에 머물 때만 resetCommit() 으로 앱의 resetInit() 과 같이 기록한다(원인 · 모드 지움, 횟수 + 1).
  */
 
 #define RESET_BKP_MAGIC_VALUE   0x58433531U     // "XC51"
@@ -84,7 +88,6 @@ bool resetInit(void)
     reset_bits |= (1 << RESET_BIT_POWER);
     reset_count = 0;
     boot_mode   = 0;
-    bkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
   }
   else
   {
@@ -103,10 +106,6 @@ bool resetInit(void)
   if (rsr & (RCC_RSR_IWDGRSTF | RCC_RSR_WWDGRSTF)) reset_bits |= (1 << RESET_BIT_WDG);
   if (rsr & RCC_RSR_SFTRSTF)                     reset_bits |= (1 << RESET_BIT_SOFT);
   if (rsr & RCC_RSR_LPWRRSTF)                    reset_bits |= (1 << RESET_BIT_ETC);
-
-  bkpWrite(HW_RESET_BKP_REASON, 0);
-  bkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
-  bkpWrite(HW_RESET_BKP_COUNT, reset_count);
 
   is_init = true;
 
@@ -127,6 +126,18 @@ bool resetInit(void)
   cliAdd("reset", cliCmd);
 #endif
   return true;
+}
+
+void resetCommit(void)
+{
+  // 부트로더에 머물 때만 (42). 앱의 resetInit() 이 하는 기록과 같다
+  HAL_PWR_DisableRTCDomainWriteProtection();
+  HAL_RCC_RTCAPB_EnableClock();
+
+  bkpWrite(HW_RESET_BKP_MAGIC, RESET_BKP_MAGIC_VALUE);
+  bkpWrite(HW_RESET_BKP_REASON, 0);
+  bkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
+  bkpWrite(HW_RESET_BKP_COUNT, reset_count);
 }
 
 void resetLog(void)

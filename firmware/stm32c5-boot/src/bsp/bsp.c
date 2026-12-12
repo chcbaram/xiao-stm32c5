@@ -92,6 +92,71 @@ uint32_t micros(void)
   }
 }
 
+/*
+ * 앱으로 넘어가기 (42, 40 7절) — FRDM-IMXRT1186 rt1180-boot bspJumpToApp 를 이 칩에 맞게.
+ *
+ * 앱의 Reset_Handler(handoff.c)는 TinyUF2 에서 들어오는 것을 가정해 SysTick · NVIC · USB ·
+ * ICACHE 를 스스로 정리하고, 클럭 · XSPI 도 처음부터 다시 설정한다. 그래도 부트로더가 켠 것은
+ * 여기서 끄고 넘긴다 (앱이 VTOR 를 옮기기 전에 남은 인터럽트가 부트로더 핸들러로 가지 않게).
+ *
+ * - USB : 앱으로 갈 때는 열지 않는다 (판정을 USB 를 켜기 전에 한다)
+ * - 인터럽트 : SysTick · NVIC 를 끄고 대기를 지운다. PRIMASK 는 막은 채로 — 앱 resetMain 이 연다
+ * - ICACHE : 무효화하고 끈다 (43 이후 부트로더가 앱을 방금 썼을 수 있다)
+ * - MSPLIM · CONTROL : 부트로더 스택 하한이 남으면 앱 스택에서 폴트 (앱 Reset_Handler 도 푼다)
+ * - VTOR · MSP · PC : 앱 벡터 [0] · [1]. MSP 를 바꾼 뒤에는 스택을 쓰지 않도록 어셈블리로
+ */
+void bspJumpToApp(uint32_t vector_addr)
+{
+  uint32_t msp   = *(volatile uint32_t *)(vector_addr + 0);
+  uint32_t entry = *(volatile uint32_t *)(vector_addr + 4);
+
+
+  __disable_irq();
+
+  SysTick->CTRL = 0;
+  SysTick->LOAD = 0;
+  SysTick->VAL  = 0;
+  SCB->ICSR     = SCB_ICSR_PENDSTCLR_Msk;
+
+  for (uint32_t i = 0; i < sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0]); i++)
+  {
+    NVIC->ICER[i] = 0xFFFFFFFFU;
+    NVIC->ICPR[i] = 0xFFFFFFFFU;
+  }
+  __DSB();
+  __ISB();
+
+  if (ICACHE->CR & ICACHE_CR_EN)
+  {
+    uint32_t pre_time = 0;
+
+    ICACHE->FCR = ICACHE_FCR_CBSYENDF;
+    ICACHE->CR |= ICACHE_CR_CACHEINV;
+    while ((ICACHE->SR & ICACHE_SR_BSYENDF) == 0 && pre_time < 100000U)
+    {
+      pre_time++;
+    }
+    ICACHE->CR &= ~ICACHE_CR_EN;
+  }
+
+  __set_MSPLIM(0);
+  __set_PSPLIM(0);
+  __set_CONTROL(0);
+  SCB->VTOR = vector_addr;
+  __DSB();
+  __ISB();
+
+  __asm volatile ("msr msp, %0  \n"
+                  "bx  %1       \n"
+                  :
+                  : "r" (msp), "r" (entry)
+                  : "memory");
+
+  while (1)
+  {
+  }
+}
+
 void Error_Handler(void)
 {
   __disable_irq();

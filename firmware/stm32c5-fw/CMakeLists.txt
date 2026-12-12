@@ -16,7 +16,8 @@ set(EXECUTABLE ${PRJ_NAME}.elf)
 
 # 앱이 놓이는 주소 (링커 스크립트와 같아야 한다). UF2 를 만들 때 쓴다.
 #   로드맵 20~41: 0x08008000 (TinyUF2 가 바로 점프), 42~: 0x0801A000
-set(FW_FLASH_ADDR 0x08008000)
+set(FW_FLASH_ADDR 0x0801A000)     # 앱 (42). TAG 페이지는 바로 앞 0x0801_8000
+set(FW_TAG_ADDR   0x08018000)
 
 set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -155,24 +156,28 @@ add_custom_command(TARGET ${EXECUTABLE}
 )
 
 
-# UF2 (로드맵 20~41): TinyUF2 드라이브 XIAOC5BOOT 에 복사해서 기록한다.
+# UF2 (42~): TAG 페이지 + 앱을 한 UF2 로 만들어 TinyUF2 드라이브 XIAOC5BOOT 에 복사한다.
+#   mkfwtag.py : stm32c5-fw.bin → stm32c5-fw-tag.bin (0x0801_8000 TAG 8 KB + 0x0801_A000 앱)
+#   mkuf2.py   : stm32c5-fw-tag.bin → stm32c5-fw.uf2 (0x0801_8000 부터). 부트로더 자리는 건드리지 않는다
 #   flash-uf2 는 드라이브가 없으면 UF2_WAIT 초 동안 기다린다 (그 사이 리셋 두 번).
 #
 set(UF2_WAIT 30 CACHE STRING "XIAOC5BOOT 드라이브를 기다릴 초")
 
 add_custom_target(uf2
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkfwtag.py ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR}
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
-          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2
+          ${PRJ_NAME}-tag.bin --addr ${FW_TAG_ADDR} -o ${PRJ_NAME}.uf2
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-  COMMENT "Make ${PRJ_NAME}.uf2"
+  COMMENT "Make ${PRJ_NAME}.uf2 (TAG + app)"
 )
 
 add_custom_target(flash-uf2
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkfwtag.py ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR}
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
-          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2 --deploy --wait ${UF2_WAIT}
+          ${PRJ_NAME}-tag.bin --addr ${FW_TAG_ADDR} -o ${PRJ_NAME}.uf2 --deploy --wait ${UF2_WAIT}
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-  COMMENT "Copy ${PRJ_NAME}.uf2 to XIAOC5BOOT"
+  COMMENT "Copy ${PRJ_NAME}.uf2 (TAG + app) to XIAOC5BOOT"
   USES_TERMINAL
 )

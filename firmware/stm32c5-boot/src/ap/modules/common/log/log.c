@@ -8,7 +8,7 @@
  * log — 쌓인 로그를 CDC 1 로 보낸다 (부트로더, 41)
  *
  * 앱은 log 스레드로 돌리지만 부트로더는 RTOS 가 없어 update 로 돈다.
- * logOpen() 은 hwInit() 이 이미 했다.
+ * init 에서 logOpen() — usb 모듈(cdcInit) 뒤라야 CDC 1 에 열린다 (42).
  *
  * CDC 1 이 새로 열리면 50 ms 뒤부터 보낸다. pyserial 은 open() 에서 DTR 을 올린 다음
  * 받기 버퍼를 비운다(reset_input_buffer). 열리자마자 보내면 쌓여 있던 부팅 로그가 PC 에서
@@ -22,7 +22,7 @@ static void logModuleUpdate(void const *arg);
 MODULE_DEF(log)
 {
   .name     = "log",
-  .priority = MODULE_PRI_1,
+  .priority = MODULE_PRI_2,
   .init     = logModuleInit,
   .update   = logModuleUpdate,
 };
@@ -38,7 +38,7 @@ static bool     open_wait = false;
 static bool logModuleInit(void)
 {
   open_cnt = cdcGetOpenCount(HW_CDC_CH_DATA);
-  return true;
+  return logOpen(HW_LOG_CH, 115200);
 }
 
 static void logModuleUpdate(void const *arg)

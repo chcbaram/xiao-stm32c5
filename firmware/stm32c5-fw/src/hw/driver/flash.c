@@ -11,12 +11,15 @@
  *
  * 거부하는 범위 (지우기 · 쓰기 모두, 페이지 · 쿼드워드마다 HAL 을 부르기 직전에 다시 검사한다)
  *   ① TinyUF2  0x0800_0000 ~ 0x0800_7FFF — 디버거가 없으므로 깨지면 ROM DFU 말고는 살릴 길이 없다
- *   ② 지금 돌고 있는 이미지 _fw_flash_begin ~ _fw_flash_end (페이지 단위로 넓힌다) — 자기를 지우면 멈춘다
- *   ③ 플래시 밖, 길이 0, 주소 넘침
- * 앞으로 부트로더(41~)도 ① · ② 를 그대로 쓴다 (부트로더에게 ② 는 자기 자신).
+ *   ② 부트로더 0x0800_8000 ~ 0x0801_7FFF (42) — 부트로더는 UF2 로만 고친다 (40 1절)
+ *   ③ 지금 돌고 있는 이미지 _fw_flash_begin ~ _fw_flash_end (페이지 단위로 넓힌다) — 자기를 지우면 멈춘다
+ *   ④ 플래시 밖, 길이 0, 주소 넘침
+ * 부트로더와 앱이 같은 규칙을 쓴다 (부트로더에게 ② · ③ 은 자기 자신).
  */
 #define FLASH_TINYUF2_BEGIN       0x08000000U
 #define FLASH_TINYUF2_END         0x08008000U     // 이 주소 미만은 절대 건드리지 않는다
+#define FLASH_BOOT_BEGIN          0x08008000U     // 우리 부트로더 64 KB (42)
+#define FLASH_BOOT_END            0x08018000U
 
 extern uint32_t _fw_flash_begin;
 extern uint32_t _fw_flash_end;
@@ -103,6 +106,8 @@ bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason)
     reason = "outside flash";
   else if (rangeOverlap(addr, end, FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END))
     reason = "TinyUF2 area (0x08000000~0x08007FFF)";
+  else if (rangeOverlap(addr, end, FLASH_BOOT_BEGIN, FLASH_BOOT_END))
+    reason = "bootloader area (0x08008000~0x08017FFF)";
   else if (rangeOverlap(addr, end, img_begin, img_end))
     reason = "running image";
 
@@ -440,6 +445,7 @@ void cliCmd(cli_args_t *args)
       cliPrintf("flash addr b%d : 0x%08X\n", (int)i + 1, (int)FLASH_BANK_ADDR(i));
     }
     cliPrintf("protected     : 0x%08X ~ 0x%08X TinyUF2\n", FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END - 1);
+    cliPrintf("protected     : 0x%08X ~ 0x%08X bootloader\n", FLASH_BOOT_BEGIN, FLASH_BOOT_END - 1);
     cliPrintf("protected     : 0x%08X ~ 0x%08X running image (page aligned)\n",
               (int)((uint32_t)&_fw_flash_begin & ~(FLASH_PAGE_SIZE - 1)),
               (int)((((uint32_t)&_fw_flash_end + FLASH_PAGE_SIZE - 1) & ~(FLASH_PAGE_SIZE - 1)) - 1));

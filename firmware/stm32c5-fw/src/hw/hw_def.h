@@ -7,7 +7,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R15"
+#define _DEF_FIRMWATRE_VERSION    "V261212R16"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 

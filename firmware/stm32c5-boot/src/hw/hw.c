@@ -35,10 +35,9 @@ bool hwInit(void)
   qspiInit();
   hwInfoInit();
 
-  // USB 는 RTOS 가 없으므로 apMain 의 루프에서 usbUpdate() 로 돌린다
-  usbInit();
-  cdcInit();
-  logOpen(HW_LOG_CH, 115200);
+  // USB · CDC · 로그 포트는 여기서 열지 않는다 (42). boot 모듈이 앱으로 넘어갈지 먼저 정하고,
+  // 머물 때만 usb · log · cli 모듈의 init 이 연다 (우선순위 boot → usb → log → cli).
+  // 앱으로 갈 때 USB 를 열었다 닫으면 PC 에 장치가 한 번 붙었다 떨어져 보인다 (40 6절).
 
   return true;
 }
