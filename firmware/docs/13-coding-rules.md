@@ -141,3 +141,56 @@
 | CLI 명령 함수 이름이 `cliQspi` 모양 11 곳 · `cliCmd` 2 곳으로 섞였고, `cliThread` 가 두 개였다 | **명령이 하나인 파일은 `cliCmd`, 여럿인 파일은 `cliCmd` + 명령 이름** (앱 · 부트로더, 2026-12-12). 4절 |
 | hw 헤더 `"usb/usb.h"` · `"osal/thread.h"` 에 폴더가 붙는다 | **그대로 둔다** — 소속을 드러내려고 묶은 것이다(사용자). "폴더가 붙으면 ap" 로 정하지 않고 "include 줄 = 파일 위치" 로 정했다. 5절 |
 | `cliGui()` 가 `const` 아닌 구조체 | 가져온 공용 코드라 예외로 둔다 |
+
+## 7. 기존 프로젝트와 구조 맞추기 (2026-12-12)
+
+FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx 와 다른 곳 42 개를 찾았다. 사용자가 항목마다 변경 · 유지를 정했다. 목표는 "최대한 일관되게, 예측 가능하게" 다.
+
+### 고친 것 — 커밋 4dc3c19 · f249c76 · 2c207d1 · e4c7d76 · 6f5fd56 (B261212R11 / V261212R24)
+
+| # | 무엇을 |
+|---|---|
+| 1 | `apInit` 끝에서 `logBoot(false)` (부팅 로그 버퍼가 계속 열려 있었다) |
+| 4 · 5 | 부팅 배너에 Date · Time · Addr, 줄끝 `\r\n`, 끝에 빈 줄. Handoff 줄은 남김 |
+| 6 | 앱 `main.c` · `delay()` 를 `_USE_HW_RTOS` 로 가름 |
+| 7 | `bsp.c` 의 weak `logPrintf` 지움 |
+| 8 | 비상 LED 50/50/500/500 |
+| 9 | `ledInit` 을 `cliInit` · `logInit` 바로 뒤로 |
+| 10a | 부트로더 CMake 를 `GLOB` + `GLOB_RECURSE` 로 |
+| 11 | `firm_ver` 에 `used` |
+| 12 · 13 · 14 | `HW_CMD_UART_CH`, `HW_DEV_MODE_BOOT/APP` 는 `def.h`, `_USE_HW_INFO` |
+| 16 | `uart info` · `uart test ch` (test 는 앱만) |
+| 18 | `cdcInit` 을 `cdc.c` 맨 처음으로 |
+| 21 | `hwinfo` 하나에 하위 명령 `info` · `handoff` · `clock` · `ram fill/check` · `swtimer`. `hwinfo` 만 치면 도움말 (FRDM 과 같다) |
+| 22 | `qspiEraseBlock` · `qspiEraseSector` · `qspiGetAddr` · `qspiGetLength` |
+| 23 | Init 로그를 `[OK]/[E_] xxxInit()` + 들여 쓴 세부로. `upd` 는 실패해도 CLI 등록, 그때 CLI 는 `upd not init` |
+| 27 | cmd 모듈 init 순서 `MODULE_PRI_LOWEST` (스레드 우선순위는 NORMAL 그대로) |
+| 28 · 29 · 30 | `cmd[CMD_DRIVER_MAX_CH]` 배열, `drv_uart_args_t {ch, baud}`, 헤더에 `extern "C"` · `_USE_HW_CMD`, `cmd.h` 는 `hw.h` 로 |
+| 31 | `usbDeInit()` 을 `bootJumpFirm()` 안으로. 검사를 통과한 뒤에만 USB 를 닫는다. USB 를 켜기 전(바로 점프)이면 블록 리셋만 하고 기다리지 않는다 |
+| 33 | log · cmd 스레드도 `[OK] Thread Started` |
+| 34~37 | `module.h` 출처 주석, static 함수에 파일 이름 접두어(`qspiCmdInit` · `flashRangeOverlap` · `resetBkpRead` …), 공개 → static → CLI 배치 |
+| 39 · 40 | 12 의 `flash-cdc` · 도구 위치, 41 의 모듈 우선순위 표 |
+
+같이 한 것: 채널 잠금을 log 에서 uart 로 내림(`uartLock(ch)`, 42b6b48). `cmd_boot.c` 를 명령마다 처리 함수로(apm32e103 · stm32f407-kit 모양). 함수 사이 빈 줄 1 줄.
+
+### 그대로 둔 것 (이유)
+
+| # | 무엇 | 이유 |
+|---|---|---|
+| 2 | `threadBegin()` 을 `apInit` 의 `moduleInit()` 다음에 | 가장 최근 프로젝트 stm32h7-gfx 와 같다 |
+| 17 | CDC 를 `cdcInit` 이 `uartSetDriver` 로 uart 채널에 꽂음 | CDC 두 채널에 깔끔하다 |
+| 24 | log 가 LOG 패킷을 직접 만든다 | CDC 1 에 LOG 와 cmd 가 섞인다 (61) |
+| 32 | `bootVerifyFirm` CRC 를 한 번에 | 내장 플래시는 바로 읽힌다 |
+| 38 | PC 도구를 저장소 맨 위 `tools/` 에 | 앱 · 부트로더 · GUI 가 같이 쓴다 (12) |
+| 41 · 42 | `download.py` · `cmdproto.py` 구조 | USB CDC 와 LOG 가 섞이는 채널에 맞게 다시 짰다 |
+
+### 아직 정하지 않은 것
+
+| # | 무엇 | 선택지 |
+|---|---|---|
+| 5 | 배너 줄끝 | 기존처럼 `\r\n` (지금) 또는 다른 로그처럼 `\n`. 지금은 배너만 `\r\n` 이라 프로젝트 안에서 섞였다 |
+| 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
+| 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
+| 15 | 백업 레지스터를 rtc 드라이버(`rtcGetReg`)로 | 지금은 reset 이 TAMP 를 직접. 일이 크다 |
+| 26 | 부팅 판정 위치 | 지금은 `boot` 모듈 init(HIGH). 기존은 `ap.c` 의 `bootUp()` |
+| 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 필요한 단계(47 등)에서 맞춘다 |

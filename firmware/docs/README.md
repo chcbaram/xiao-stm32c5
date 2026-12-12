@@ -9,11 +9,17 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 우리 부트로더 `0x0800_8000` → TAG `0x0801_8000` 확인 → 앱 `0x0801_A000` ([03](03-boot-chain.md) · [42](42-app-jump.md)) |
-| 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). **부트로더 `stm32c5-boot`** (B261212R6, 46 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44). **주 경로**: 앱이 외부 플래시에 받고 부트로더가 백업 · 옮기기 — `download.py` 의 기본 (46, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` [`info` · `handoff` · `clock` · `ram` · `swtimer`] · `thread` · `module` · `usb` · `uart` · `log` · `md` · `button` · `reset` · `fault` · `flash` · `qspi` · `upd`)로 본다 |
+| 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). **부트로더 `stm32c5-boot`** (코드 B261212R11 · 보드 R8, 48 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44). **주 경로**: 앱이 외부 플래시에 받고 부트로더가 백업 · 옮기기 — `download.py` 의 기본 (46, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` [`info` · `handoff` · `clock` · `ram` · `swtimer`] · `thread` · `module` · `usb` · `uart` · `log` · `md` · `button` · `reset` · `fault` · `flash` · `qspi` · `upd`)로 본다 |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
 
+0. **구조 맞춤 보드 확인** (13 7절, 2026-12-12) — 코드는 커밋 · push 했고 빌드만 확인했다. 보드는 아직 부트로더 B261212R8 · 앱 V261212R21 이다. 사용자 승인을 받고 쓴다.
+   1. 부트로더 R11: `stm32c5-boot` 에서 `cmake --build build --target flash-uf2` (0x0800_8000~). 배너(Date/Time/Addr), `[OK] updInit()` + 들여쓰기, 바로 점프가 전처럼 빠르고 앱 USB 가 뜨는지 (31: `usbDeInit` 이 `bootJumpFirm` 안으로)
+   2. 앱 R24: `python3 tools/download.py --direct` (0x0801_A000~). FW_JUMP 뒤 부트로더 포트가 사라지고 앱 포트가 다시 붙는지
+   3. 같은 R24 를 `download.py -v` 주 경로로 (외부 플래시 0x010000 슬롯 → 백업 0x110000 → 0x0801_A000). LOG 패킷과 cmd 응답이 섞이지 않는지 (`uartLock`)
+   4. CLI: `hwinfo` (도움말) · `hwinfo info` · `hwinfo handoff` · `uart info` · `upd info` · `cmd info` · `thread info` 의 `[OK] Thread Started : LOG/CMD`
+   5. 문제가 없으면 13 7절에 "보드 확인" 을 적는다. 정하지 않은 것(13 7절 끝 표: 5 · 3 · 10b · 15 · 26)을 사용자에게 묻는다
 1. **47 확인과 되돌리기** — 부트로더가 옮긴 뒤 `VERIFY`, 새 앱 `fwConfirm()`, 부팅 횟수가 3 회를 넘으면 백업 슬롯으로 되돌리기 (`upd` 상태 기록에 `VERIFY` · `ROLLBACK` 은 이미 정의돼 있다). 45 에서 본 "TAG 는 맞는데 뜨자마자 죽는 앱" 의 리셋 고리 막기. 워치독은 TinyUF2 와 맞는지 먼저 본다
 2. 이후는 아래 로드맵 순서대로
 
@@ -60,7 +66,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [10-dev-environment](10-dev-environment.md) | 도구, 제조사 도구를 빼는 방법, **디버거 없이 디버깅하기** | ✅ |
 | [11-sdk-vendoring](11-sdk-vendoring.md) | NUCLEO-C5A3ZG 에서 가져올 라이브러리와 고정 방식 | ✅ HAL2 · CMSIS (20) |
 | [12-project-skeleton](12-project-skeleton.md) | 디렉터리, 계층 규칙, 빌드 타깃, 부트로더와 앱이 코드를 나누는 방식 | 앱 ✅ (20) · 부트로더 ✅ (41) |
-| [13-coding-rules](13-coding-rules.md) | **코드 규칙** — 계층, 드라이버 · 모듈의 파일 · 함수 이름, 공개 헤더와 include, 함수 포인터 구조체를 쓰는 조건, 규칙 검토 | ✅ 2026-12-12 |
+| [13-coding-rules](13-coding-rules.md) | **코드 규칙** — 계층, 드라이버 · 모듈의 파일 · 함수 이름, 공개 헤더와 include, 함수 포인터 구조체를 쓰는 조건, 규칙 검토, **기존 프로젝트와 구조 맞추기 (7절)** | ✅ 2026-12-12 |
 
 ### 로드맵
 
