@@ -19,7 +19,21 @@ typedef enum
 } system_status_t;
 
 
+// 클럭 상태 (로드맵 21). 콘솔이 생기면(22) CLI 로 찍는다.
+typedef struct
+{
+  bool     hse_ok;          // HSE 48 MHz 크리스털이 떴다
+  bool     lse_started;     // LSE 를 켰다 (준비는 bspLseIsReady 로 본다)
+  uint32_t lse_ready_ms;    // LSE 가 준비된 때 (부팅 뒤 ms, 0 = 아직 · 이미 돌고 있었다)
+  bool     lse_was_ready;   // 들어올 때 이미 돌고 있었다 (백업 도메인은 리셋을 넘는다)
+  uint32_t ck48_src;        // USB 48 MHz 원천: HAL_RCC_CK48_CLK_SRC_*
+  uint32_t sysclk_hz;
+} bsp_clock_t;
+
+
 bool bspInit(void);
+const bsp_clock_t *bspGetClock(void);
+bool bspLseIsReady(void);
 
 void delay(uint32_t time_ms);
 void delayUs(uint32_t delay_us);

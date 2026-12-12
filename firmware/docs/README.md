@@ -9,13 +9,13 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` 뼈대 — `0x0800_8000` 에 UF2 로 올려 **LED 점멸 확인** (20, 2026-12-12). TinyUF2 가 넘겨줄 때의 상태를 NO_INIT 에 기록한다(읽기는 22) |
+| 펌웨어 | `stm32c5-fw` 뼈대 — `0x0800_8000` 에 UF2 로 올려 **LED 점멸 확인** (20), **HSE · LSE 확인** (21, 2026-12-12). TinyUF2 가 넘겨줄 때의 상태를 NO_INIT 에 기록한다(읽기는 22) |
 | 확인한 것 | PC 에서 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`, CDC)로 잡힌다. `/dev/cu.usbmodem1412301` (2026-12-12) |
 
 ### 다음 작업
 
-1. **21 클럭** — HSE 48 MHz 크리스털로 USB 48 MHz 원천, LSE 32.768 kHz. 아직 콘솔이 없으니 LED 주기로 확인한다
-2. 26 FreeRTOS → 22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
+1. **26 FreeRTOS** — NUCLEO 의 구성(CMSIS-RTOS v2, heap_4)을 가져와 `main` 스레드 위에서 `hwInit → apInit → apMain`. 콘솔이 없으니 두 스레드가 다른 주기로 LED 를 깜박이는 것으로 확인한다
+2. 22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
 3. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
@@ -67,12 +67,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 번호 | 내용 | 상태 |
 |---|---|---|
 | [20](20-led-blink-uf2.md) | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 기록(`handoff`) | ✅ 2026-12-12 |
-| 21 | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), USB 48 MHz 원천(HSE 48 MHz 크리스털), LSE 32.768 kHz | 다음 |
+| [21](21-clock.md) | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), **USB 48 MHz = HSE 48 MHz 크리스털**(안 뜨면 HSIDIV3), LSE 32.768 kHz (기다리지 않고 켠다). LED 점멸 횟수로 확인 | ✅ 2026-12-12 |
 | 22 | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그 · 데이터 패킷** ([61](61-device-protocol.md) 2절). USB 일련번호 = 칩 UID (GUI 가 두 포트를 묶는다). 부팅 배너, `hwinfo`, 로그 링 버퍼 | 예정 |
 | 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 예정 |
 | 24 | **reset · 폴트 기록** — 리셋 원인, HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력 | 예정 |
 | 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 예정 |
-| 26 | **FreeRTOS** — NUCLEO-C5A3ZG 와 같은 구성(CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈(스레드 등록 · 스택 사용량 CLI), SysTick 공유. **앱에만** — 부트로더는 RTOS 없이 (40). 21 다음, 22 앞에서 한다 | 예정 |
+| 26 | **FreeRTOS** — NUCLEO-C5A3ZG 와 같은 구성(CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈(스레드 등록 · 스택 사용량 CLI), SysTick 공유. **앱에만** — 부트로더는 RTOS 없이 (40). 21 다음, 22 앞에서 한다 | 다음 |
 | 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |
 | [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션(내장 · 외부), TAG, **상태 기록**, 머무는 조건, 점프 절차, 외부 플래시 업데이트 · 되돌리기 | 설계 |
 | 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치 (VSCode `down-uf2` 태스크). LED · USB CDC · CLI | 예정 |

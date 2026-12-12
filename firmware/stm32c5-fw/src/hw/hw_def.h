@@ -6,7 +6,7 @@
 #include "bsp.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R1"
+#define _DEF_FIRMWATRE_VERSION    "V261212R2"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 

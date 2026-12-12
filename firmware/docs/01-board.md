@@ -106,5 +106,5 @@ SWD 는 테스트 패드뿐이다. 디버거를 쓰려면 TP1 · TP11 · TP2(GND
 
 - [ ] BOOT 버튼(PH2)이 정말 누르면 High 인지 — 23 에서 GPIO 로 읽는다
 - [ ] TP 패드가 보드 앞면인지 뒷면인지 — 디버거를 붙일 때만 필요하다
-- [ ] USB 48 MHz 를 HSE 에서 바로 받을 수 있는지, 아니면 HSI48 + CRS 를 써야 하는지 — 21 · 22 (RM 필요)
+- [x] USB 48 MHz 를 HSE 에서 바로 받을 수 있는지 — 된다. C5 의 CK48 원천은 PSIDIV3 · HSIDIV3 · HSE (HAL `hal_rcc_ck48_clk_src_t`). HSE 발진 확인 (21). USB 로 실제 동작은 22
 - [ ] 7 핀 헤더 두 개는 D0~D6 · D7~D10 + 전원 줄로 보인다(U10 `XIAO-Add-On-PRO`). 납땜 전이라 확인하지 않았다
