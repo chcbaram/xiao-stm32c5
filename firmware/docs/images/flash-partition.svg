@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+  </style>
+  <rect x="0" y="0" width="900" height="470" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">내장 플래시 1 MB 파티션 (계획)</text>
+  <text x="20" y="48" class="s">8 KB 페이지 경계 · 로드맵 20~25 동안은 앱을 0x0800_8000 에 바로 둔다</text>
+
+  <rect x="200" y="70" width="380" height="44" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="40" y="90" class="m">0x0800_0000</text>
+  <text x="390" y="90" class="b" text-anchor="middle" fill="#4b5563">TinyUF2  32 KB</text>
+  <text x="390" y="106" class="s" text-anchor="middle">공장 기록 · 쓰지 않는다</text>
+
+  <rect x="200" y="114" width="380" height="56" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="40" y="134" class="m">0x0800_8000</text>
+  <text x="390" y="138" class="b" text-anchor="middle" fill="#5b21b6">우리 부트로더  64 KB</text>
+  <text x="390" y="158" class="s" text-anchor="middle">stm32c5-boot · UF2 로 설치</text>
+
+  <rect x="200" y="170" width="380" height="30" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="40" y="190" class="m">0x0801_8000</text>
+  <text x="390" y="190" class="b" text-anchor="middle" fill="#b45309">앱 TAG  8 KB</text>
+
+  <rect x="200" y="200" width="380" height="180" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="40" y="220" class="m">0x0801_A000</text>
+  <text x="390" y="270" class="b" text-anchor="middle" fill="#15803d">앱  904 KB</text>
+  <text x="390" y="290" class="s" text-anchor="middle">stm32c5-fw · 벡터 1 KB · +0x400 firm_ver_t</text>
+  <line x1="200" y1="320" x2="580" y2="320" stroke="#16a34a" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="40" y="324" class="m">0x0808_0000</text>
+  <text x="390" y="344" class="s" text-anchor="middle">뱅크 2 시작</text>
+
+  <rect x="200" y="380" width="380" height="40" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="40" y="400" class="m">0x080F_C000</text>
+  <text x="390" y="405" class="b" text-anchor="middle" fill="#0369a1">저장  16 KB</text>
+  <text x="40" y="440" class="m">0x0810_0000</text>
+
+  <text x="610" y="96" class="s">ROM 이 BOOT0 = 0 일 때 여기로</text>
+  <text x="610" y="146" class="s">로드맵 41 · 쓰기 범위 밖</text>
+  <text x="610" y="190" class="s">로드맵 42 · 다운로드 마지막에 쓴다</text>
+  <text x="610" y="270" class="s">로드맵 42 · USB CDC 로 받는다</text>
+  <text x="610" y="405" class="s">설정 · NVS (앱 전용)</text>
+</svg>

@@ -1,0 +1,38 @@
+# xiao-stm32c5 — Claude Code 작업 규칙
+
+XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한다.
+
+## 먼저 읽을 것
+
+**[firmware/docs/README.md](firmware/docs/README.md) 의 "다음 작업"** 이 이어서 할 일의 유일한 목록이다. 맨 위 항목부터 한다.
+대화 맥락은 압축되면 사라진다. 이 문서가 인계 지점이다.
+
+- 한 단계를 끝내면 그 단계의 문서(`firmware/docs/NN-*.md`)를 쓴다. 내용은 "무엇을 왜 + 막혔던 지점 + 검증 방법" 이다.
+- 같은 때에 docs/README 의 현재 상태 · 다음 작업 · 로드맵 표를 고치고, 날짜를 적는다.
+- 확인하지 못한 것은 확인하지 못했다고 적는다. 각 문서 끝의 "확인 필요" 에 남긴다. 안 되는 길도 적는다.
+
+## 절대 하지 않는 것
+
+- **`0x0800_0000` ~ `0x0800_7FFF` (TinyUF2) 에 쓰거나 지우지 않는다.** 디버거가 없으므로 이 영역이 깨지면 BOOT 버튼 + ROM DFU 말고는 살릴 길이 없다. 플래시 드라이버와 부트로더는 이 범위를 거부해야 한다 ([02](firmware/docs/02-memory-map.md)).
+- 옵션 바이트(RDP · WRP · nBOOT0 · nSWBOOT0 등)를 바꾸지 않는다. 사용자에게 먼저 묻는다.
+- 제조사 도구(STM32CubeMX · CubeIDE · CubeProgrammer · CubeCLT)를 빌드나 기록 경로에 넣지 않는다. 라이브러리는 `src/lib/` 에 파일로 고정한다 ([11](firmware/docs/11-sdk-vendoring.md)).
+
+## 보드와 주고받기
+
+- 기록 (로드맵 20~41): 리셋 버튼 두 번 → `XIAOC5BOOT` 드라이브에 `.uf2` 복사.
+- 기록 (로드맵 43 이후): USB CDC 다운로드 (`download.py`).
+- USB 는 컴포짓 CDC 두 채널: **CDC 0 = CLI 전용** (baram-term, 로그를 섞지 않는다), **CDC 1 = 로그 · 데이터 패킷** (GUI · `download.py`, [61](firmware/docs/61-device-protocol.md)). baram-term 이 CLI 포트를 쥐고 있으면 baram-term 스킬로 명령을 보낸다.
+- 보드에 무언가를 쓰기 전에 무엇을 어디에 쓰는지 말하고 시작한다.
+
+## 원칙
+
+- 짐작하지 말고 잰다. 디버거가 없으므로 로그 · CLI · 리셋 원인 · 폴트 기록이 유일한 눈이다. 새 기능에는 확인용 CLI 명령을 같이 만든다.
+- 구조는 NUCLEO-C5A3ZG(`~/hdd/git/NUCLEO-C5A3ZG/firmware/stm32c5-ai`)와 FRDM-IMXRT1186(`~/hdd/git/FRDM-IMXRT1186/firmware`)을 따른다: `main → bspInit → hwInit → apInit → apMain`, `ap/bsp/hw/common/lib` 계층.
+- 주석과 문서는 한국어. 로그 · CLI 출력은 영문.
+
+## 시험 GUI (`software/baram-xiao-c5`, 로드맵 60~)
+
+- baram-can-studio(`~/hdd/git/baram-can-studio`)의 규칙을 따른다: `proto` 는 no_std · 의존성 없음, `core` 는 no_std + alloc, 화면 스레드에서 블로킹 I/O 금지, 색은 `theme.rs` 에서만, 문구는 `i18n.rs` 에 영어 · 한국어.
+- 화면은 보드 종류로 분기하지 않는다. `DEV_INFO` 기능 비트와 모듈 종류(`kind`)만 본다 ([60](firmware/docs/60-gui-architecture.md) 4절).
+- 프로토콜 바이트를 바꾸면 [61](firmware/docs/61-device-protocol.md) 과 `proto` 시험, 펌웨어 헤더를 같이 고친다.
+- 변경 후: `cargo test --workspace` · `cargo clippy --workspace --all-targets -- -D warnings` · no_std 빌드. 화면을 고쳤으면 캡처(`BARAM_XIAO_C5_SCREENSHOT`)로 Dark · Light 를 직접 본다.

@@ -1,0 +1,144 @@
+# XIAO STM32C5 펌웨어 문서
+
+Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 256 KB)의 브링업 기록. **디버거를 쓰지 않는다.** 보드의 TinyUF2 는 그대로 두고, 그 뒤에 우리 부트로더를 올려 업데이트 구조를 만든다. 그다음 그 구조 위에서 펌웨어를 쌓는다. 제조사 IDE · 도구 없이 gcc + CMake + Ninja + Python 만 쓴다.
+
+## 현재 상태 (2026-12-12)
+
+| | |
+|---|---|
+| 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
+| 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
+| 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
+| 펌웨어 | 없음. 이 저장소는 문서와 계획만 있다 |
+| 확인한 것 | PC 에서 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`, CDC)로 잡힌다. `/dev/cu.usbmodem1412301` (2026-12-12) |
+
+### 다음 작업
+
+1. **20 LED 점멸** — `stm32c5-fw` 뼈대를 만들고 `0x0800_8000` 에 링크한다. `tools/mkuf2.py` 로 UF2 를 만들어 `XIAOC5BOOT` 에 복사하고, PB12 LED 가 깜박이는지 본다. 이 단계에서 **TinyUF2 → 우리 코드** 로 넘어오는 길과, 넘어올 때의 클럭 · 주변장치 상태를 처음 확인한다
+2. 21 클럭 → 22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 여기까지 오면 디버거 대신 쓸 창이 생긴다
+3. 이후는 아래 로드맵 순서대로
+
+### 미해결 과제
+
+| 과제 | 왜 중요한가 | 언제 |
+|---|---|---|
+| TinyUF2 가 점프할 때 남기는 상태 | 클럭 · USB · SysTick · VTOR 를 어떻게 두고 넘기는지 모른다. 우리 코드가 리셋 직후 상태를 가정하면 틀린다 | 20 |
+| TinyUF2 의 RAM 사용 · 더블탭 표시 위치 | 앱에서 TinyUF2 로 들어가는 길(`reset uf2`)과 우리 NO_INIT 영역이 겹치는지에 필요하다 | 44 |
+| TinyUF2 가 받아 주는 주소 범위 | Seeed 설정은 앱 자리를 488 KB 로 잡는다. 그보다 뒤 주소를 UF2 로 쓸 수 있는지 모른다 | 20 · 42 |
+| ROM USB DFU 로 들어가지는지 | BOOT 버튼 + 리셋이 유일한 최후 복구 길이다. 옵션 바이트(nSWBOOT0)에 따라 핀을 안 볼 수도 있다 | 45 (일찍 확인해도 된다) |
+| 같은 뱅크에서 실행하며 플래시 쓰기 | 부트로더(뱅크 1)가 뱅크 1 의 앱 페이지를 지우는 동안 CPU 가 멈춘다. USB 가 견디는지 잰다 | 25 · 43 |
+
+## 문서 번호 규칙
+
+| 대역 | 성격 |
+|---|---|
+| `00~09` | 하드웨어 · 부팅 레퍼런스. 원문(회로도, 위키, RM, AN2606)에서 확인한 사실 |
+| `10~19` | 개발 환경과 프로젝트 구조 |
+| `20~29` | 기반 기능 — 기능 하나당 문서 하나. "무엇을 왜 + 막혔던 지점 + 검증 방법" |
+| `30~39` | 주변장치 |
+| `40~49` | 부트로더 · 업데이트 |
+| `60~69` | PC 시험 GUI (`baram-xiao-c5`)와 장치 프로토콜 |
+| `90~99` | 설계 메모 · TODO — 아직 구현하지 않은 것. 구현하면 해당 대역의 정식 문서로 옮긴다 |
+
+확인하지 못한 것은 확인하지 못했다고 적는다. 각 문서 끝의 "확인 필요" 에 남긴다.
+
+## 목차
+
+### 레퍼런스
+
+| 문서 | 내용 | 상태 |
+|---|---|---|
+| [01-board](01-board.md) | 회로도에서 읽은 보드 — 핀맵, 버튼 · LED, 전원, 크리스털, QSPI · IMU · CAN, SWD 패드 | ✅ |
+| [02-memory-map](02-memory-map.md) | 플래시 2 뱅크 · 8 KB 페이지, SRAM, **파티션** (TinyUF2 · 부트로더 · TAG · 앱 · 저장) | ✅ (계획) |
+| [03-boot-chain](03-boot-chain.md) | ROM → TinyUF2 → 부트로더 → 앱, 누가 무엇을 쓰나, **복구 사다리** | ✅ (계획) |
+
+### 환경과 구조
+
+| 문서 | 내용 | 상태 |
+|---|---|---|
+| [10-dev-environment](10-dev-environment.md) | 도구, 제조사 도구를 빼는 방법, **디버거 없이 디버깅하기** | ✅ |
+| [11-sdk-vendoring](11-sdk-vendoring.md) | NUCLEO-C5A3ZG 에서 가져올 라이브러리와 고정 방식 | 계획 |
+| [12-project-skeleton](12-project-skeleton.md) | 디렉터리, 계층 규칙, 빌드 타깃, 부트로더와 앱이 코드를 나누는 방식 | 계획 |
+
+### 로드맵
+
+| 번호 | 내용 | 상태 |
+|---|---|---|
+| 20 | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 확인 | 다음 |
+| 21 | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), USB 48 MHz 원천(HSE 48 MHz 크리스털), LSE 32.768 kHz | 예정 |
+| 22 | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그 · 데이터 패킷** ([61](61-device-protocol.md) 2절). 부팅 배너, `hwinfo`, 로그 링 버퍼 | 예정 |
+| 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 예정 |
+| 24 | **reset · 폴트 기록** — 리셋 원인, HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력 | 예정 |
+| 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 예정 |
+| [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션 확정, TAG, 머무는 조건, 점프 절차, 업데이트 경로 | 설계 |
+| 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치. LED · USB CDC · CLI | 예정 |
+| 42 | **TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮김, `mkfwtag.py`, `firm_tag_t` · `firm_ver_t` | 예정 |
+| 43 | **USB CDC 다운로드** — cmd 패킷 + `download.py`. 앱 → `FW_UPDATE` → 부트로더 → 쓰기 → TAG → 점프 | 예정 |
+| 44 | **진입 경로 정리** — 앱 `reset boot` · `reset uf2`, 1200 bps 터치, TinyUF2 더블탭과의 관계 | 예정 |
+| 45 | **복구 시험** — 앱 깨기 · 부트로더 깨기 · ROM USB DFU (BOOT + 리셋, `dfu-util`) | 예정 |
+| 30 | QSPI NOR 16 MB — XSPI1, PY25Q128HA | 예정 |
+| 31 | IMU — LSM6DS3TR-C (I2C2, `0x6A`), 인터럽트 PC13 | 예정 |
+| 32 | CAN-FD — FDCAN2 + TCAN3403 (STB PB14), 종단 120 Ω | 예정 |
+| 33 | 배터리 전압 — BAT_EN PA15, ADC PA4 (VBAT / 2) | 예정 |
+| 34 | IMU 히터 PWM — PA8 | 예정 |
+| [60](60-gui-architecture.md) | **시험 GUI (설계)** — `baram-xiao-c5`, baram-can-studio 와 같은 레트로 화면 · proto/core/app 크레이트, **확장 세 단계** (스트림 · 파라미터 · 전용 패널) | 설계 |
+| [61](61-device-protocol.md) | **장치 프로토콜 (초안)** — `02 FD` 패킷, 컴포짓 CDC 두 채널, `DEV_INFO` · `MOD_LIST` · 스트림 · 파라미터 · `MOD_CMD` | 초안 |
+| 62 | **GUI 뼈대** — 워크스페이스, 테마 · i18n, 장치 연결, 로그, 가상 장치(IMU 흉내), 화면 캡처 | 예정 |
+| 63 | **펌웨어 dev 모듈** — CDC 1 패킷 처리, `DEV_INFO` · `MOD_LIST`, 시스템 · LED · 버튼 모듈 | 예정 |
+| 64 | **IMU 화면** — 펌웨어 IMU 모듈(31 위에) + 전용 패널: 가속도 · 자이로 그래프, 자세, 온도, ODR · 범위 · 히터 | 예정 |
+| 65 | **범용 패널 · 파라미터 칸** — 확장 1 · 2 단계. 배터리 전압을 GUI 코드 없이 띄워 확인 | 예정 |
+| 66 | **확장 핀 모듈** — GPIO · ADC · PWM · I2C 스캔 (D0~D10) + 핀 배치도 | 예정 |
+| 67 | **GUI 펌웨어 업데이트** — 43 의 부트 명령, 진행 표시, 다시 붙기 | 예정 |
+| 68 | **외부 제어 `ctl`** — 떠 있는 GUI 를 스크립트 · Claude 가 다룬다 (보드 시험 자동화) | 예정 |
+| ~~90~~ | TinyUF2 교체 · 쓰기 보호(WRP) | **보류** — 복구 수단을 줄인다. 45 결과를 보고 다시 정한다 |
+
+### 순서 근거
+
+- **업데이트 구조를 기능보다 먼저 만든다.** 디버거가 없으므로 "고쳐서 다시 올리기" 가 빠르고 안전해야 이후 모든 단계가 편하다. 다만 부트로더도 USB CDC · CLI · 플래시 드라이버가 있어야 하므로 20~25 를 먼저 앱 자리(`0x0800_8000`)에서 만들고 시험한다. 같은 드라이버를 41 에서 부트로더가 경로로 가져다 쓴다.
+- **클럭을 USB 보다 먼저 둔다(21 → 22).** USB 는 48 MHz 클럭이 있어야 돈다. 그 전에는 LED 깜박임 주기로만 확인할 수 있다. 콘솔이 생기기 전에 끝내야 하는 유일한 단계라서 작게 유지한다.
+- **폴트 기록(24)을 플래시(25)보다 먼저 둔다.** 플래시를 잘못 건드려 멈추면 디버거 없이는 원인을 볼 길이 폴트 기록뿐이다.
+- **주변장치(30~)는 부트로더(40~45)가 선 뒤에 한다.** 그때부터는 UF2 드라이브 대신 `download.py` 한 줄로 올린다.
+- **GUI(60~)는 펌웨어와 나란히 간다.** 62 는 가상 장치로 보드 없이 시작할 수 있다. 63 은 22(CDC 두 채널) 뒤, 64 는 31(IMU 드라이버) 뒤, 67 은 43(다운로드) 뒤. 그래서 실제 순서는 20~25 → 40~45 → 31 · 62~64 → 65~68 · 30~34 가 된다.
+- **확장 구조를 IMU 보다 먼저 굳히지 않는다.** 61 은 초안으로 두고, IMU(64)와 배터리(65) 두 모듈을 실제로 붙여 본 뒤 판 1 로 굳힌다. 모듈 하나로 정한 규격은 둘째 모듈에서 깨지기 쉽다.
+- **TinyUF2 는 끝까지 건드리지 않는다.** 우리 부트로더가 망가져도 리셋 두 번으로 살아나는 길을 남긴다.
+
+## 그림
+
+| 그림 | 문서 |
+|---|---|
+| ![](images/boot-chain.svg) | [03](03-boot-chain.md) 부팅 체인과 복구 경로 |
+| ![](images/flash-partition.svg) | [02](02-memory-map.md) 내장 플래시 파티션 |
+| ![](images/gui-extension.svg) | [60](60-gui-architecture.md) GUI 확장 세 단계 |
+
+그림은 전부 손으로 쓴 SVG 다. 코드블록 ASCII 아트는 한글이 2칸 폭이라 정렬이 깨진다. 아래 두 스크립트로 검사한다.
+
+```bash
+python3 firmware/docs/check_svg.py      # 글자 겹침 · 박스 이탈
+python3 firmware/docs/check_links.py    # 상대 링크 · 앵커
+```
+
+## 출처
+
+| 자료 | 위치 |
+|---|---|
+| XIAO STM32C5 회로도 v1.0 (Seeed, CC BY-SA 4.0) | `hardware/Seeed-Studio-XIAO-STM32C5-v1.0.pdf` |
+| Seeed 위키 — Getting Started | https://wiki.seeedstudio.com/xiao_stm32c5_getting_started/ |
+| Seeed 위키 — STM32CubeIDE (SWD 배선) | https://wiki.seeedstudio.com/xiao_stm32c5_with_stm32cubeide/ |
+| Seeed PlatformIO 보드 정의 (파티션 · UF2 family) | https://github.com/Seeed-Studio/platform-seeedboards — `boards/seeed-xiao-stm32c5.json`, `zephyr/stm32/boards/seeed/xiao_stm32c5/xiao_stm32c5.dts` |
+| AN2606 — STM32 system memory boot mode (STM32C5A3xx/59xxx 절) | https://www.st.com/resource/en/application_note/an2606-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf |
+| TinyUF2 (원본) | https://github.com/hathach/tinyuf2 |
+
+### 아직 없는 자료
+
+- STM32C5 Reference Manual · 데이터시트 · Errata (`hardware/ref/` 에 둔다, 저장소 밖)
+- Seeed 가 쓴 TinyUF2 포트 소스 (Seeed GitHub 에서 찾지 못했다)
+- PY25Q128HA (QSPI), LSM6DS3TR-C, TCAN3403 데이터시트 (30~32)
+
+## 참조한 기존 프로젝트
+
+| 저장소 | 가져온 것 |
+|---|---|
+| NUCLEO-C5A3ZG (`firmware/stm32c5-ai`) | 같은 STM32C5 — HAL2 드라이버 · CMSIS · TinyUSB, 클럭(HSIS 144 MHz), 링커(VECTOR · VER · NO_INIT), 플래시 드라이버, `main → bsp → hw → ap` 구조 |
+| FRDM-IMXRT1186 | 문서 번호 대역과 README 형식, 부트로더/앱 두 프로젝트 구조, `firm_tag_t` · `firm_ver_t`, `download.py`, `check_*.py` |
+| baram-can-studio | GUI 의 레트로 테마 · 크레이트 세 층(proto · core · app) · 스레드 구조 · 기능 비트(`DEV_INFO`) · 가상 장치 · 화면 캡처 · `ctl` |
+| NUCLEO-N657X0 · stm32h563-core | 부트로더 + TAG + 앱, 머무는 조건, 점프 절차 |

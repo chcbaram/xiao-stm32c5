@@ -1,0 +1,24 @@
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+CMakeUserPresets.json
+
+build
+build*
+
+__pycache__/
+*.pyc
+
+# 재배포가 불가하거나 큰 원문 자료 (각자 내려받아 둔다)
+hardware/ref/
+
+# OS
+.DS_Store
