@@ -48,6 +48,14 @@ impl TxRow {
         line.fit_dlc();
         Self { line, count: 0, running: false, sent: 0 }
     }
+
+    /// 확장 ID · FD+BRS 줄.
+    fn fd(id: &str, data: &str, cycle_ms: u32) -> Self {
+        let mut r = Self::new(id, data, cycle_ms);
+        (r.line.ext, r.line.fd, r.line.brs) = (true, true, true);
+        r.line.fit_dlc();
+        r
+    }
 }
 
 pub struct CanPanel {
@@ -89,7 +97,11 @@ impl CanPanel {
             baud_data: Bitrate::M2,
             retransmit: true,
             auto_recovery: true,
-            rows: vec![TxRow::new("123", "11 22 33 44 55 66 77 88", 100), TxRow::new("7DF", "02 01 0C", 0)],
+            rows: vec![
+                TxRow::new("123", "11 22 33 44 55 66 77 88", 100),
+                TxRow::fd("18DAF110", "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10 11 12 13", 250),
+                TxRow::new("7DF", "02 01 0C", 0),
+            ],
             open: false,
             busy: false,
             bus: None,
@@ -135,25 +147,26 @@ impl CanPanel {
         b
     }
 
-    /// 캡처용 (dev.rs `_CAN`): 버스를 열고, 줄 0 을 주기 송신, 줄 1 을 한 번. 작업 스레드가 차례로 보낸다.
+    /// 캡처용 (dev.rs `_CAN`): 버스를 열고, 주기가 있는 줄은 보드 주기 송신, 없는 줄은 한 번. 작업 스레드가 차례로 보낸다.
     pub fn demo(&mut self, loopback: bool) -> Vec<Job> {
         if loopback {
             self.mode = Mode::Loopback as u8;
         }
         self.busy = true;
         let mut jobs = vec![Job::Can(can::OPEN, self.open_opt().to_vec())];
-        let mut b = [0u8; 16 + 64];
-        let once = self.rows.get(1).map(|r| r.line.to_frame());
-        if let (Some(r), Some(Ok(once))) = (self.rows.first_mut(), once) {
-            if let Ok(f) = r.line.to_frame() {
-                if let Ok(n) = rx2::encode_periodic_set(0, r.line.cycle_ms * 1000, 0, &f, &mut b) {
+        for (i, r) in self.rows.iter_mut().enumerate() {
+            let Ok(f) = r.line.to_frame() else { continue };
+            if r.line.cycle_ms > 0 {
+                let mut b = [0u8; 16 + 64];
+                if let Ok(n) = rx2::encode_periodic_set(i as u8, r.line.cycle_ms * 1000, 0, &f, &mut b) {
                     r.running = true;
                     jobs.push(Job::Can(can::PERIODIC_SET, b[..n].to_vec()));
                 }
-            }
-            let mut d = [0u8; Frame::MAX_LEN];
-            if let Ok(n) = once.encode(&mut d) {
-                jobs.push(Job::CanSend(d[..n].to_vec()));
+            } else {
+                let mut d = [0u8; Frame::MAX_LEN];
+                if let Ok(n) = f.encode(&mut d) {
+                    jobs.push(Job::CanSend(d[..n].to_vec()));
+                }
             }
         }
         jobs
@@ -315,6 +328,20 @@ impl CanPanel {
         ];
         let formats = [(FrameFormat::Classic, "CLASSIC"), (FrameFormat::FdNoBrs, "FD"), (FrameFormat::FdBrs, "FD+BRS")];
         ui.horizontal_wrapped(|ui| {
+            // 열기 · 닫기를 맨 앞에 (창이 좁아 줄이 접혀도 늘 보이게)
+            let label = if self.open { t.can_close } else { t.can_open };
+            let b = ui
+                .add_enabled_ui(online && !self.busy, |ui| theme::fixed_button(ui, label, &[t.can_open, t.can_close]))
+                .inner;
+            if b.clicked() {
+                self.busy = true;
+                self.note = None;
+                jobs.push(if self.open {
+                    Job::Can(can::CLOSE, Vec::new())
+                } else {
+                    Job::Can(can::OPEN, self.open_opt().to_vec())
+                });
+            }
             ui.add_enabled_ui(!self.open, |ui| {
                 ui.label(theme::text(ui, t.can_mode, Tone::Dim));
                 let cur = modes.iter().find(|m| m.0 == self.mode).map_or("?", |m| m.1);
@@ -352,19 +379,6 @@ impl CanPanel {
             });
             if self.baud_data < self.baud {
                 self.baud_data = self.baud;
-            }
-            let label = if self.open { t.can_close } else { t.can_open };
-            let b = ui
-                .add_enabled_ui(online && !self.busy, |ui| theme::fixed_button(ui, label, &[t.can_open, t.can_close]))
-                .inner;
-            if b.clicked() {
-                self.busy = true;
-                self.note = None;
-                jobs.push(if self.open {
-                    Job::Can(can::CLOSE, Vec::new())
-                } else {
-                    Job::Can(can::OPEN, self.open_opt().to_vec())
-                });
             }
         });
     }
@@ -499,44 +513,76 @@ impl CanPanel {
     fn send_table(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool, jobs: &mut Vec<Job>) {
         let can_send = online && self.open && self.mode != Mode::Monitor as u8;
         let fd_ok = self.format != FrameFormat::Classic;
+        let brs_ok = self.format == FrameFormat::FdBrs;
         ui.horizontal(|ui| {
             theme::head(ui, t.can_send);
             if ui.add_enabled(self.rows.len() < SLOTS, egui::Button::new(t.can_add_row)).clicked() {
                 self.rows.push(TxRow::new("100", "00", 0));
             }
         });
+        // 칸 폭: 모두 정해 두고 DATA 만 남는 폭을 받는다 (끝 칸 Remove 가 늘 오른쪽 끝, 칸이 겹치지 않는다)
+        let h = ui.spacing().interact_size.y;
+        let gap = 6.0;
+        let pad = ui.spacing().button_padding.x * 2.0;
+        let bw = |ui: &egui::Ui, ss: &[&str]| ss.iter().map(|s| theme::text_width(ui, s)).fold(0.0, f32::max) + pad;
+        let w_no = theme::text_width(ui, "00");
+        let (w_id, w_chk, w_len, w_val) = (90.0, theme::text_width(ui, "BRS").max(22.0), 60.0, 76.0);
+        let w_once = bw(ui, &[t.can_once]);
+        let w_run = bw(ui, &[t.can_start, t.can_stop]);
+        let w_rm = bw(ui, &[t.can_remove]);
+        let fixed = w_no + w_id + w_chk * 3.0 + w_len + w_val * 2.0 + w_once + w_run + w_rm + gap * 10.0;
+        let w_data = (ui.available_width() - fixed).max(120.0);
+        let widths = [w_no, w_id, w_chk, w_chk, w_chk, w_len, w_data, w_val, w_val, w_once, w_run, w_rm];
+        // 한 칸: 정한 폭 · 높이 안에 왼쪽부터
+        fn cell<R>(ui: &mut egui::Ui, w: f32, h: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+            ui.allocate_ui_with_layout(egui::vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_size(egui::vec2(w, h));
+                add(ui)
+            })
+            .inner
+        }
+        let row = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                add(ui)
+            });
+        };
+        row(ui, &mut |ui| {
+            let heads = ["#", "ID", "EXT", "FD", "BRS", "LEN", "DATA", t.can_period, t.can_count, "", "", ""];
+            for (w, s) in widths.iter().zip(heads) {
+                cell(ui, *w, h, |ui| ui.label(theme::text(ui, s, Tone::Dim)));
+            }
+        });
         let mut remove = None;
         let nrows = self.rows.len();
-        egui::Grid::new("can_send").num_columns(11).spacing([6.0, 2.0]).show(ui, |ui| {
-            for h in ["#", "ID", "EXT", "FD", "BRS", "LEN", "DATA", t.can_period, t.can_count, "", ""] {
-                ui.label(theme::text(ui, h, Tone::Dim));
-            }
-            ui.end_row();
-            for (i, r) in self.rows.iter_mut().enumerate() {
+        for (i, r) in self.rows.iter_mut().enumerate() {
+            row(ui, &mut |ui| {
                 let l = &mut r.line;
-                ui.label(theme::text(ui, format!("{i}"), Tone::Dim));
-                ui.add_enabled_ui(!r.running, |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut l.id_hex)
-                            .min_size(egui::vec2(90.0, 0.0))
-                            .desired_width(90.0)
-                            .font(egui::TextStyle::Monospace),
-                    );
+                let edit = !r.running;
+                let frame = l.to_frame();
+                let bad = frame.is_err();
+                let no = theme::text(ui, format!("{i}"), if bad { Tone::Err } else { Tone::Dim });
+                cell(ui, w_no, h, |ui| ui.label(no));
+                cell(ui, w_id, h, |ui| {
+                    ui.add_enabled(
+                        edit,
+                        egui::TextEdit::singleline(&mut l.id_hex).desired_width(w_id).font(egui::TextStyle::Monospace),
+                    )
                 });
-                ui.add_enabled_ui(!r.running, |ui| ui.checkbox(&mut l.ext, ""));
-                ui.add_enabled_ui(!r.running && fd_ok, |ui| {
-                    if ui.checkbox(&mut l.fd, "").changed() {
-                        l.fit_dlc();
-                    }
-                });
+                cell(ui, w_chk, h, |ui| ui.add_enabled(edit, egui::Checkbox::without_text(&mut l.ext)));
                 if !fd_ok {
                     l.fd = false;
                 }
-                if !l.fd || self.format != FrameFormat::FdBrs {
+                let fd =
+                    cell(ui, w_chk, h, |ui| ui.add_enabled(edit && fd_ok, egui::Checkbox::without_text(&mut l.fd)));
+                if fd.changed() {
+                    l.fit_dlc();
+                }
+                if !l.fd || !brs_ok {
                     l.brs = false;
                 }
-                ui.add_enabled_ui(!r.running && l.fd && self.format == FrameFormat::FdBrs, |ui| {
-                    ui.checkbox(&mut l.brs, "")
+                cell(ui, w_chk, h, |ui| {
+                    ui.add_enabled(edit && l.fd && brs_ok, egui::Checkbox::without_text(&mut l.brs))
                 });
                 // 클래식으로 바뀌면 8 B 까지
                 if !l.fd && l.dlc > 8 {
@@ -545,98 +591,92 @@ impl CanPanel {
                 }
                 // LEN: 보낼 수 있는 길이 (DLC 코드). 고르면 데이터를 그 길이로 맞춘다
                 let max_dlc = if l.fd { 15 } else { 8 };
-                ui.add_enabled_ui(!r.running, |ui| {
-                    egui::ComboBox::from_id_salt(("can_len", i))
-                        .width(44.0)
-                        .selected_text(format!("{}", dlc_to_len(l.dlc)))
-                        .show_ui(ui, |ui| {
-                            for d in 0..=max_dlc {
-                                if ui.selectable_value(&mut l.dlc, d, format!("{}", dlc_to_len(d))).changed() {
-                                    l.fit_data();
+                cell(ui, w_len, h, |ui| {
+                    ui.add_enabled_ui(edit, |ui| {
+                        egui::ComboBox::from_id_salt(("can_len", i))
+                            .width(w_len - 8.0)
+                            .selected_text(format!("{}", dlc_to_len(l.dlc)))
+                            .show_ui(ui, |ui| {
+                                for d in 0..=max_dlc {
+                                    if ui.selectable_value(&mut l.dlc, d, format!("{}", dlc_to_len(d))).changed() {
+                                        l.fit_data();
+                                    }
                                 }
-                            }
-                        });
+                            });
+                    });
                 });
-                let data = ui.add_enabled(
-                    !r.running,
-                    egui::TextEdit::singleline(&mut l.data_hex)
-                        .min_size(egui::vec2(320.0, 0.0))
-                        .desired_width(320.0)
-                        .font(egui::TextStyle::Monospace),
-                );
+                let data = cell(ui, w_data, h, |ui| {
+                    ui.add_enabled(
+                        edit,
+                        egui::TextEdit::singleline(&mut l.data_hex)
+                            .desired_width(w_data)
+                            .font(egui::TextStyle::Monospace),
+                    )
+                });
                 if data.changed() {
                     l.fit_dlc();
                 }
-                // 값 칸은 폭을 고정한다 (값 길이에 따라 상자 크기가 달라지지 않게)
-                let box_h = ui.spacing().interact_size.y;
-                ui.add_enabled_ui(!r.running, |ui| {
-                    ui.add_sized([90.0, box_h], egui::DragValue::new(&mut l.cycle_ms).range(0..=60_000).suffix(" ms"))
+                cell(ui, w_val, h, |ui| {
+                    ui.add_enabled_ui(edit, |ui| {
+                        ui.add_sized([w_val, h], egui::DragValue::new(&mut l.cycle_ms).range(0..=60_000).suffix(" ms"))
+                    })
                 });
-                ui.add_enabled_ui(!r.running, |ui| {
-                    ui.add_sized([90.0, box_h], egui::DragValue::new(&mut r.count).range(0..=1_000_000))
-                })
-                .inner
-                .on_hover_text(t.can_count_tip);
-                let frame = l.to_frame();
-                ui.horizontal(|ui| {
-                    let ok = can_send && frame.is_ok();
-                    if ui
-                        .add_enabled_ui(ok && !r.running, |ui| theme::fixed_button(ui, t.can_once, &[t.can_once]))
-                        .inner
-                        .clicked()
-                    {
-                        if let Ok(f) = &frame {
-                            let mut b = [0u8; Frame::MAX_LEN];
-                            if let Ok(n) = f.encode(&mut b) {
-                                jobs.push(Job::CanSend(b[..n].to_vec()));
-                            }
-                        }
-                    }
-                    let periodic = l.cycle_ms > 0;
-                    let label = if r.running { t.can_stop } else { t.can_start };
-                    let b = ui
-                        .add_enabled_ui(ok && (periodic || r.running), |ui| {
-                            theme::fixed_button(ui, label, &[t.can_start, t.can_stop])
-                        })
-                        .inner;
-                    if b.clicked() {
-                        if r.running {
-                            r.running = false;
-                            jobs.push(Job::Can(can::PERIODIC_STOP, vec![i as u8]));
-                        } else if let Ok(f) = &frame {
-                            let mut b = [0u8; 16 + 64];
-                            if let Ok(n) = rx2::encode_periodic_set(i as u8, l.cycle_ms * 1000, r.count, f, &mut b) {
-                                r.running = true;
-                                r.sent = 0;
-                                jobs.push(Job::Can(can::PERIODIC_SET, b[..n].to_vec()));
-                            }
-                        }
-                    }
-                    if r.running || r.sent > 0 {
-                        ui.label(theme::text(ui, format!("{} {}", t.can_sent, r.sent), Tone::Dim));
-                    }
-                    if frame.is_err() {
-                        ui.label(theme::text(ui, t.can_bad_line, Tone::Err));
+                // 도는 동안은 COUNT 칸에 보낸 수 / 횟수
+                cell(ui, w_val, h, |ui| {
+                    if r.running {
+                        let n = if r.count == 0 { "∞".to_string() } else { r.count.to_string() };
+                        ui.add_sized(
+                            [w_val, h],
+                            egui::Label::new(theme::text(ui, format!("{} / {n}", r.sent), Tone::Info)),
+                        )
+                        .on_hover_text(t.can_sent);
+                    } else {
+                        ui.add_sized([w_val, h], egui::DragValue::new(&mut r.count).range(0..=1_000_000))
+                            .on_hover_text(t.can_count_tip);
                     }
                 });
+                let ok = can_send && !bad;
+                let tip = if bad { t.can_bad_line } else { "" };
+                let once = cell(ui, w_once, h, |ui| {
+                    ui.add_enabled(ok && edit, egui::Button::new(t.can_once).min_size(egui::vec2(w_once, 0.0)))
+                });
+                if once.on_disabled_hover_text(tip).clicked() {
+                    if let Ok(f) = &frame {
+                        let mut b = [0u8; Frame::MAX_LEN];
+                        if let Ok(n) = f.encode(&mut b) {
+                            jobs.push(Job::CanSend(b[..n].to_vec()));
+                        }
+                    }
+                }
+                let label = if r.running { t.can_stop } else { t.can_start };
+                let run = cell(ui, w_run, h, |ui| {
+                    ui.add_enabled(
+                        ok && (l.cycle_ms > 0 || r.running),
+                        egui::Button::new(label).min_size(egui::vec2(w_run, 0.0)),
+                    )
+                });
+                if run.on_disabled_hover_text(tip).clicked() {
+                    if r.running {
+                        r.running = false;
+                        jobs.push(Job::Can(can::PERIODIC_STOP, vec![i as u8]));
+                    } else if let Ok(f) = &frame {
+                        let mut b = [0u8; 16 + 64];
+                        if let Ok(n) = rx2::encode_periodic_set(i as u8, l.cycle_ms * 1000, r.count, f, &mut b) {
+                            r.running = true;
+                            r.sent = 0;
+                            jobs.push(Job::Can(can::PERIODIC_SET, b[..n].to_vec()));
+                        }
+                    }
+                }
                 let last = i + 1 == nrows && i > 0;
-                // 마지막 칸은 남은 폭을 다 쓰고 오른쪽에 붙인다 (Remove 가 표 오른쪽 끝에)
-                let w = ui.available_width();
-                ui.allocate_ui_with_layout(
-                    egui::vec2(w, box_h),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        if last
-                            && !r.running
-                            && theme::remove_button(ui, ("can_row", i), t.can_remove, &[t.can_remove]).clicked()
-                        {
-                            remove = Some(i);
-                        }
-                    },
-                );
-                ui.end_row();
-            }
-        });
+                cell(ui, w_rm, h, |ui| {
+                    if last && edit && theme::remove_button(ui, ("can_row", i), t.can_remove, &[t.can_remove]).clicked()
+                    {
+                        remove = Some(i);
+                    }
+                });
+            });
+        }
         if let Some(i) = remove {
             self.rows.remove(i);
         }

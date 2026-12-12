@@ -5,6 +5,7 @@ XIAO STM32C5 시험용 GUI (Rust · eframe/egui). 겉모습과 구조는 baram-c
 - 보드의 USB CDC 1 (`XIAO-C5 DATA`) 에 붙어 로그 · 장치 정보 · 모듈 목록 · 스트림 · 파라미터를 다룬다.
 - CDC 0 (`XIAO-C5 CLI`) 은 GUI 안의 VT100 터미널로 쓴다. 별도 시리얼 터미널이 필요 없다.
 - IMU(LSM6DS3TR-C) 데이터를 그래프와 3D 자세 상자로 본다.
+- CAN-FD 버스를 열어 트레이스를 보고 프레임을 보낸다 (한 번 · 보드 주기 송신). baram-can-studio 의 축소판.
 - 확장 핀에 기능(모듈)을 더하면, 보드가 알려 주는 설명만으로 범용 패널 · 파라미터 칸이 생긴다. 더 좋은 화면이 필요하면 `ModulePanel` 하나를 더한다.
 
 ## 화면
@@ -16,6 +17,14 @@ IMU 탭: 보드가 보내는 raw 가속도 · 자이로(208 Hz)로 PC 에서 필
 실제 보드(V261213R37), Dark (64b-1, 2026-12-13). 주 필터 Mahony, 유령 상자 ESKF. 오른쪽 조작 칸 맨 아래 접힌 **Board settings** (ODR · Acc range · Gyro range) 는 보드 파라미터(`PARAM_DESC`)를 보고 그린 칸 — 고르면 보드에 바로 들어가고 그래프 배율 · 주기가 따라간다. 보드를 기울여 둔 모습. IMU 축: USB = +Y, 오른쪽 = +X, 부품 면 = +Z.
 
 ![실제 보드, IMU 탭, Dark](docs/images/64-board-imu-panel-dark.png)
+
+실제 보드(V261213R50)의 CAN 탭, Dark (66b, 2026-12-13). 내부 루프백으로 열고 0x123 (100 ms) · 0x18DAF110 FD+BRS 20 B (250 ms) 를 보드 주기 송신 슬롯으로 보낸 모습 — 보낸 것(TX, 파랑)은 보드의 송신 확인, 받은 것(RX)은 루프백으로 되돌아온 것. 시각 · Δt 는 보드 µs 시계. 도는 줄은 COUNT 칸에 보낸 수 / 횟수.
+
+![실제 보드, CAN 탭, Dark](docs/images/66b-board-can-dark.png)
+
+가상 장치의 CAN 탭, Light. 가상 버스의 가짜 ECU 가 0x100 (100 ms) · 0x18FF5001 (500 ms) 를 보내고, 0x7DF 를 보내면 0x7E8 로 답한다.
+
+![가상 장치, CAN 탭, Light](docs/images/66b-virtual-can-light.png)
 
 가상 장치의 IMU 탭, Light. 가상 IMU 는 정답이 있는 시뮬레이터(`core::sim`, 64b-1) — 정지 · roll 30° · pitch −20° · yaw 90° · 흔들기 시나리오를 되풀이하고, 잡음 · 오프셋은 이 보드에서 잰 값. 사진은 roll 30° · pitch −20° 구간.
 
