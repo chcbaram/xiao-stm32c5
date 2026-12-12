@@ -9,7 +9,8 @@
  *
  *   등록은 moduleInit() 안(스레드 시작 전)에서 끝나고 cmd 스레드는 읽기만 해서 잠금이 없다.
  *   DEV_INFO.flags: 앱은 부트 명령(FW_UPDATE)과 외부 플래시 받기(FW_STAGE)를 한다.
- *   STREAM 비트는 스트림이 하나라도 등록되면 켠다. PARAM 은 65. stream_bw 는 아직 0 (64 확인 필요).
+ *   STREAM · PARAM 비트는 하나라도 등록되면 켠다. stream_bw 는 아직 0 (64 확인 필요).
+ *   파라미터 번호 = 등록 순서 (모듈 차례, 모듈 안에서는 표 차례).
  *
  *   스트림 묶음 (64 2절): 스트림마다 버퍼 두 개. 쓰는 쪽(wr)은 기능 모듈 스레드가 devStreamPush 로 채우고,
  *   차거나 · DEV_STREAM_FLUSH_MS 가 지나거나 · 표본을 놓치면 보낼 쪽으로 넘긴다(tx_ready).
@@ -54,6 +55,12 @@ static const dev_mod_t *mod_tbl[DEV_MOD_MAX];
 static uint8_t          mod_cnt = 0;
 static stream_t         stream_tbl[DEV_STREAM_MAX];
 static uint8_t          stream_cnt = 0;
+static struct
+{
+  const dev_param_t *p_param;
+  uint8_t            mod_idx;
+} param_tbl[DEV_PARAM_MAX];
+static uint16_t param_cnt = 0;
 
 
 MODULE_DEF(dev)
@@ -102,6 +109,18 @@ bool devAdd(const dev_mod_t *p_mod)
     devStreamReset(p_s);
   }
 
+  for (uint8_t i = 0; i < p_mod->param_count && p_mod->p_param != NULL; i++)
+  {
+    if (param_cnt >= DEV_PARAM_MAX)
+    {
+      logPrintf("[E_] devAdd() %s param\n", p_mod->name);
+      return false;
+    }
+    param_tbl[param_cnt].p_param = &p_mod->p_param[i];
+    param_tbl[param_cnt].mod_idx = mod_cnt;
+    param_cnt++;
+  }
+
   mod_tbl[mod_cnt++] = p_mod;
   return true;
 }
@@ -113,14 +132,14 @@ void devGetInfo(dev_info_t *p_info)
 
   memset(p_info, 0, sizeof(dev_info_t));
   p_info->proto = DEV_PROTO_VER;
-  p_info->flags = DEV_FLAG_FW_UPDATE | DEV_FLAG_FW_STAGE | (stream_cnt > 0 ? DEV_FLAG_STREAM : 0);
+  p_info->flags = DEV_FLAG_FW_UPDATE | DEV_FLAG_FW_STAGE | (stream_cnt > 0 ? DEV_FLAG_STREAM : 0) | (param_cnt > 0 ? DEV_FLAG_PARAM : 0);
   usbGetUid(uid);
   memcpy(p_info->uid, uid, sizeof(p_info->uid));
   snprintf(p_info->model, sizeof(p_info->model), "%s", _DEF_BOARD_MODEL);
   snprintf(p_info->version, sizeof(p_info->version), "%s", _DEF_FIRMWATRE_VERSION);
   p_info->mod_count    = mod_cnt;
   p_info->stream_count = stream_cnt;
-  p_info->param_count  = 0;
+  p_info->param_count  = param_cnt;
   p_info->stream_bw    = 0;
 }
 
@@ -134,6 +153,20 @@ const dev_mod_t *devGetMod(uint8_t idx)
   if (idx >= mod_cnt)
     return NULL;
   return mod_tbl[idx];
+}
+
+uint16_t devGetParamCount(void)
+{
+  return param_cnt;
+}
+
+const dev_param_t *devGetParam(uint16_t id, uint8_t *p_mod_idx)
+{
+  if (id >= param_cnt)
+    return NULL;
+  if (p_mod_idx != NULL)
+    *p_mod_idx = param_tbl[id].mod_idx;
+  return param_tbl[id].p_param;
 }
 
 uint8_t devGetStreamCount(void)
@@ -410,11 +443,53 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
+  // 파라미터: 목록 · 값 쓰기 (GUI 와 같은 get · set 콜백을 거친다)
+  if (args->argc == 1 && args->isStr(0, "param"))
+  {
+    cliPrintf("id mod type flags name             value\n");
+    for (uint16_t i = 0; i < param_cnt; i++)
+    {
+      const dev_param_t *p = param_tbl[i].p_param;
+      dev_value_t        v = {0};
+
+      cliPrintf("%2d %3d %4d  0x%02X %-16s ", i, param_tbl[i].mod_idx, p->type, p->flags, p->name);
+      if (p->get == NULL || !p->get(&v))
+        cliPrintf("-\n");
+      else if (p->type == DEV_PARAM_FLOAT)
+        cliPrintf("%d.%03d %s\n", (int)v.f, abs((int)(v.f * 1000) % 1000), p->unit);
+      else
+        cliPrintf("%d %s %s\n", (int)v.i, p->unit, p->labels != NULL ? p->labels : "");
+    }
+    ret = true;
+  }
+
+  if (args->argc == 3 && args->isStr(0, "param"))
+  {
+    uint16_t           id = args->getData(1);
+    const dev_param_t *p  = devGetParam(id, NULL);
+    dev_value_t        v;
+
+    if (p == NULL || p->set == NULL)
+    {
+      cliPrintf("param %d : no param or read only\n", id);
+    }
+    else
+    {
+      if (p->type == DEV_PARAM_FLOAT)
+        v.f = args->getFloat(2);
+      else
+        v.i = args->getData(2);
+      cliPrintf("param %d : %s\n", id, p->set(&v) ? "OK" : "Fail");
+    }
+    ret = true;
+  }
+
   if (ret == false)
   {
     cliPrintf("dev info\n");
     cliPrintf("dev list\n");
     cliPrintf("dev stream\n");
     cliPrintf("dev start|stop id\n");
+    cliPrintf("dev param [id value]\n");
   }
 }

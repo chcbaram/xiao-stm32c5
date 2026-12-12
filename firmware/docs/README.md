@@ -10,7 +10,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 우리 부트로더 `0x0800_8000` → TAG `0x0801_8000` 확인 → 앱 `0x0801_A000` ([03](03-boot-chain.md) · [42](42-app-jump.md)) |
 | 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12), **I2C · IMU LSM6DS3TR-C — raw 가속도 · 자이로 · 온도, INT1 로 ODR 확인** (31, 2026-12-13), **IMU 칩 FIFO + I2C DMA — 스트림 CPU 1 %, 1660 Hz 까지** (64-3, 2026-12-13, 빌드 옵션 `HW_IMU_FIFO` · `HW_I2C_DMA`). **부트로더 `stm32c5-boot`** (B261213R15, 49 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44). **주 경로**: 앱이 외부 플래시 슬롯에 받고 `MODE_BIT_UPDATE` 리셋 뒤 부트로더가 옮긴다 — `download.py` 의 기본 (46, 2026-12-12, h5 슬롯 방식으로 다시 만듦). **새 앱은 USB 가 붙고 10 s 살면 슬롯에 확인 표시, 확인 전 리셋이 3 번을 넘으면 오래된 슬롯으로 되돌리고, 확인된 앱의 폴트 3 번은 부트로더에 머문다. 앱은 워치독(IWDG 4 s)을 켠다** (47, 2026-12-13). 이제 디버거 대신 CLI(`hwinfo` [`info` · `handoff` · `clock` · `ram` · `swtimer`] · `thread` · `module` · `usb` · `uart` · `log` · `md` · `button` · `reset` · `fault` · `flash` · `qspi` · `rtc` · `boot` · `wdg` · `assert` · `i2c` · `imu` · `lsm6ds3tr` · `heater` · `dev`)로 본다 |
-| 시험 GUI | `software/baram-xiao-c5` (Rust · egui) — 보드를 일련번호로 찾아 DATA(CDC 1)에 붙고 INFO · VERSION · 로그를 본다 (62). **CLI(CDC 0)도 GUI 안의 터미널로 — baram-term 없이** (69). 장치 모듈 목록 (63). **IMU 7 채널 스트림 그래프, 208 Hz** (64-1). **IMU 3D 자세 상자 · 모듈 탭** (64-2). 펌웨어 FIFO · DMA 로 1660 Hz 스트림까지 (64-3). 가상 장치로 보드 없이도 돈다 (2026-12-13) |
+| 시험 GUI | `software/baram-xiao-c5` (Rust · egui) — 보드를 일련번호로 찾아 DATA(CDC 1)에 붙고 INFO · VERSION · 로그를 본다 (62). **CLI(CDC 0)도 GUI 안의 터미널로 — baram-term 없이** (69). 장치 모듈 목록 (63). **IMU 7 채널 스트림 그래프, 208 Hz** (64-1). **IMU 3D 자세 상자 · 모듈 탭** (64-2). 펌웨어 FIFO · DMA 로 1660 Hz 스트림까지 (64-3). **보드 파라미터 칸 — IMU ODR · 범위를 GUI 에서** (65-1). 가상 장치로 보드 없이도 돈다 (2026-12-13) |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
@@ -29,7 +29,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 6. ~~64-1 IMU 스트림~~ **보드 확인 (2026-12-13, V261213R34)** — [64-imu-stream](64-imu-stream.md). `board/imu` 모듈 → dev 묶음 → cmd 가 STREAM 패킷, GUI 범용 그래프. 208 Hz 놓침 0, CPU 9 %. 기본 ODR 208 Hz, 채널 offset (61), **`micros()` = TIM2** (인터럽트 안에서 1 ms 어긋나던 것). GUI 손 확인 · 다시 연결 뒤 다시 켜기는 64-imu-stream "확인 필요"
 7. ~~64-2 IMU 화면~~ **GUI 끝 (2026-12-13, 실제 보드 V261213R34 · 가상 장치)** — [64-imu-panel](64-imu-panel.md). 3D 자세 상자 · 보완 · Mahony · 모듈 탭(떼기) · yaw 흐름 줄이기(정지 자동 보정으로 가만히 둔 보드 −357 → +0.03 °/분). IMU 축 확인 (USB = +Y, 오른쪽 = +X, 부품 면 = +Z)
 8. ~~64-3 IMU FIFO · DMA~~ **보드 확인 (2026-12-13, V261213R36)** — [64-imu-fifo](64-imu-fifo.md). 칩 FIFO 워터마크(≈ 10 ms) + I2C DMA. CPU 208 Hz 9 → 1 %, 833 Hz 37 → 1 %, 1660 Hz 2 % (놓침 0). 표본 시각은 INT1 시각을 기준으로 거꾸로 셈 (이음매 오차 µs 단위). 3330 Hz 는 I2C 400 kHz 한계. GUI 로 직접 보기 · 움직일 때는 64-imu-fifo "확인 필요". **IMU 노이즈: 회로도로 본 전원(C49 100 nF 하나 · DC-DC 모드) 은 31 확인 필요에**
-9. **다음: 64b 자세 필터 시험대** — 이후는 아래 로드맵 순서대로
+9. ~~65-1 보드 파라미터~~ **보드 확인 (2026-12-13, V261213R37)** — [65-param](65-param.md). `PARAM_DESC` · `GET` · `SET` 을 펌웨어 · proto · GUI 에. IMU ODR · 가속도 · 자이로 범위를 IMU 탭 오른쪽 조작 칸 맨 아래 접힌 "보드 설정" 에서 바꾼다 (사용자 요청 "IMU 설정을 GUI 에서"). 저장 · `MOD_EVENT` · 범용 패널은 65 에 남음
+10. **다음: 64b 자세 필터 시험대** — 64b-1 필터(Madgwick · ESKF + 정답 있는 가상 IMU · 지표 시험) → 64b-2 기록 · 재생 → 64b-3 보정. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
 
@@ -109,7 +110,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 64-3 | **IMU FIFO · DMA** — 칩 FIFO 워터마크로 묶어 읽기, I2C DMA. CPU 833 Hz 37 → 1 % ([64-imu-fifo](64-imu-fifo.md)) | ✅ 2026-12-13 |
 | 64b | **자세 필터 시험대** — Madgwick · **ESKF**, 필터 여러 개 동시 비교(유령 상자), GUI 파라미터 조정 · 프리셋, 기록 · 재생(일괄 다시 돌리기), 가상 IMU 정답 · 지표(yaw 흐름 °/분 등), 보정(자이로 · 가속도 6 면 · 히터로 온도 계수 · Allan 분산) | 예정 |
 | 64c | **(필요할 때) 필터를 펌웨어로** — 보드가 자세를 직접 써야 할 때만. 보드 `PARAM` 으로 조정, raw · 쿼터니언 함께 보내 PC 결과와 비교 | 보류 |
-| 65 | **범용 패널 · 파라미터 칸** — 확장 1 · 2 단계. 배터리 전압을 GUI 코드 없이 띄워 확인 | 예정 |
+| 65 | **범용 패널 · 파라미터 칸** — 확장 1 · 2 단계. 배터리 전압을 GUI 코드 없이 띄워 확인. **65-1 파라미터 프로토콜 · IMU 칸은 끝** ([65-param](65-param.md), 2026-12-13) | 일부 |
 | 66 | **확장 핀 모듈** — GPIO · ADC · PWM · I2C 스캔 (D0~D10) + 핀 배치도 | 예정 |
 | 66b | **GUI CAN-FD 탭** — baram-can-studio 의 간소판: 포트 설정(모드 · 비트레이트 · FD/BRS · STB) · 버스 상태 · 트레이스 · 송신(한 번 · 주기). 명령 페이로드를 baram-can-studio 와 같게 두고(번호만 `0x0300` 대역) `baram-can-proto` · `baram-can-core` 를 그대로 쓴다 ([60](60-gui-architecture.md) 9절) | 예정 |
 | 67 | **GUI 펌웨어 업데이트** — 46 의 주 경로(앱에 보내기), 진행 표시, 다시 붙은 판 확인 · 되돌림 알림. 앱이 없으면 43 예비 경로 | 예정 |

@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use baram_xiao_c5_proto::boot::{BootInfo, Version};
 use baram_xiao_c5_proto::dev::{DevInfo, ModEntry, ModList};
+use baram_xiao_c5_proto::param::{ParamDesc, ParamIdValue, ParamValue};
 use baram_xiao_c5_proto::stream::StreamDesc;
 use baram_xiao_c5_proto::{cmd, err, PacketType, Parser, MAX_RX_DATA};
 
@@ -84,6 +85,9 @@ pub enum Job {
     /// 스트림을 켠다 (64). STREAM_DESC 를 다시 읽어 `Event::StreamDesc` 로 보낸 뒤 START.
     StreamStart(u8),
     StreamStop(u8),
+    /// 파라미터 쓰기 (61 6절). 응답 값으로 `Event::Param`, 그다음 스트림 설명을 다시 읽는다 (범위 · 주기가 바뀔 수 있다).
+    /// 거절되면 보드 값을 다시 읽어 되돌린다.
+    ParamSet(u16, ParamValue),
 }
 
 /// 로그 한 줄의 종류. 화면이 색으로 구분한다.
@@ -105,6 +109,15 @@ pub struct DevDesc {
     pub mods: Vec<ModEntry>,
     /// 스트림 설명 (64). 번호 = 자리.
     pub streams: Vec<StreamDesc>,
+    /// 파라미터 (61 6절). 번호 = 자리.
+    pub params: Vec<Param>,
+}
+
+/// 파라미터 하나: 설명과 지금 값 (읽지 못했으면 None).
+#[derive(Debug, Clone)]
+pub struct Param {
+    pub desc: ParamDesc,
+    pub value: Option<ParamValue>,
 }
 
 /// 작업 스레드 · 수신 스레드 → 화면.
@@ -130,6 +143,8 @@ pub enum Event {
     StreamOn(u8, bool),
     /// STREAM 패킷 DATA (스트림 번호, DATA). 화면이 설명으로 푼다.
     Stream(u8, Vec<u8>),
+    /// 파라미터 값 (보드가 돌려준 · 다시 읽은 값).
+    Param(u16, ParamValue),
 }
 
 /// 화면으로 보내고 깨운다. 수신 스레드가 복제해서 쓴다.
@@ -214,6 +229,13 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
             Job::StreamStart(id) | Job::StreamStop(id) if link.is_none() => {
                 em.log(Lvl::Warn, format!("stream {id}: not connected"));
             }
+            Job::ParamSet(id, _) if link.is_none() => {
+                em.log(Lvl::Warn, format!("param {id}: not connected"));
+            }
+            Job::ParamSet(id, value) => {
+                let l = link.as_mut().expect("link");
+                param_set(l, &em, id, value);
+            }
             Job::StreamStart(id) => {
                 let l = link.as_mut().expect("link");
                 let r = l
@@ -242,6 +264,36 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
         }
     }
     close(&mut link, &mut cli);
+}
+
+/// 파라미터를 쓰고, 들어간 값 · 다시 읽은 스트림 설명을 화면에 보낸다.
+fn param_set(l: &mut Link, em: &Emitter, id: u16, value: ParamValue) {
+    let mut b = [0u8; ParamIdValue::LEN];
+    let _ = ParamIdValue { id, value }.encode(&mut b);
+    match l.request_ok(cmd::PARAM_SET, &b).and_then(|d| ParamIdValue::decode(&d).map_err(|e| format!("{e:?}"))) {
+        Ok(r) => em.send(Event::Param(r.id, r.value)),
+        Err(e) => {
+            em.log(Lvl::Err, format!("param {id} set: {e}"));
+            if let Some(v) = param_get(l, id) {
+                em.send(Event::Param(id, v));
+            }
+        }
+    }
+    // 스트림 설명은 많지 않다: 다 다시 읽는다
+    for sid in 0..=u8::MAX {
+        match l.request(cmd::STREAM_DESC, &[sid]) {
+            Ok((err::OK, d)) => match StreamDesc::decode(&d) {
+                Ok(d) => em.send(Event::StreamDesc(Box::new(d))),
+                Err(_) => break,
+            },
+            _ => break,
+        }
+    }
+}
+
+fn param_get(l: &mut Link, id: u16) -> Option<ParamValue> {
+    let d = l.request_ok(cmd::PARAM_GET, &id.to_le_bytes()).ok()?;
+    ParamIdValue::decode(&d).ok().map(|r| r.value)
 }
 
 /// CLI 포트를 연다. 못 열면 까닭을 화면에 알리고 None (DATA 는 그대로 쓴다).
@@ -306,7 +358,13 @@ fn describe(link: &mut Link) -> Result<DevDesc, String> {
         let d = link.request_ok(cmd::STREAM_DESC, &[id])?;
         streams.push(StreamDesc::decode(&d).map_err(|e| format!("STREAM_DESC: {e:?}"))?);
     }
-    Ok(DevDesc { info, version, dev, mods, streams })
+    let mut params = Vec::new();
+    for id in 0..dev.map_or(0, |d| d.param_count) {
+        let d = link.request_ok(cmd::PARAM_DESC, &id.to_le_bytes())?;
+        let desc = ParamDesc::decode(&d).map_err(|e| format!("PARAM_DESC: {e:?}"))?;
+        params.push(Param { desc, value: param_get(link, id) });
+    }
+    Ok(DevDesc { info, version, dev, mods, streams, params })
 }
 
 /// 응답 하나: (ERR, DATA).

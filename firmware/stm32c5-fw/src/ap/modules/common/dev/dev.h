@@ -10,6 +10,8 @@
  *
  *   기능 모듈이 init 에서 devAdd() 로 장치 모듈 설명을 등록한다. idx = 등록 순서.
  *   cmd (process/cmd_dev.c) 가 DEV_INFO · MOD_LIST 를 받으면 여기서 읽는다.
+ *   파라미터 (61 6절): 모듈이 dev_param_t 표를 p_param 에 걸면 devAdd 가 등록 순서대로 번호를 매긴다.
+ *   값을 읽고 쓰는 것은 모듈의 get · set 콜백 (cmd 스레드 문맥). set 은 실제로 들어간 값을 돌려준다.
  *   dev 는 기능 모듈도 cmd 도 부르지 않는다 (63 3절).
  */
 #define DEV_PROTO_VER        1
@@ -20,6 +22,9 @@
 #define DEV_CMD_STREAM_DESC  0x0110
 #define DEV_CMD_STREAM_START 0x0111
 #define DEV_CMD_STREAM_STOP  0x0112
+#define DEV_CMD_PARAM_DESC   0x0120
+#define DEV_CMD_PARAM_GET    0x0121
+#define DEV_CMD_PARAM_SET    0x0122
 
 // DEV_INFO.flags
 #define DEV_FLAG_BOOTLOADER  (1 << 0)
@@ -70,6 +75,21 @@
 #define DEV_STREAM_DATA_MAX  1024 // STREAM 패킷 DATA 최대 (HW_CMD_MAX_DATA_LENGTH)
 #define DEV_STREAM_FLUSH_MS  10   // 묶음을 이만큼 넘게 쥐지 않는다
 
+#define DEV_PARAM_MAX        32
+#define DEV_PARAM_NAME_LEN   16
+#define DEV_PARAM_UNIT_LEN   8
+
+#define DEV_PARAM_BOOL       0
+#define DEV_PARAM_INT        1
+#define DEV_PARAM_FLOAT      2
+#define DEV_PARAM_ENUM       3
+#define DEV_PARAM_ACTION     4
+#define DEV_PARAM_TEXT       5
+
+#define DEV_PARAM_RO         (1 << 0)
+#define DEV_PARAM_PERSIST    (1 << 1)
+#define DEV_PARAM_LIVE       (1 << 2)
+
 #define DEV_SAMPLE_I16       0
 #define DEV_SAMPLE_I32       1
 #define DEV_SAMPLE_F32       2
@@ -94,15 +114,40 @@ typedef struct
   uint8_t mod_idx; // devAdd 가 채운다
 } dev_stream_t;
 
+// 파라미터 값 8 B 의 앞 4 B. BOOL · INT · ENUM(선택지 번호) 은 i, FLOAT 는 f
+typedef union
+{
+  int32_t i;
+  float   f;
+} dev_value_t;
+
 typedef struct
 {
-  uint16_t      kind;
-  uint8_t       inst;
-  uint8_t       ver;
-  uint8_t       flags;
-  char          name[DEV_MOD_NAME_LEN];
-  uint8_t       pins[DEV_MOD_PIN_MAX]; // XIAO D 번호, 없으면 DEV_NO_PIN
-  dev_stream_t *p_stream;              // 없으면 NULL (HAS_STREAM 비트와 같이)
+  uint8_t     type;  // DEV_PARAM_xxx
+  uint8_t     flags; // DEV_PARAM_RO …
+  uint8_t     widget;
+  const char *name;
+  const char *unit;
+  float       min;
+  float       max;
+  float       step;
+  const char *labels; // ENUM 선택지 "a|b|c", 아니면 NULL
+
+  bool (*get)(dev_value_t *p_value);
+  bool (*set)(dev_value_t *p_value); // 들어간 값으로 고쳐 준다. 범위 밖이면 false
+} dev_param_t;
+
+typedef struct
+{
+  uint16_t           kind;
+  uint8_t            inst;
+  uint8_t            ver;
+  uint8_t            flags;
+  char               name[DEV_MOD_NAME_LEN];
+  uint8_t            pins[DEV_MOD_PIN_MAX]; // XIAO D 번호, 없으면 DEV_NO_PIN
+  dev_stream_t      *p_stream;              // 없으면 NULL (HAS_STREAM 비트와 같이)
+  const dev_param_t *p_param;               // 없으면 NULL (HAS_PARAM 비트와 같이)
+  uint8_t            param_count;
 } dev_mod_t;
 
 // DEV_INFO 응답 그대로 (61 4절, 88 B)
@@ -123,6 +168,9 @@ bool             devAdd(const dev_mod_t *p_mod); // 표가 차면 false
 void             devGetInfo(dev_info_t *p_info);
 uint8_t          devGetModCount(void);
 const dev_mod_t *devGetMod(uint8_t idx); // 없으면 NULL
+
+uint16_t           devGetParamCount(void);
+const dev_param_t *devGetParam(uint16_t id, uint8_t *p_mod_idx); // 없으면 NULL
 
 uint8_t             devGetStreamCount(void);
 const dev_stream_t *devGetStream(uint8_t id); // 없으면 NULL

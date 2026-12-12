@@ -12,6 +12,9 @@
  *   MOD_LIST   [u8 start] → [u8 count] + 항목 × count (항목 26 B). start 가 끝을 넘으면 count 0
  *   STREAM_DESC  [u8 id] → id · mod_idx · ch_count · sample_type · rate_hz f32 · 채널 × 28 B (64)
  *   STREAM_START · STOP  [u8 id] → DATA 없음. 없는 id 는 ERR_STREAM_ID
+ *   PARAM_DESC [u16 id] → 42 B + 선택지(0 으로 끝) (61 6절)
+ *   PARAM_GET  [u16 id] → u16 id + 값 8 B. PARAM_SET [u16 id + 값 8 B] → 들어간 값.
+ *              없는 id ERR_PARAM_ID, 읽기 전용 ERR_PARAM_RO, set 이 거절하면 ERR_PARAM_RANGE
  *   그 밖      false — cmd_boot 이 받아 ERR_CMD_NO_CMD (download.py 의 옛 앱 판별이 그대로)
  */
 #define CMD_DEV_MOD_ENTRY_SIZE 26
@@ -23,6 +26,8 @@ static void cmdDevInfo(cmd_t *p_cmd);
 static void cmdDevModList(cmd_t *p_cmd);
 static void cmdDevStreamDesc(cmd_t *p_cmd);
 static void cmdDevStreamOnOff(cmd_t *p_cmd);
+static void cmdDevParamDesc(cmd_t *p_cmd);
+static void cmdDevParamGetSet(cmd_t *p_cmd);
 
 // cmd 스레드 스택에 두지 않는다
 static uint8_t resp_buf[CMD_DEV_DESC_SIZE > 1 + DEV_MOD_MAX *CMD_DEV_MOD_ENTRY_SIZE
@@ -55,6 +60,15 @@ bool cmdDevProcess(cmd_t *p_cmd)
     case DEV_CMD_STREAM_START:
     case DEV_CMD_STREAM_STOP:
       cmdDevStreamOnOff(p_cmd);
+      return true;
+
+    case DEV_CMD_PARAM_DESC:
+      cmdDevParamDesc(p_cmd);
+      return true;
+
+    case DEV_CMD_PARAM_GET:
+    case DEV_CMD_PARAM_SET:
+      cmdDevParamGetSet(p_cmd);
       return true;
 
     default:
@@ -170,6 +184,91 @@ void cmdDevStreamOnOff(cmd_t *p_cmd)
       ret = devStreamStop(p_cmd->packet.data[0]);
   }
   cmdSendResp(p_cmd, p_cmd->packet.cmd, ret ? OK : ERR_STREAM_ID, NULL, 0);
+}
+
+void cmdDevParamDesc(cmd_t *p_cmd)
+{
+  const dev_param_t *p_param = NULL;
+  uint8_t            mod_idx = 0;
+  uint16_t           id      = 0;
+  uint32_t           len     = 42;
+
+
+  if (p_cmd->packet.length >= 2)
+  {
+    id      = p_cmd->packet.data[0] | (p_cmd->packet.data[1] << 8);
+    p_param = devGetParam(id, &mod_idx);
+  }
+  if (p_param == NULL)
+  {
+    cmdSendResp(p_cmd, p_cmd->packet.cmd, ERR_PARAM_ID, NULL, 0);
+    return;
+  }
+
+  memset(resp_buf, 0, len);
+  resp_buf[0] = id & 0xFF;
+  resp_buf[1] = id >> 8;
+  resp_buf[2] = mod_idx;
+  resp_buf[3] = p_param->type;
+  resp_buf[4] = p_param->flags;
+  resp_buf[5] = p_param->widget;
+  strncpy((char *)&resp_buf[6], p_param->name, DEV_PARAM_NAME_LEN);
+  if (p_param->unit != NULL)
+    strncpy((char *)&resp_buf[22], p_param->unit, DEV_PARAM_UNIT_LEN);
+  memcpy(&resp_buf[30], &p_param->min, 4);
+  memcpy(&resp_buf[34], &p_param->max, 4);
+  memcpy(&resp_buf[38], &p_param->step, 4);
+  if (p_param->labels != NULL)
+  {
+    uint32_t n = strnlen(p_param->labels, sizeof(resp_buf) - len - 1);
+
+    memcpy(&resp_buf[len], p_param->labels, n);
+    len += n;
+  }
+  resp_buf[len++] = 0;
+
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, resp_buf, len);
+}
+
+void cmdDevParamGetSet(cmd_t *p_cmd)
+{
+  const dev_param_t *p_param = NULL;
+  dev_value_t        value   = {0};
+  uint16_t           id      = 0;
+  uint16_t           err     = OK;
+  bool               is_set  = p_cmd->packet.cmd == DEV_CMD_PARAM_SET;
+
+
+  if (p_cmd->packet.length >= (is_set ? 10 : 2))
+  {
+    id      = p_cmd->packet.data[0] | (p_cmd->packet.data[1] << 8);
+    p_param = devGetParam(id, NULL);
+  }
+
+  if (p_param == NULL)
+    err = ERR_PARAM_ID;
+  else if (is_set && ((p_param->flags & DEV_PARAM_RO) || p_param->set == NULL))
+    err = ERR_PARAM_RO;
+  else if (is_set)
+  {
+    memcpy(&value, &p_cmd->packet.data[2], 4);
+    if (!p_param->set(&value))
+      err = ERR_PARAM_RANGE;
+  }
+  else if (p_param->get == NULL || !p_param->get(&value))
+    err = ERR_PARAM_ID;
+
+  if (err != OK)
+  {
+    cmdSendResp(p_cmd, p_cmd->packet.cmd, err, NULL, 0);
+    return;
+  }
+
+  memset(resp_buf, 0, 10);
+  resp_buf[0] = id & 0xFF;
+  resp_buf[1] = id >> 8;
+  memcpy(&resp_buf[2], &value, 4);
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, resp_buf, 10);
 }
 
 #endif

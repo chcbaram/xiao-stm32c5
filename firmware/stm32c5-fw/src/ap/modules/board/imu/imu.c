@@ -22,7 +22,9 @@
  *   천천히 따라간다 (칩 ODR 은 공칭과 조금 다르다, 31). 읽는 도중 수위가 wtm 아래로 내려갔다 다시 닿으면
  *   가짜 INT1 이 생기므로, 앞 읽기가 끝난 뒤의 INT1 만 기준으로 쓴다. 기준이 없으면 앞 시각에서 이어 붙인다.
  *
- *   ODR · 범위는 CLI imu odr · acc · gyro 로 바꾸고(65 전까지), 바뀌면 scale · rate · wtm 을 고치고 FIFO 를 다시 켠다.
+ *   ODR · 범위는 파라미터 ODR · Acc range · Gyro range (GUI, dev param) 나 CLI imu odr · acc · gyro 로 바꾼다.
+ *   파라미터로 바꾸면 그 자리에서 scale · rate 를 고친다 (GUI 가 바로 STREAM_DESC 를 다시 읽는다).
+ *   CLI 로 바꾸면 스레드가 다음에 깨어 알아챈다. ODR 이 바뀌면 wtm 을 다시 정하고 FIFO 를 다시 켠다.
  *   칩을 못 찾으면 ENABLED · 스트림 없이 목록에만 올린다.
  */
 #define IMU_CH_COUNT 7
@@ -36,6 +38,7 @@
 typedef struct
 {
   uint16_t wtm;        // 0 = FIFO 끔
+  uint16_t odr_hz;     // FIFO 를 켠 때의 ODR
   float    period_us;  // 표본 간격 (잰 값)
   bool     has_time;   // next_us 가 맞다
   uint32_t next_us;    // 다음 표본 시각
@@ -56,6 +59,13 @@ static bool imuModuleInit(void);
 static void imuThread(void const *arg);
 static void imuDrdyIsr(void);
 static bool imuUpdateDesc(void);
+static bool imuParamGetOdr(dev_value_t *p_value);
+static bool imuParamSetOdr(dev_value_t *p_value);
+static bool imuParamGetAcc(dev_value_t *p_value);
+static bool imuParamSetAcc(dev_value_t *p_value);
+static bool imuParamGetGyro(dev_value_t *p_value);
+static bool imuParamSetGyro(dev_value_t *p_value);
+static int  imuFindIndex(const uint16_t *p_tbl, int cnt, uint16_t value);
 #if HW_IMU_FIFO
 static void imuFifoStart(void);
 static void imuFifoStop(void);
@@ -91,6 +101,20 @@ static dev_stream_t imu_stream =
   .rate_hz     = 0,
 };
 
+// 파라미터 선택지 — 스트림으로 받을 수 있는 ODR 만 (3330 Hz 이상은 I2C 가 못 따라간다, 64-3)
+static const uint16_t odr_tbl[]  = {12, 26, 52, 104, 208, 416, 833, 1660};
+static const uint16_t acc_tbl[]  = {2, 4, 8, 16};
+static const uint16_t gyro_tbl[] = {125, 250, 500, 1000, 2000};
+
+// clang-format off
+static const dev_param_t imu_param[] =
+{
+  {DEV_PARAM_ENUM, 0, 0, "ODR",        "Hz",  0, 7, 1, "12|26|52|104|208|416|833|1660", imuParamGetOdr,  imuParamSetOdr },
+  {DEV_PARAM_ENUM, 0, 0, "Acc range",  "g",   0, 3, 1, "2|4|8|16",                      imuParamGetAcc,  imuParamSetAcc },
+  {DEV_PARAM_ENUM, 0, 0, "Gyro range", "dps", 0, 4, 1, "125|250|500|1000|2000",         imuParamGetGyro, imuParamSetGyro},
+};
+// clang-format on
+
 static dev_mod_t imu_dev =
 {
   .kind  = DEV_KIND_IMU,
@@ -118,8 +142,10 @@ bool imuModuleInit(void)
     return devAdd(&imu_dev);
 
   imuUpdateDesc();
-  imu_dev.flags    = DEV_MOD_HAS_STREAM | DEV_MOD_ENABLED;
-  imu_dev.p_stream = &imu_stream;
+  imu_dev.flags       = DEV_MOD_HAS_STREAM | DEV_MOD_HAS_PARAM | DEV_MOD_ENABLED;
+  imu_dev.p_stream    = &imu_stream;
+  imu_dev.p_param     = imu_param;
+  imu_dev.param_count = sizeof(imu_param) / sizeof(imu_param[0]);
   if (devAdd(&imu_dev) != true)
     return false;
 
@@ -154,7 +180,8 @@ void imuThread(void const *arg)
       continue;
     }
 
-    if (imuUpdateDesc() || fifo.wtm == 0)
+    imuUpdateDesc();
+    if (fifo.wtm == 0 || fifo.odr_hz != config.odr_hz)
       imuFifoStart();
     imuFifoRead();
     (void)is_int;
@@ -208,6 +235,7 @@ void imuFifoStart(void)
 
 
   memset(&fifo, 0, sizeof(fifo));
+  fifo.odr_hz    = config.odr_hz;
   fifo.period_us = 1e6f / config.odr_hz;
   fifo.int_cnt   = imuGetIntCount();
   if (imuSetFifo(wtm))
@@ -320,6 +348,65 @@ void imuDrdyRead(void)
   devStreamPush(&imu_stream, sample, raw.drdy_us);
 }
 #endif
+
+bool imuParamGetOdr(dev_value_t *p_value)
+{
+  p_value->i = imuFindIndex(odr_tbl, sizeof(odr_tbl) / sizeof(odr_tbl[0]), config.odr_hz);
+  return p_value->i >= 0;
+}
+
+bool imuParamSetOdr(dev_value_t *p_value)
+{
+  if (p_value->i < 0 || p_value->i >= (int)(sizeof(odr_tbl) / sizeof(odr_tbl[0])))
+    return false;
+  if (!imuSetOdr(odr_tbl[p_value->i]))
+    return false;
+  imuUpdateDesc();
+  return imuParamGetOdr(p_value);
+}
+
+bool imuParamGetAcc(dev_value_t *p_value)
+{
+  p_value->i = imuFindIndex(acc_tbl, sizeof(acc_tbl) / sizeof(acc_tbl[0]), config.acc_fs);
+  return p_value->i >= 0;
+}
+
+bool imuParamSetAcc(dev_value_t *p_value)
+{
+  if (p_value->i < 0 || p_value->i >= (int)(sizeof(acc_tbl) / sizeof(acc_tbl[0])))
+    return false;
+  if (!imuSetAccRange(acc_tbl[p_value->i]))
+    return false;
+  imuUpdateDesc();
+  return imuParamGetAcc(p_value);
+}
+
+bool imuParamGetGyro(dev_value_t *p_value)
+{
+  p_value->i = imuFindIndex(gyro_tbl, sizeof(gyro_tbl) / sizeof(gyro_tbl[0]), config.gyro_fs);
+  return p_value->i >= 0;
+}
+
+bool imuParamSetGyro(dev_value_t *p_value)
+{
+  if (p_value->i < 0 || p_value->i >= (int)(sizeof(gyro_tbl) / sizeof(gyro_tbl[0])))
+    return false;
+  if (!imuSetGyroRange(gyro_tbl[p_value->i]))
+    return false;
+  imuUpdateDesc();
+  return imuParamGetGyro(p_value);
+}
+
+// CLI 로 표에 없는 값(3330 Hz 등)을 골랐으면 -1
+int imuFindIndex(const uint16_t *p_tbl, int cnt, uint16_t value)
+{
+  for (int i = 0; i < cnt; i++)
+  {
+    if (p_tbl[i] == value)
+      return i;
+  }
+  return -1;
+}
 
 #if HW_IMU_FIFO
 

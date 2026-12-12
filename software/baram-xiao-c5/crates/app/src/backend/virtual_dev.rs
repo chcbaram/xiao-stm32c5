@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use baram_xiao_c5_proto::boot::{BootInfo, Version, MODE_APP};
 use baram_xiao_c5_proto::dev::{self, kind, DevInfo, ModEntry, ModList};
+use baram_xiao_c5_proto::param::{ParamDesc, ParamIdValue, ParamType, ParamValue};
 use baram_xiao_c5_proto::stream::{ChDesc, SampleType, StreamData, StreamDesc, CH_MAX};
 use baram_xiao_c5_proto::{cmd, encode, encoded_len, err, PacketType, Parser, Text, MAX_RX_DATA, MAX_TX_DATA};
 
@@ -118,19 +119,31 @@ fn modules() -> [ModEntry; 4] {
 }
 
 /// 가상 IMU 스트림 (실제 펌웨어 board/imu 와 같은 7 채널 i16, 61 7절).
-const IMU_RATE_HZ: f32 = 208.0;
 const IMU_MOD_IDX: u8 = 3;
-const ACC_SCALE: f32 = 0.000122;
-const GYRO_SCALE: f32 = 0.07;
+/// 파라미터 (펌웨어 board/imu 와 같은 선택지 · 배율, 65): ODR Hz, 가속도 (± g, g/LSB), 자이로 (± dps, dps/LSB).
+const ODR: [f32; 8] = [12.5, 26.0, 52.0, 104.0, 208.0, 416.0, 833.0, 1660.0];
+const ACC: [(u16, f32); 4] = [(2, 0.061e-3), (4, 0.122e-3), (8, 0.244e-3), (16, 0.488e-3)];
+const GYRO: [(u16, f32); 5] = [(125, 4.375e-3), (250, 8.75e-3), (500, 17.5e-3), (1000, 35e-3), (2000, 70e-3)];
 
-fn imu_desc() -> StreamDesc {
-    let mut ch = [ChDesc::EMPTY; CH_MAX];
-    for (i, a) in ["x", "y", "z"].iter().enumerate() {
-        ch[i] = ChDesc::new(&format!("acc_{a}"), "g", ACC_SCALE, 0.0);
-        ch[3 + i] = ChDesc::new(&format!("gyro_{a}"), "dps", GYRO_SCALE, 0.0);
-    }
-    ch[6] = ChDesc::new("temp", "°C", 1.0 / 256.0, 6400.0);
-    StreamDesc { id: 0, mod_idx: IMU_MOD_IDX, sample_type: SampleType::I16, rate_hz: IMU_RATE_HZ, ch_count: 7, ch }
+fn imu_params() -> [ParamDesc; 3] {
+    let e = |id: u16, name: &str, unit: &str, labels: &str, n: usize| ParamDesc {
+        id,
+        mod_idx: IMU_MOD_IDX,
+        ptype: ParamType::Enum,
+        flags: 0,
+        widget: 0,
+        name: Text::new(name),
+        unit: Text::new(unit),
+        min: 0.0,
+        max: (n - 1) as f32,
+        step: 1.0,
+        labels: Text::new(labels),
+    };
+    [
+        e(0, "ODR", "Hz", "12|26|52|104|208|416|833|1660", ODR.len()),
+        e(1, "Acc range", "g", "2|4|8|16", ACC.len()),
+        e(2, "Gyro range", "dps", "125|250|500|1000|2000", GYRO.len()),
+    ]
 }
 
 /// 가짜 보드의 상태: 스트림 켜짐 · 순번 · 다음 표본 번호.
@@ -143,11 +156,56 @@ struct Board {
     /// 켠 시각 (보드 µs).
     on_us: u64,
     rng: u32,
+    /// 파라미터 값 (선택지 번호): ODR · 가속도 · 자이로.
+    param: [i32; 3],
 }
 
 impl Board {
     fn new() -> Self {
-        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678 }
+        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678, param: [4, 1, 4] }
+    }
+
+    fn rate_hz(&self) -> f32 {
+        ODR[self.param[0] as usize]
+    }
+
+    fn acc_scale(&self) -> f32 {
+        ACC[self.param[1] as usize].1
+    }
+
+    fn gyro_scale(&self) -> f32 {
+        GYRO[self.param[2] as usize].1
+    }
+
+    fn imu_desc(&self) -> StreamDesc {
+        let mut ch = [ChDesc::EMPTY; CH_MAX];
+        for (i, a) in ["x", "y", "z"].iter().enumerate() {
+            ch[i] = ChDesc::new(&format!("acc_{a}"), "g", self.acc_scale(), 0.0);
+            ch[3 + i] = ChDesc::new(&format!("gyro_{a}"), "dps", self.gyro_scale(), 0.0);
+        }
+        ch[6] = ChDesc::new("temp", "°C", 1.0 / 256.0, 6400.0);
+        StreamDesc {
+            id: 0,
+            mod_idx: IMU_MOD_IDX,
+            sample_type: SampleType::I16,
+            rate_hz: self.rate_hz(),
+            ch_count: 7,
+            ch,
+        }
+    }
+
+    /// 파라미터 쓰기. 범위 밖이면 None. ODR 이 바뀌면 표본 시각을 지금부터 다시 센다.
+    fn param_set(&mut self, id: u16, v: i32) -> Option<i32> {
+        let n = [ODR.len(), ACC.len(), GYRO.len()].get(id as usize).copied()?;
+        if v < 0 || v as usize >= n {
+            return None;
+        }
+        self.param[id as usize] = v;
+        if self.on {
+            self.k = 0;
+            self.on_us = self.now_us();
+        }
+        Some(v)
     }
 
     fn now_us(&self) -> u64 {
@@ -174,8 +232,9 @@ impl Board {
         let gyro = [droll.to_degrees(), dpitch.to_degrees(), dyaw.to_degrees()];
         let mut v = [0i16; 7];
         for i in 0..3 {
-            v[i] = ((acc[i] + 0.002 * self.noise()) / ACC_SCALE) as i16;
-            v[3 + i] = ((gyro[i] + 0.3 * self.noise()) / GYRO_SCALE) as i16;
+            let (sa, sg) = (self.acc_scale(), self.gyro_scale());
+            v[i] = ((acc[i] + 0.002 * self.noise()) / sa).clamp(-32768.0, 32767.0) as i16;
+            v[3 + i] = ((gyro[i] + 0.3 * self.noise()) / sg).clamp(-32768.0, 32767.0) as i16;
         }
         v[6] = ((0.5 + 0.02 * self.noise() + 0.2 * (t / 60.0).sin()) * 256.0) as i16;
         v
@@ -187,7 +246,7 @@ impl Board {
         if !self.on {
             return out;
         }
-        let dt_us = (1e6 / IMU_RATE_HZ) as u64;
+        let dt_us = (1e6 / self.rate_hz()) as u64;
         let due = (self.now_us() - self.on_us) / dt_us + 1;
         while self.k < due {
             let n = (due - self.k).min(72) as u8;
@@ -250,7 +309,7 @@ fn reply(st: &mut Board, c: u16, data: &[u8]) -> (u16, Vec<u8>) {
             version: Text::new(VERSION_STR),
             mod_count: modules().len() as u8,
             stream_count: 1,
-            param_count: 0,
+            param_count: imu_params().len() as u16,
             stream_bw: 400_000,
         }
         .encode(&mut out),
@@ -262,7 +321,23 @@ fn reply(st: &mut Board, c: u16, data: &[u8]) -> (u16, Vec<u8>) {
         cmd::STREAM_DESC | cmd::STREAM_START | cmd::STREAM_STOP if data.first() != Some(&0) => {
             return (err::STREAM_ID, Vec::new())
         }
-        cmd::STREAM_DESC => imu_desc().encode(&mut out),
+        cmd::STREAM_DESC => st.imu_desc().encode(&mut out),
+        cmd::PARAM_DESC | cmd::PARAM_GET | cmd::PARAM_SET => {
+            let id = match data {
+                [a, b, ..] => u16::from_le_bytes([*a, *b]),
+                _ => return (err::PARAM_ID, Vec::new()),
+            };
+            let Some(desc) = imu_params().get(id as usize).copied() else { return (err::PARAM_ID, Vec::new()) };
+            match c {
+                cmd::PARAM_DESC => desc.encode(&mut out),
+                cmd::PARAM_GET => ParamIdValue { id, value: ParamValue::int(st.param[id as usize]) }.encode(&mut out),
+                _ => {
+                    let Ok(r) = ParamIdValue::decode(data) else { return (err::PARAM_ID, Vec::new()) };
+                    let Some(v) = st.param_set(id, r.value.as_int()) else { return (err::PARAM_RANGE, Vec::new()) };
+                    ParamIdValue { id, value: ParamValue::int(v) }.encode(&mut out)
+                }
+            }
+        }
         cmd::STREAM_START => {
             if !st.on {
                 st.on = true;
@@ -535,6 +610,28 @@ mod tests {
         let (_, d) = reply(st, cmd::MOD_LIST, &[4]);
         assert_eq!(ModList::decode(&d).unwrap().count(), 0);
         assert_eq!(reply(st, 0x0999, &[]).0, err::CMD_NO_CMD);
+    }
+
+    /// 파라미터: 설명 · 읽기 · 쓰기, 범위 밖 거절, ODR 을 바꾸면 스트림 설명이 따라간다.
+    #[test]
+    fn virtual_params() {
+        let st = &mut Board::new();
+        let (e, d) = reply(st, cmd::PARAM_DESC, &0u16.to_le_bytes());
+        assert_eq!(e, err::OK);
+        let desc = ParamDesc::decode(&d).unwrap();
+        assert_eq!((desc.name.as_str(), desc.mod_idx), ("ODR", IMU_MOD_IDX));
+        assert_eq!(desc.labels().nth(4), Some("208"));
+        let get =
+            |st: &mut Board, id: u16| ParamIdValue::decode(&reply(st, cmd::PARAM_GET, &id.to_le_bytes()).1).unwrap();
+        assert_eq!(get(st, 0).value.as_int(), 4);
+        let mut b = [0u8; 10];
+        ParamIdValue { id: 0, value: ParamValue::int(6) }.encode(&mut b).unwrap();
+        assert_eq!(reply(st, cmd::PARAM_SET, &b).0, err::OK);
+        assert_eq!(get(st, 0).value.as_int(), 6);
+        assert_eq!(StreamDesc::decode(&reply(st, cmd::STREAM_DESC, &[0]).1).unwrap().rate_hz, 833.0);
+        ParamIdValue { id: 2, value: ParamValue::int(9) }.encode(&mut b).unwrap();
+        assert_eq!(reply(st, cmd::PARAM_SET, &b).0, err::PARAM_RANGE);
+        assert_eq!(reply(st, cmd::PARAM_GET, &7u16.to_le_bytes()).0, err::PARAM_ID);
     }
 
     /// 가상 IMU 스트림: 설명대로 풀면 중력 1 g 근처 · 25 °C 근처, 순번 · 시각이 이어진다.

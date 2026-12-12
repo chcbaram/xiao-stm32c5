@@ -11,7 +11,7 @@ use eframe::egui::{self, RichText};
 
 use super::attitude_box::{self, View};
 use super::stream::{Action, StreamPanel};
-use super::ModulePanel;
+use super::{Board, ModulePanel};
 use crate::i18n::Tr;
 use crate::theme::{self, Tone};
 
@@ -314,8 +314,9 @@ impl ModulePanel for ImuPanel {
         Ok(())
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action> {
+    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool, board: &mut Board) -> Option<Action> {
         if self.idx.is_none() {
+            board(ui, false);
             return self.g.ui(ui, t, online);
         }
         let act = self.g.header(ui, t, online);
@@ -334,6 +335,12 @@ impl ModulePanel for ImuPanel {
                     ui.set_max_width(ctl_w);
                     egui::ScrollArea::vertical().id_salt("imu_ctl").max_height(top_h).show(ui, |ui| {
                         self.controls(ui, t);
+                        // 자주 바꾸지 않으니 맨 아래, 접어 둔다 (사용자 지적 2026-12-13)
+                        ui.separator();
+                        egui::CollapsingHeader::new(theme::text(ui, t.board_settings, Tone::Dim))
+                            .id_salt("imu_board")
+                            .default_open(false)
+                            .show(ui, |ui| board(ui, true));
                     });
                 });
             });

@@ -28,7 +28,7 @@ use crate::dev as shot;
 use crate::i18n::{self, Tr};
 use crate::panels::stream::Action;
 use crate::panels::terminal::{Port, Terminal};
-use crate::panels::{self, info, ModulePanel};
+use crate::panels::{self, info, param, ModulePanel};
 use crate::theme::{self, Tone};
 
 const KEY: &str = "settings";
@@ -297,6 +297,11 @@ impl App {
                 Event::StreamOn(id, on) => {
                     if let Some(p) = self.streams.get_mut(id as usize) {
                         p.graph_mut().on = on;
+                    }
+                }
+                Event::Param(id, v) => {
+                    if let Some(p) = self.cur.as_mut().and_then(|(_, d)| d.params.get_mut(id as usize)) {
+                        p.value = Some(v);
                     }
                 }
                 Event::Stream(id, data) => {
@@ -702,7 +707,25 @@ impl App {
         let online = self.state == State::Online;
         let ids: Vec<usize> =
             self.streams.iter().enumerate().filter(|(_, p)| p.graph().desc.mod_idx == m.idx).map(|(i, _)| i).collect();
+        // 보드 파라미터 칸: 패널이 자리를 정해 부른다 (IMU 는 조작 칸 안). 한 모듈에 한 번만
+        let jobs = self.jobs.clone();
+        let mut params = self.cur.as_mut().map(|(_, d)| &mut d.params);
+        let mut drawn = false;
+        let mut board = |ui: &mut egui::Ui, vertical: bool| {
+            let Some(ps) = params.as_deref_mut() else { return };
+            if drawn || !ps.iter().any(|p| p.desc.mod_idx == m.idx) {
+                return;
+            }
+            drawn = true;
+            if let Some((id, v)) = param::show(ui, t, ps, m.idx, online, vertical) {
+                let _ = jobs.send(Job::ParamSet(id, v));
+            }
+            if !vertical {
+                ui.add_space(2.0);
+            }
+        };
         if ids.is_empty() {
+            board(ui, false);
             theme::inset(ui, |ui| info::ui(ui, t, &m));
             return;
         }
@@ -712,7 +735,7 @@ impl App {
             let p = &mut self.streams[i];
             ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
                 theme::inset(ui, |ui| {
-                    if let Some(a) = p.ui(ui, t, online) {
+                    if let Some(a) = p.ui(ui, t, online, &mut board) {
                         acts.push(a);
                     }
                 });

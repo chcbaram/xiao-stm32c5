@@ -5,6 +5,7 @@
 pub mod attitude_box;
 pub mod imu;
 pub mod info;
+pub mod param;
 pub mod stream;
 pub mod terminal;
 
@@ -27,8 +28,12 @@ pub trait ModulePanel {
     fn feed(&mut self, data: &[u8]) -> Result<(), String> {
         self.graph_mut().feed(data)
     }
-    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action>;
+    /// `board(ui, vertical)` 은 보드 파라미터 칸을 그린다 — 전용 패널은 조작 칸 안에 (vertical), 범용은 맨 위 한 줄.
+    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool, board: &mut Board) -> Option<Action>;
 }
+
+/// 보드 파라미터 칸을 그리는 함수 (`ui`, 세로 표인가).
+pub type Board<'a> = dyn FnMut(&mut egui::Ui, bool) + 'a;
 
 impl ModulePanel for StreamPanel {
     fn graph(&self) -> &StreamPanel {
@@ -39,7 +44,8 @@ impl ModulePanel for StreamPanel {
         self
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action> {
+    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool, board: &mut Board) -> Option<Action> {
+        board(ui, false);
         StreamPanel::ui(self, ui, t, online)
     }
 }
