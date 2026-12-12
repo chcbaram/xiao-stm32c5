@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R30"
+#define _DEF_FIRMWATRE_VERSION    "V261213R31"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_APP
@@ -33,6 +33,7 @@
 #define _USE_HW_QSPI
 #define _USE_HW_IMU
 #define _USE_HW_LSM6DS3TR                             // IMU 칩 (I2C2 0x6A, INT1 PC13)
+#define _USE_HW_HEATER                                // IMU 히터 (PA8, 켜고 끄기만. PWM 은 34)
 
 #define _USE_HW_WDG
 #define      HW_WDG_TIMEOUT_MS      4000              // 최대 4095. 메인 루프가 QSPI 블록 지우기 하나(최대 2 s)를 기다릴 수 있다
@@ -132,6 +133,7 @@
 #define _USE_CLI_HW_I2C             1
 #define _USE_CLI_HW_IMU             1
 #define _USE_CLI_HW_LSM6DS3TR       1
+#define _USE_CLI_HW_HEATER          1
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            1
 #define _USE_CLI_HW_LOG             1

@@ -5,6 +5,7 @@
 #include "cli.h"
 #include "log.h"
 #include "i2c.h"
+#include <math.h>
 #ifdef _USE_HW_LSM6DS3TR
 #include "imu/lsm6ds3tr.h"
 #endif
@@ -23,6 +24,7 @@
 
 #if CLI_USE(HW_IMU)
 static void cliPrintRaw(const imu_raw_t *p_raw);
+static void cliNoise(uint32_t cnt);
 static void cliCmd(cli_args_t *args);
 #endif
 static void imuDrdyCallback(void);
@@ -137,6 +139,76 @@ void cliPrintRaw(const imu_raw_t *p_raw)
             abs(temp_c100 % 100));
 }
 
+// 정지 상태 노이즈: DRDY 마다 하나씩 n 개. 축마다 평균 · 표준편차 · 최소 · 최대 (LSB)
+//
+void cliNoise(uint32_t cnt)
+{
+  const char *p_name[7] = {"acc  x", "acc  y", "acc  z", "gyro x", "gyro y", "gyro z", "temp  "};
+  int64_t     sum[7]    = {0};
+  int64_t     sum_sq[7] = {0};
+  int16_t     min[7];
+  int16_t     max[7];
+  imu_raw_t   raw;
+  uint32_t    pre_cnt;
+  uint32_t    pre_time;
+  uint32_t    start_ms = millis();
+  float       mean[7];
+  float       std[7];
+
+
+  if (cnt < 2 || cnt > 100000)
+  {
+    cliPrintf("n : 2 ~ 100000\n");
+    return;
+  }
+
+  for (uint32_t n = 0; n < cnt; n++)
+  {
+    pre_cnt  = int_cnt;
+    pre_time = millis();
+    while (int_cnt == pre_cnt)
+    {
+      if (millis() - pre_time >= 100)
+      {
+        cliPrintf("no drdy\n");
+        return;
+      }
+    }
+    if (!imuRead(&raw))
+    {
+      cliPrintf("read fail at %d\n", (int)n);
+      return;
+    }
+
+    int16_t v[7] = {raw.acc[0], raw.acc[1], raw.acc[2], raw.gyro[0], raw.gyro[1], raw.gyro[2], raw.temp};
+
+    for (int i = 0; i < 7; i++)
+    {
+      sum[i]    += v[i];
+      sum_sq[i] += (int64_t)v[i] * v[i];
+      min[i]     = (n == 0 || v[i] < min[i]) ? v[i] : min[i];
+      max[i]     = (n == 0 || v[i] > max[i]) ? v[i] : max[i];
+    }
+  }
+
+  cliPrintf("samples   : %d @ %d Hz, %d ms\n", (int)cnt, imu_config.odr_hz, (int)(millis() - start_ms));
+  cliPrintf("            mean     std     min     max  (LSB)\n");
+  for (int i = 0; i < 7; i++)
+  {
+    mean[i] = (float)sum[i] / cnt;
+    std[i]  = sqrtf(fmaxf((float)sum_sq[i] / cnt - mean[i] * mean[i], 0));
+    cliPrintf("%s  %7d %5d.%d  %6d  %6d\n", p_name[i], (int)lroundf(mean[i]), (int)std[i], (int)(std[i] * 10) % 10, min[i], max[i]);
+  }
+  cliPrintf("acc std   : %d %d %d ug\n",
+            (int)(std[0] * imu_config.acc_scale * 1e6f), (int)(std[1] * imu_config.acc_scale * 1e6f), (int)(std[2] * imu_config.acc_scale * 1e6f));
+  cliPrintf("gyro std  : %d %d %d mdps\n",
+            (int)(std[3] * imu_config.gyro_scale * 1e3f), (int)(std[4] * imu_config.gyro_scale * 1e3f), (int)(std[5] * imu_config.gyro_scale * 1e3f));
+  cliPrintf("gyro mean : %d %d %d mdps\n",
+            (int)(mean[3] * imu_config.gyro_scale * 1e3f), (int)(mean[4] * imu_config.gyro_scale * 1e3f), (int)(mean[5] * imu_config.gyro_scale * 1e3f));
+  cliPrintf("temp      : %d mC mean, %d mC std\n",
+            (int)((mean[6] * imu_config.temp_scale + imu_config.temp_offset) * 1000), (int)(std[6] * imu_config.temp_scale * 1000));
+}
+
 void cliCmd(cli_args_t *args)
 {
   bool      ret = false;
@@ -233,12 +305,19 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
+  if (args->argc >= 1 && args->argc <= 2 && args->isStr(0, "noise"))
+  {
+    cliNoise(args->argc == 2 ? args->getData(1) : 1000);
+    ret = true;
+  }
+
   if (!ret)
   {
     cliPrintf("imu info\n");
     cliPrintf("imu read\n");
     cliPrintf("imu show\n");
     cliPrintf("imu rate\n");
+    cliPrintf("imu noise [n]  (keep still, default 1000)\n");
     cliPrintf("imu odr  12|26|52|104|208|416|833|1660|3330|6660\n");
     cliPrintf("imu acc  2|4|8|16\n");
     cliPrintf("imu gyro 125|250|500|1000|2000\n");

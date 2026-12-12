@@ -26,6 +26,7 @@ extern "C" {
 #include "wdg.h"
 #include "i2c.h"
 #include "imu.h"
+#include "heater.h"
 #include "hw_info.h"
 #include "qbuffer.h"
 #include "cmd.h"

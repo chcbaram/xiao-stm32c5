@@ -48,6 +48,7 @@ bool hwInit(void)
   buttonInit();
   i2cInit();
   imuInit();
+  heaterInit();
   hwInfoInit();
 
   usbInit();
