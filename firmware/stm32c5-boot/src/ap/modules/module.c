@@ -11,9 +11,7 @@ typedef struct
 } module_info_t;
 
 
-#if CLI_USE(HW_MODULE)
 static void cliCmd(cli_args_t *args);
-#endif
 
 static bool moduleBegin(void);
 
@@ -43,9 +41,7 @@ bool moduleInit(void)
     logPrintf("     %-16s %s\n", info.p_module[i].name, (i < MODULE_MAX && mod_result[i]) ? "OK" : "Fail");
   }
 
-#if CLI_USE(HW_MODULE)
   cliAdd("module", cliCmd);
-#endif
 
   return ret;
 }
@@ -111,7 +107,6 @@ bool moduleBegin(void)
 }
 
 
-#if CLI_USE(HW_MODULE)
 void cliCmd(cli_args_t *args)
 {
   bool ret = false;
@@ -138,4 +133,3 @@ void cliCmd(cli_args_t *args)
     cliPrintf("module info\n");
   }
 }
-#endif

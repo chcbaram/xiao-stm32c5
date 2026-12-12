@@ -46,6 +46,8 @@
 | **hw 드라이버와 같은 이름의 모듈은 `common/` 에** — 드라이버를 앱 · 부트로더에서 돌리는 기반 모듈. 그 밖의 기능 모듈은 `ap/modules` 바로 아래 (사용자 결정, 2026-12-13, FRDM 앱 `99ca188` 과 같다) | `common/cli` · `common/log` · `common/usb` · `common/cmd` ↔ `boot` · `imu` |
 | 모듈 이름은 `ap/modules` 전체에서 하나뿐 | `ap/modules/event` 와 `ap/modules/common/event` 를 같이 두지 않는다 |
 
+CLI: 모듈은 `#if CLI_USE(...)` 로 감싸지 않고 `xxxModuleInit` 에서 늘 `cliAdd` 한다. `_USE_CLI_HW_<이름>` 은 hw 드라이버 것이고, ap 의 선택을 `hw_def.h` 에 두면 방향이 거꾸로다 (사용자 결정, 2026-12-13 — NUCLEO `stm32c5-ai` 의 모듈과 같다. FRDM 은 `CLI_USE(HW_BOOT)` 등을 썼다).
+
 파일 안 배치: static 프로토타입 → `MODULE_DEF` → **`ModuleInit` · `ModuleUpdate` · `Thread`** (static 이어도 공개 함수보다 먼저 — 모듈이 어떻게 시작해 도는지 먼저 보이게, 사용자 요청 2026-12-12) → 공개 함수 → static 내부 함수 → CLI.
 
 파일 이름에 도는 방식을 넣지 않는 까닭 (사용자 결정, 2026-12-12, 로드맵 41):

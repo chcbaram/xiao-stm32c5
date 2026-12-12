@@ -15,9 +15,7 @@
  */
 
 
-#if CLI_USE(HW_CMD)
 static void cliCmd(cli_args_t *args);
-#endif
 static bool cmdModuleInit(void);
 static void cmdModuleUpdate(void const *arg);
 
@@ -67,9 +65,7 @@ bool cmdModuleInit(void)
     cmdOpen(&cmd[i]);
   }
 
-#if CLI_USE(HW_CMD)
   cliAdd("cmd", cliCmd);
-#endif
   return true;
 }
 
@@ -92,7 +88,6 @@ void cmdModuleUpdate(void const *arg)
 }
 
 
-#if CLI_USE(HW_CMD)
 void cliCmd(cli_args_t *args)
 {
   bool ret = false;
@@ -112,6 +107,5 @@ void cliCmd(cli_args_t *args)
     cliPrintf("cmd info\n");
   }
 }
-#endif
 
 #endif

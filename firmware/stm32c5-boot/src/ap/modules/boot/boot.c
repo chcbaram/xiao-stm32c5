@@ -20,11 +20,9 @@
 #define BOOT_CRC_BUF_SIZE  256
 
 
-#if CLI_USE(HW_BOOT)
 static void cliPrintSlot(const char *name, boot_slot_info_t *p_info);
 static void cliPrintSlots(void);
 static void cliCmd(cli_args_t *args);
-#endif
 static bool     bootModuleInit(void);
 static uint16_t bootApplySlot(uint8_t index);
 static bool     bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length);
@@ -53,9 +51,7 @@ MODULE_DEF(boot)
 
 bool bootModuleInit(void)
 {
-#if CLI_USE(HW_BOOT)
   cliAdd("boot", cliCmd);
-#endif
   return true;
 }
 
@@ -580,7 +576,6 @@ const char *bootImgStr(BootImgType_t img)
 }
 
 
-#if CLI_USE(HW_BOOT)
 void cliPrintSlot(const char *name, boot_slot_info_t *p_info)
 {
   if (p_info->valid != true)
@@ -673,4 +668,3 @@ void cliCmd(cli_args_t *args)
     cliPrintf("boot jump\n");
   }
 }
-#endif
