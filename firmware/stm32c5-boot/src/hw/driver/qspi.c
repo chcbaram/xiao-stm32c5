@@ -18,8 +18,15 @@
  *
  *   간접 읽기는 HAL 이 1 바이트마다 FIFO 플래그를 기다려 약 2.1 MB/s 에서 막힌다(CPU).
  *   메모리 맵(0x9000_0000)은 35 MB/s 지만 켜고 끄는 데 약 2.6 ms 가 든다(4 KB 마다 켜고 끄면 1.5 MB/s).
- *   큰 범위는 qspiEnableMemoryMapped() 로 한 번 켜고 읽는다.
+ *   큰 범위는 qspiSetXipMode(true) 로 한 번 켜고 읽는다 (그동안 qspiRead 는 메모리 맵에서 복사한다).
+ *   메모리 맵 중의 쓰기 · 지우기 · 리셋은 잠깐 풀고 끝나면 되돌린다 (stm32h563-core 와 같은 동작).
  */
+
+#define QSPI_FLASH_SIZE         (16U * 1024U * 1024U)
+#define QSPI_PAGE_SIZE          256U
+#define QSPI_SECTOR_SIZE        (4U * 1024U)
+#define QSPI_BLOCK_SIZE         (64U * 1024U)
+#define QSPI_MMAP_ADDR          0x90000000U // 메모리 맵 모드에서 읽히는 주소
 
 #define CMD_WRITE_ENABLE        0x06
 #define CMD_VOL_SR_WRITE_ENABLE 0x50
@@ -36,6 +43,7 @@
 #define CMD_QUAD_PAGE_PROG      0x32
 #define CMD_SECTOR_ERASE        0x20
 #define CMD_BLOCK_ERASE         0xD8
+#define CMD_CHIP_ERASE          0xC7
 #define CMD_RESET_ENABLE        0x66
 #define CMD_RESET               0x99
 
@@ -49,6 +57,7 @@
 #define TIMEOUT_PAGE_MS         10U
 #define TIMEOUT_SECTOR_MS       1000U
 #define TIMEOUT_BLOCK_MS        4000U
+#define TIMEOUT_CHIP_MS         200000U
 
 
 static bool              is_init   = false;
@@ -82,6 +91,9 @@ static bool qspiProgramPage(uint32_t addr, const uint8_t *p_data, uint32_t lengt
 static bool qspiEraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms);
 static void qspiIcacheInvalidate(void);
 static bool qspiSetQuadVolatile(bool enable);
+static bool qspiMmapSet(bool enable);
+static bool qspiXipSuspend(void);
+static void qspiXipResume(bool was_xip);
 
 
 
@@ -146,15 +158,42 @@ bool qspiIsInit(void)
   return is_init;
 }
 
+bool qspiReset(void)
+{
+  bool    ret;
+  bool    was_xip;
+  uint8_t sr[3];
+
+  if (!is_init) return false;
+
+  qspiLock();
+  was_xip = qspiXipSuspend();
+  // 칩 리셋은 휘발성 QE 를 지운다 — 4 선이었으면 다시 켠다
+  ret = qspiFlashReset();
+  if (ret && is_quad)
+  {
+    ret = qspiSetQuadVolatile(true) && qspiReadStatus(sr) && (sr[1] & SR2_QE) != 0;
+  }
+  qspiXipResume(was_xip);
+  qspiUnlock();
+  return ret;
+}
+
 bool qspiGetInfo(qspi_info_t *p_info)
 {
-  if (!is_init || is_mmap) return false;
+  memset(p_info, 0, sizeof(qspi_info_t));
+  p_info->FlashSize          = QSPI_FLASH_SIZE;
+  p_info->EraseSectorSize    = QSPI_SECTOR_SIZE;
+  p_info->EraseSectorsNumber = QSPI_FLASH_SIZE / QSPI_SECTOR_SIZE;
+  p_info->ProgPageSize       = QSPI_PAGE_SIZE;
+  p_info->ProgPagesNumber    = QSPI_FLASH_SIZE / QSPI_PAGE_SIZE;
 
-  if (!qspiReadReg(CMD_READ_ID, p_info->jedec_id, 3)) return false;
-  if (!qspiReadStatus(p_info->sr)) return false;
-
-  p_info->quad   = is_quad;
-  p_info->clk_hz = HAL_RCC_GetHCLKFreq() / (prescaler + 1);
+  if (is_init && !is_mmap)
+  {
+    qspiLock();
+    qspiReadReg(CMD_READ_ID, p_info->device_id, 3);
+    qspiUnlock();
+  }
   return true;
 }
 
@@ -165,18 +204,28 @@ bool qspiRead(uint32_t addr, uint8_t *p_data, uint32_t length)
   if (!qspiCheckRange(addr, length)) return false;
 
   qspiLock();
-  ret = qspiReadIndirect(addr, p_data, length);
+  if (is_mmap)
+  {
+    memcpy(p_data, (const void *)(QSPI_MMAP_ADDR + addr), length);
+    ret = true;
+  }
+  else
+  {
+    ret = qspiReadIndirect(addr, p_data, length);
+  }
   qspiUnlock();
   return ret;
 }
 
-bool qspiWrite(uint32_t addr, const uint8_t *p_data, uint32_t length)
+bool qspiWrite(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
   bool ret = true;
+  bool was_xip;
 
   if (!qspiCheckRange(addr, length)) return false;
 
   qspiLock();
+  was_xip = qspiXipSuspend();
   while (ret == true && length > 0)
   {
     // 페이지(256 B) 경계를 넘으면 페이지 처음으로 감겨 들어가므로 나눠 쓴다
@@ -189,6 +238,7 @@ bool qspiWrite(uint32_t addr, const uint8_t *p_data, uint32_t length)
     p_data += len;
     length -= len;
   }
+  qspiXipResume(was_xip);
   qspiUnlock();
   return ret;
 }
@@ -208,7 +258,10 @@ bool qspiErase(uint32_t addr, uint32_t length)
   // 지우기 하나마다 잡고 놓는다. 큰 범위를 지우는 동안 다른 스레드(메인 루프의 확인 쓰기)가 오래 막히지 않게
   while (ret == true && addr < end)
   {
+    bool was_xip;
+
     qspiLock();
+    was_xip = qspiXipSuspend();
     if ((addr % QSPI_BLOCK_SIZE) == 0 && (end - addr) >= QSPI_BLOCK_SIZE)
     {
       ret   = qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
@@ -219,6 +272,7 @@ bool qspiErase(uint32_t addr, uint32_t length)
       ret   = qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS);
       addr += QSPI_SECTOR_SIZE;
     }
+    qspiXipResume(was_xip);
     qspiUnlock();
   }
   return ret;
@@ -229,7 +283,16 @@ bool qspiEraseBlock(uint32_t block_addr)
   block_addr -= block_addr % QSPI_BLOCK_SIZE;
 
   if (!qspiCheckRange(block_addr, QSPI_BLOCK_SIZE)) return false;
-  return qspiEraseUnit(CMD_BLOCK_ERASE, block_addr, TIMEOUT_BLOCK_MS);
+
+  bool ret;
+  bool was_xip;
+
+  qspiLock();
+  was_xip = qspiXipSuspend();
+  ret     = qspiEraseUnit(CMD_BLOCK_ERASE, block_addr, TIMEOUT_BLOCK_MS);
+  qspiXipResume(was_xip);
+  qspiUnlock();
+  return ret;
 }
 
 bool qspiEraseSector(uint32_t sector_addr)
@@ -237,12 +300,92 @@ bool qspiEraseSector(uint32_t sector_addr)
   sector_addr -= sector_addr % QSPI_SECTOR_SIZE;
 
   if (!qspiCheckRange(sector_addr, QSPI_SECTOR_SIZE)) return false;
-  return qspiEraseUnit(CMD_SECTOR_ERASE, sector_addr, TIMEOUT_SECTOR_MS);
+
+  bool ret;
+  bool was_xip;
+
+  qspiLock();
+  was_xip = qspiXipSuspend();
+  ret     = qspiEraseUnit(CMD_SECTOR_ERASE, sector_addr, TIMEOUT_SECTOR_MS);
+  qspiXipResume(was_xip);
+  qspiUnlock();
+  return ret;
 }
 
-bool qspiEnableMemoryMapped(bool enable)
+// 칩 전체 (16 MB). 펌웨어 슬롯까지 지운다 — CLI 에는 두지 않는다
+bool qspiEraseChip(void)
 {
+  bool                   ret = false;
+  bool                   was_xip;
   hal_xspi_regular_cmd_t cmd;
+
+  if (!is_init) return false;
+
+  qspiLock();
+  was_xip = qspiXipSuspend();
+  if (qspiWriteEnable())
+  {
+    qspiCmdInit(&cmd, CMD_CHIP_ERASE);
+    if (HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) == HAL_OK)
+      ret = qspiWaitReady(TIMEOUT_CHIP_MS);
+  }
+  qspiXipResume(was_xip);
+  qspiUnlock();
+  return ret;
+}
+
+// 바쁘지 않으면 (SR1 WIP = 0) true. 메모리 맵 중에는 명령을 보내지 않고 false
+bool qspiGetStatus(void)
+{
+  uint8_t sr1 = 0;
+  bool    ret;
+
+  if (!is_init || is_mmap) return false;
+
+  qspiLock();
+  ret = qspiReadReg(CMD_READ_SR1, &sr1, 1) && (sr1 & SR1_WIP) == 0;
+  qspiUnlock();
+  return ret;
+}
+
+bool qspiEnableMemoryMappedMode(void)
+{
+  return qspiSetXipMode(true);
+}
+
+bool qspiSetXipMode(bool enable)
+{
+  bool ret;
+
+  qspiLock();
+  ret = qspiMmapSet(enable);
+  qspiUnlock();
+  return ret;
+}
+
+bool qspiGetXipMode(void)
+{
+  return is_mmap;
+}
+
+uint32_t qspiGetAddr(void)
+{
+  return QSPI_MMAP_ADDR;
+}
+
+uint32_t qspiGetLength(void)
+{
+  return QSPI_FLASH_SIZE;
+}
+
+
+
+
+// ---- 내부 함수 ----
+
+bool qspiMmapSet(bool enable)
+{
+  hal_xspi_regular_cmd_t          cmd;
   hal_xspi_memory_mapped_config_t mmap;
 
   if (!is_init) return false;
@@ -279,25 +422,19 @@ bool qspiEnableMemoryMapped(bool enable)
   return true;
 }
 
-bool qspiIsMemoryMapped(void)
+// 메모리 맵 중에는 명령을 보낼 수 없다. 잠깐 풀고 끝나면 되돌린다 (잠금 안에서 부른다)
+bool qspiXipSuspend(void)
 {
-  return is_mmap;
+  if (!is_mmap) return false;
+  return qspiMmapSet(false);
 }
 
-uint32_t qspiGetAddr(void)
+// 쓰기 · 지우기 뒤: 이전 메모리 맵 읽기가 캐시에 남지 않게 비우고, 켜져 있었으면 다시 켠다
+void qspiXipResume(bool was_xip)
 {
-  return QSPI_MMAP_ADDR;
+  qspiIcacheInvalidate();
+  if (was_xip) qspiMmapSet(true);
 }
-
-uint32_t qspiGetLength(void)
-{
-  return QSPI_FLASH_SIZE;
-}
-
-
-
-
-// ---- 내부 함수 ----
 
 void qspiLock(void)
 {
@@ -485,7 +622,7 @@ bool qspiSetup(uint32_t presc)
 
 bool qspiCheckRange(uint32_t addr, uint32_t length)
 {
-  if (!is_init || is_mmap) return false;
+  if (!is_init) return false;
   if (length == 0) return false;
   if (addr >= QSPI_FLASH_SIZE) return false;
   if (length > QSPI_FLASH_SIZE - addr) return false;
@@ -668,18 +805,19 @@ static void qspiBenchBlock(uint32_t addr)
             (int)qspiKbps(QSPI_BLOCK_SIZE, qspiCycleToUs(c)), (int)diff);
   if (!ok) return;
 
-  if (qspiEnableMemoryMapped(true))
+  if (qspiSetXipMode(true))
   {
-    volatile const uint32_t *p = (volatile const uint32_t *)(QSPI_MMAP_ADDR + addr);
-    uint32_t sum = 0;
+    volatile const uint32_t *p   = (volatile const uint32_t *)(QSPI_MMAP_ADDR + addr);
+    uint32_t                 sum = 0;
 
     diff = 0;
-    c0 = DWT->CYCCNT;
-    for (uint32_t i = 0; i < QSPI_BLOCK_SIZE / 4; i++) sum += p[i];
+    c0   = DWT->CYCCNT;
+    for (uint32_t i = 0; i < QSPI_BLOCK_SIZE / 4; i++)
+      sum += p[i];
     c = DWT->CYCCNT - c0;
     for (uint32_t i = 0; i < QSPI_BLOCK_SIZE / 4; i++)
       if (p[i] != qspiPatternWord(addr + i * 4, seed)) diff++;
-    qspiEnableMemoryMapped(false);
+    qspiSetXipMode(false);
     cliPrintf("mmap 64K  : OK   %7d us  %d KB/s, verify %d words differ (sum %08X)\n", (int)qspiCycleToUs(c),
               (int)qspiKbps(QSPI_BLOCK_SIZE, qspiCycleToUs(c)), (int)diff, (unsigned)sum);
   }
@@ -760,18 +898,24 @@ void cliCmd(cli_args_t *args)
 
     cliPrintf("init      : %s\n", is_init ? "OK" : "FAIL");
     cliPrintf("mmap      : %s (0x%08X)\n", is_mmap ? "on" : "off", (int)QSPI_MMAP_ADDR);
-    if (qspiGetInfo(&info))
+    if (qspiGetInfo(&info) && is_init && !is_mmap)
     {
-      cliPrintf("jedec id  : 0x%02X 0x%02X 0x%02X\n", info.jedec_id[0], info.jedec_id[1], info.jedec_id[2]);
-      cliPrintf("size      : %d KB\n", (int)(QSPI_FLASH_SIZE / 1024));
+      uint8_t sr[3] = {
+        0,
+      };
+
+      qspiReadStatus(sr);
+      cliPrintf("jedec id  : 0x%02X 0x%02X 0x%02X\n", info.device_id[0], info.device_id[1], info.device_id[2]);
+      cliPrintf("size      : %d KB\n", (int)(info.FlashSize / 1024));
       cliPrintf("status    : SR1 0x%02X, SR2 0x%02X (QE %d), SR3 0x%02X\n",
-                info.sr[0], info.sr[1], (info.sr[1] & SR2_QE) ? 1 : 0, info.sr[2]);
-      cliPrintf("mode      : %s\n", info.quad ? "quad (0x6B read, 0x32 write)" : "single (0x0B read, 0x02 write)");
-      cliPrintf("clock     : %d MHz (prescaler %d)\n", (int)(info.clk_hz / 1000000U), (int)prescaler);
+                sr[0], sr[1], (sr[1] & SR2_QE) ? 1 : 0, sr[2]);
+      cliPrintf("mode      : %s\n", is_quad ? "quad (0x6B read, 0x32 write)" : "single (0x0B read, 0x02 write)");
+      cliPrintf("clock     : %d MHz (prescaler %d)\n", (int)(HAL_RCC_GetHCLKFreq() / (prescaler + 1) / 1000000U), (int)prescaler);
       if (qspiReadRegAddr(CMD_READ_UID, 0, 8, uid, sizeof(uid)))
       {
         cliPrintf("unique id : ");
-        for (int i = 0; i < 16; i++) cliPrintf("%02X", uid[i]);
+        for (int i = 0; i < 16; i++)
+          cliPrintf("%02X", uid[i]);
         cliPrintf("\n");
       }
     }

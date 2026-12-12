@@ -37,13 +37,19 @@
 
 `hw/driver/qspi.c`, `common/hw/include/qspi.h`.
 
+> 2026-12-13 (V261213R40): `qspi.h` 를 예전 프로젝트의 최근 판(nu40dk-kit · NUCLEO-C5 `995641`)으로 되돌렸다 (사용자 요청, [14](14-common-api-review.md)). 칩 크기 · 페이지 · 섹터 · 블록 · 메모리 맵 주소 define 은 `qspi.c` 안으로. 동작은 stm32h563-core 판을 따른다: 메모리 맵 중의 `qspiRead` 는 메모리 맵에서 복사, 쓰기 · 지우기 · 리셋은 잠깐 풀고 되돌린다. 보드에서 `flash-cdc` 두 번(새 앱이 슬롯에 받음) · `qspi bench 0xF00000` 확인. 부트로더도 같은 파일로 바꿨지만 UF2 로 다시 쓰지는 않았다 (확인 필요)
+
 | API | 내용 |
 |---|---|
 | `qspiInit` | GPIO · XSPI1 · 칩 리셋 · ID · 상태 · QE 휘발성 켜기 |
 | `qspiRead` | 간접 읽기 (`0x6B` 4 선 또는 `0x0B` 1 선, 더미 8) |
 | `qspiWrite` | 256 B 페이지 경계로 나눠 쓴다 (`0x32` / `0x02`). 지운 곳에만 |
 | `qspiErase` | 4 KB 섹터 단위. 64 KB 로 정렬된 부분은 블록 지우기 |
-| `qspiEnableMemoryMapped` | 켜면 `0x9000_0000` 에서 읽힌다. 켠 동안 다른 명령은 거부. 켤 때 ICACHE 무효화 |
+| `qspiEraseBlock` · `qspiEraseSector` · `qspiEraseChip` | 64 KB · 4 KB · 칩 전체 (칩 전체는 CLI 에 두지 않는다) |
+| `qspiSetXipMode` · `qspiGetXipMode` · `qspiEnableMemoryMappedMode` | 메모리 맵 켜고 끄기 (`qspiGetAddr()` 에서 읽힌다). 켤 때 · 쓰기 지우기 뒤 ICACHE 무효화 |
+| `qspiReset` | 칩 리셋 (0x66 · 0x99) 뒤 4 선이었으면 QE 를 다시 켠다 |
+| `qspiGetStatus` | SR1 WIP = 0 이면 true |
+| `qspiGetInfo` | 크기 · 섹터 · 페이지 수, `device_id` = JEDEC ID |
 
 - 끝나기 기다리기는 XSPI 자동 폴링(SR1 WIP = 0)으로 한다. 쓰기 허용은 WEL = 1 을 폴링으로 확인.
 - 외부 플래시에는 거부 범위가 없다(내장 플래시와 달리 망가져도 부팅에 상관없다). 슬롯 판정(TAG · CRC)은 46 에서 위의 계층(`boot` 모듈)이 맡는다.

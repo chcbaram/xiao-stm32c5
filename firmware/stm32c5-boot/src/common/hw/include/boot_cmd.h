@@ -51,8 +51,8 @@ typedef struct
   uint32_t mode;              // HW_DEV_MODE_BOOT / HW_DEV_MODE_APP
   uint32_t boot_addr;         // 부트로더
   uint32_t boot_size;
-  uint32_t firm_addr;         // TAG 시작 (0x0801_8000)
-  uint32_t firm_vec_addr;     // 앱 벡터 시작 (0x0801_A000)
+  uint32_t firm_addr;         // TAG 시작
+  uint32_t firm_vec_addr;     // 앱 벡터 시작
   uint32_t firm_size;         // TAG + 앱 영역
   uint32_t tag_size;
   uint32_t max_fw_size;       // 앱 최대

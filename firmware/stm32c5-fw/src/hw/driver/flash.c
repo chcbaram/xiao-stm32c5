@@ -49,6 +49,7 @@ extern uint32_t _fw_flash_end;
 #if CLI_USE(HW_FLASH)
 static void cliCmd(cli_args_t *args);
 #endif
+static bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason);
 static bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end);
 static bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length);
 static bool flashIsUserAddr(uint32_t addr, uint32_t length);
@@ -92,31 +93,6 @@ bool flashInit(void)
   cliAdd("flash", cliCmd);
 #endif
   return ret;
-}
-
-bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason)
-{
-  const char *reason    = NULL;
-  uint32_t    end       = addr + length;
-  uint32_t    img_begin = (uint32_t)&_fw_flash_begin & ~(FLASH_PAGE_SIZE - 1);
-  uint32_t    img_end   = ((uint32_t)&_fw_flash_end + FLASH_PAGE_SIZE - 1) & ~(FLASH_PAGE_SIZE - 1);
-
-  if (length == 0)
-    reason = "length 0";
-  else if (end < addr)
-    reason = "address overflow";
-  else if (addr < FLASH_ADDR_BASE || end > FLASH_ADDR_END)
-    reason = "outside flash";
-  else if (flashRangeOverlap(addr, end, FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END))
-    reason = "TinyUF2 area (0x08000000~0x08007FFF)";
-  else if (flashRangeOverlap(addr, end, FLASH_BOOT_BEGIN, FLASH_BOOT_END))
-    reason = "bootloader area (0x08008000~0x08017FFF)";
-  else if (flashRangeOverlap(addr, end, img_begin, img_end))
-    reason = "running image";
-
-  if (p_reason != NULL)
-    *p_reason = (reason != NULL) ? reason : "ok";
-  return reason == NULL;
 }
 
 bool flashErase(uint32_t addr, uint32_t length)
@@ -264,6 +240,33 @@ bool flashIsQspi(uint32_t addr, uint32_t length)
   return addr >= qspiGetAddr() && addr - qspiGetAddr() + length <= qspiGetLength();
 }
 #endif
+
+// 지우기 · 쓰기가 허용되는 범위인지 (실제로 쓰지 않는다). 거부 이유를 p_reason 에
+//   보호 영역, 지금 돌고 있는 이미지, 플래시 밖은 거부한다
+bool flashIsAllowed(uint32_t addr, uint32_t length, const char **p_reason)
+{
+  const char *reason    = NULL;
+  uint32_t    end       = addr + length;
+  uint32_t    img_begin = (uint32_t)&_fw_flash_begin & ~(FLASH_PAGE_SIZE - 1);
+  uint32_t    img_end   = ((uint32_t)&_fw_flash_end + FLASH_PAGE_SIZE - 1) & ~(FLASH_PAGE_SIZE - 1);
+
+  if (length == 0)
+    reason = "length 0";
+  else if (end < addr)
+    reason = "address overflow";
+  else if (addr < FLASH_ADDR_BASE || end > FLASH_ADDR_END)
+    reason = "outside flash";
+  else if (flashRangeOverlap(addr, end, FLASH_TINYUF2_BEGIN, FLASH_TINYUF2_END))
+    reason = "TinyUF2 area (0x08000000~0x08007FFF)";
+  else if (flashRangeOverlap(addr, end, FLASH_BOOT_BEGIN, FLASH_BOOT_END))
+    reason = "bootloader area (0x08008000~0x08017FFF)";
+  else if (flashRangeOverlap(addr, end, img_begin, img_end))
+    reason = "running image";
+
+  if (p_reason != NULL)
+    *p_reason = (reason != NULL) ? reason : "ok";
+  return reason == NULL;
+}
 
 bool flashRangeOverlap(uint32_t a_begin, uint32_t a_end, uint32_t b_begin, uint32_t b_end)
 {

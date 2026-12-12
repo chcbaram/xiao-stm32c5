@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R39"
+#define _DEF_FIRMWATRE_VERSION    "V261213R41"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_BOARD_MODEL          "XIAO-STM32C5"   // DEV_INFO.model (61 4절)
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
