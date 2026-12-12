@@ -69,11 +69,28 @@ cd firmware/stm32c5-fw
 cmake -S . -B build -G Ninja
 cmake --build build              # stm32c5-fw.elf · .bin · .hex · .map
 cmake --build build --target uf2 # build/stm32c5-fw.uf2 (20 ~ 41)
-cmake --build build --target flash-uf2   # XIAOC5BOOT 가 보이면 복사 (20)
-cmake --build build --target download    # USB CDC (43 ~)
+cmake --build build --target flash-uf2   # XIAOC5BOOT 에 복사. 없으면 UF2_WAIT(30)초 기다린다 (20)
+cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 거쳐 (43 ~)
 ```
 
 부트로더도 같은 모양이다. `flash-uf2` 로 설치한다.
+
+### VSCode 태스크
+
+`stm32c5-fw/.vscode/tasks.json` (워크스페이스 `prj/vscode/stm32c5-fw.code-workspace`). 기본 빌드(`Cmd+Shift+B`)는 `build-build`.
+
+| 태스크 | 하는 일 | 언제부터 |
+|---|---|---|
+| `build-configure` | `cmake -S . -B build -G Ninja` | 20 ✅ |
+| `build-build` | 빌드 (기본) | 20 ✅ |
+| `build-rebuild` · `build-clean` | 다시 빌드 · 지우기 | 20 ✅ |
+| `build-uf2` | `build/stm32c5-fw.uf2` 만 만든다 (손으로 끌어다 복사할 때) | 20 ✅ |
+| `down-uf2` | 빌드 → UF2 → `XIAOC5BOOT` 에 복사. 드라이브가 없으면 30 초 기다린다 — 실행하고 리셋을 두 번 누른다 | 20 ✅ |
+| `down-cdc` | 빌드 → TAG 붙이기(`mkfwtag.py`) → **USB CDC 로 부트로더를 거쳐** 내장 플래시에 (`download.py`, 예비 경로). 앱이 돌고 있으면 `FW_UPDATE` 로 부트로더로 보낸 뒤 받는다. 리셋 두 번이 필요 없다 | 43 |
+| `down-stage` | 빌드 → 앱에 보내 **외부 플래시 슬롯**에 → 리셋 → 부트로더가 검증 · 백업 · 옮기기 (주 경로). 다운로드의 기본이 된다 | 46 |
+
+- 42 에서 앱이 `0x0801_A000` 으로 옮겨 가면 `down-uf2` 는 앱에 쓰지 않는다(TinyUF2 가 `0x0800_8000` 의 부트로더를 덮게 된다). 그때부터 앱의 `down-uf2` 는 지우고 `down-cdc` · `down-stage` 를 쓴다. `down-uf2` 는 부트로더(`stm32c5-boot`) 쪽 태스크로 남아 부트로더 설치 · 복구에 쓴다.
+- 포트는 USB 일련번호(칩 UID)와 인터페이스(CDC 1)로 찾는다. 이름을 적지 않는다 ([61](61-device-protocol.md) 2절).
 
 ## 4. 부트로더와 앱이 코드를 나누는 방식
 

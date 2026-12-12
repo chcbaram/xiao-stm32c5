@@ -129,7 +129,10 @@ add_custom_command(TARGET ${EXECUTABLE}
 
 
 # UF2 (로드맵 20~41): TinyUF2 드라이브 XIAOC5BOOT 에 복사해서 기록한다.
+#   flash-uf2 는 드라이브가 없으면 UF2_WAIT 초 동안 기다린다 (그 사이 리셋 두 번).
 #
+set(UF2_WAIT 30 CACHE STRING "XIAOC5BOOT 드라이브를 기다릴 초")
+
 add_custom_target(uf2
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
           ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2
@@ -140,7 +143,7 @@ add_custom_target(uf2
 
 add_custom_target(flash-uf2
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
-          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2 --deploy
+          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2 --deploy --wait ${UF2_WAIT}
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
   COMMENT "Copy ${PRJ_NAME}.uf2 to XIAOC5BOOT"

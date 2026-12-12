@@ -75,12 +75,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 26 | **FreeRTOS** — NUCLEO-C5A3ZG 와 같은 구성(CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈(스레드 등록 · 스택 사용량 CLI), SysTick 공유. **앱에만** — 부트로더는 RTOS 없이 (40). 21 다음, 22 앞에서 한다 | 예정 |
 | 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |
 | [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션(내장 · 외부), TAG, **상태 기록**, 머무는 조건, 점프 절차, 외부 플래시 업데이트 · 되돌리기 | 설계 |
-| 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치. LED · USB CDC · CLI | 예정 |
+| 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치 (VSCode `down-uf2` 태스크). LED · USB CDC · CLI | 예정 |
 | 42 | **TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮김, `mkfwtag.py`, `firm_tag_t` · `firm_ver_t` | 예정 |
-| 43 | **USB 직접 다운로드 (예비 경로)** — cmd 패킷 + `download.py`. 앱 → `FW_UPDATE` → 부트로더가 받아 내장 플래시에 → TAG → 점프. 외부 플래시 · 앱이 망가졌을 때 쓴다 | 예정 |
+| 43 | **USB 직접 다운로드 (예비 경로)** — cmd 패킷 + `download.py`. 앱 → `FW_UPDATE` → 부트로더가 받아 내장 플래시에 → TAG → 점프. 외부 플래시 · 앱이 망가졌을 때 쓴다. **VSCode `down-cdc` 태스크** — 부트로더를 거쳐 기록, 리셋 두 번 없이 ([12](12-project-skeleton.md) 3절) | 예정 |
 | 44 | **진입 경로 정리** — 앱 `reset boot` · `reset uf2`, 1200 bps 터치, TinyUF2 더블탭과의 관계 | 예정 |
 | 45 | **복구 시험** — 앱 깨기 · 부트로더 깨기 · ROM USB DFU (BOOT + 리셋, `dfu-util`) | 예정 |
-| 46 | **외부 플래시 업데이트 (주 경로)** — 앱이 CDC 1 로 받아 새 이미지 슬롯에, 상태 기록(4 KB × 2 번갈아), 부트로더가 검증 · 백업 · 옮기기. 옮기다 전원을 끊어 다시 하는지 시험 | 예정 |
+| 46 | **외부 플래시 업데이트 (주 경로)** — 앱이 CDC 1 로 받아 새 이미지 슬롯에, 상태 기록(4 KB × 2 번갈아), 부트로더가 검증 · 백업 · 옮기기. 옮기다 전원을 끊어 다시 하는지 시험. **VSCode `down-stage` 태스크**가 기본 다운로드가 된다 | 예정 |
 | 47 | **확인과 되돌리기** — 새 앱 `fwConfirm()`, 부팅 횟수 3 회 넘으면 백업으로, 멈춤 대비 워치독(TinyUF2 와 맞는 방식 고르기) | 예정 |
 | 31 | IMU — LSM6DS3TR-C (I2C2, `0x6A`), 인터럽트 PC13 | 예정 |
 | 32 | CAN-FD — FDCAN2 + TCAN3403 (STB PB14), 종단 120 Ω. CLI 로 열기 · 보내기 · 받기 확인 | 예정 |
