@@ -88,7 +88,15 @@ impl StreamPanel {
         Ok(())
     }
 
+    /// 머리 줄 + 그래프 (범용 패널 전체).
     pub fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action> {
+        let act = self.header(ui, t, online);
+        self.graphs(ui, t);
+        act
+    }
+
+    /// 머리 줄: 켜기 · 창 · 멈춤 · 받은 수.
+    pub fn header(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action> {
         let mut act = None;
         let st = self.series.stats();
         // 머리 줄: 켜기 · 창 · 멈춤 · 받은 수
@@ -129,13 +137,17 @@ impl StreamPanel {
             ))
             .on_hover_text(t.stream_missed_tip);
         });
+        act
+    }
 
+    /// 단위별 그래프 띠. 남은 높이를 모두 쓴다.
+    pub fn graphs(&mut self, ui: &mut egui::Ui, t: &Tr) {
         let Some(last) = self.paused.or(self.series.last_t()) else {
             theme::inset(ui, |ui| {
                 ui.add_space(8.0);
                 ui.label(theme::text(ui, if self.on { t.stream_waiting } else { t.stream_off }, Tone::Dim));
             });
-            return act;
+            return;
         };
         let x1 = last;
         let x0 = x1 - WINDOWS[self.win];
@@ -150,7 +162,6 @@ impl StreamPanel {
         if self.on && self.paused.is_none() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
         }
-        act
     }
 
     #[allow(clippy::too_many_arguments)]

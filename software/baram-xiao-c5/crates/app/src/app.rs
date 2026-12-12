@@ -3,10 +3,10 @@
 //! ```text
 //! ┌ 메뉴: File · Device · View · Help ─────────────────────────────────────┐
 //! ├ [장치 ▼] [Scan] [Connect] │ XIAO-C5-FW V261213R32 APP                   ┤
-//! ├ DEVICE ───────────┬ PANELS: 스트림마다 범용 그래프 (64) ─────────────────┤
-//! │ 상태 · 포트 · 판  │                                                    │
-//! ├ MODULES ──────────┤                                                    │
-//! │ (63 부터)         │                                                    │
+//! ├ DEVICE ───────────┬ PANELS: 모듈마다 탭 [IMU] [LED] ─────────── × ⧉ ────┤
+//! │ 상태 · 포트 · 판  │ 스트림 모듈 = 전용 · 범용 패널, 나머지 = 모듈 정보  │
+//! ├ MODULES ──────────┤ (64-2). ⧉ 로 탭을 별도 창으로 뗀다                 │
+//! │ 누르면 탭 열기    │                                                    │
 //! ├ TERMINAL (CDC 0, 69) │ LOG (보드 LOG 패킷 + 앱) ────────────────── × ┤
 //! ├ 상태 줄 ───────────────────────────────────────────────────────────────┤
 //! ```
@@ -26,8 +26,9 @@ use eframe::egui::{self, RichText};
 use crate::backend::{self, Counters, DevDesc, Event, Job, Kind, Lvl, Target};
 use crate::dev as shot;
 use crate::i18n::{self, Tr};
-use crate::panels::stream::{Action, StreamPanel};
+use crate::panels::stream::Action;
 use crate::panels::terminal::{Port, Terminal};
+use crate::panels::{self, info, ModulePanel};
 use crate::theme::{self, Tone};
 
 const KEY: &str = "settings";
@@ -64,6 +65,12 @@ impl Default for Settings {
             last_serial: String::new(),
         }
     }
+}
+
+/// 모듈 탭 하나. `detached` 면 별도 OS 창에 그린다.
+struct Tab {
+    name: String,
+    detached: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +115,11 @@ pub struct App {
     log: LogBuf,
     term: Terminal,
     /// 스트림 번호 순 (64). 연결 때 만들고, 다시 연결되면 켜 두었던 것을 다시 켠다.
-    streams: Vec<StreamPanel>,
+    streams: Vec<Box<dyn ModulePanel>>,
+    /// PANELS 의 모듈 탭 (64-2). 모듈 이름으로 든다 — 다시 연결돼도 같은 탭.
+    tabs: Vec<Tab>,
+    /// 메인 화면에서 고른 탭 (모듈 이름).
+    tab: Option<String>,
     start: Instant,
     last_try: Instant,
     /// 초당 받은 바이트 (상태 줄): (지난 표본 시각, 그때 rx, 속도).
@@ -116,6 +127,8 @@ pub struct App {
     theme_applied: (String, f32),
     show_about: bool,
     shot: Option<shot::Shot>,
+    /// 떼어 낸 창에 명령을 보낼 때 (앞으로 가져오기).
+    ctx: egui::Context,
 }
 
 impl App {
@@ -136,7 +149,7 @@ impl App {
                 Some(_) => s.bottom_tab = 0,
                 None => {}
             }
-            s.show_bottom = true;
+            s.show_bottom = sh.bottom;
         }
         s.theme = theme::by_name(&s.theme).name.into();
         theme::install_fonts(&cc.egui_ctx);
@@ -156,12 +169,15 @@ impl App {
             log: LogBuf::new(LOG_CAP),
             term: Terminal::new(),
             streams: Vec::new(),
+            tabs: Vec::new(),
+            tab: None,
             start: now,
             last_try: now,
             rate: (now, 0, 0.0),
             theme_applied: (String::new(), 0.0),
             show_about: false,
             shot,
+            ctx: cc.egui_ctx.clone(),
         };
         app.scan();
         // 캡처: 정해진 장치에 붙여서 찍는다
@@ -232,6 +248,10 @@ impl App {
                     self.state = State::Online;
                     self.set_streams(&d);
                     self.cur = Some((t, d));
+                    self.sync_tabs();
+                    if let Some(n) = self.shot.as_ref().and_then(|s| s.open.clone()) {
+                        self.open_tab(&n);
+                    }
                 }
                 Event::Disconnected => {
                     self.log.flush_board(now);
@@ -241,6 +261,8 @@ impl App {
                     self.state = State::Offline;
                     self.cur = None;
                     self.streams.clear();
+                    self.tabs.clear();
+                    self.tab = None;
                     self.term.detached();
                 }
                 Event::Lost(why) => {
@@ -249,7 +271,7 @@ impl App {
                     self.state = State::Lost;
                     self.last_try = Instant::now();
                     for p in &mut self.streams {
-                        p.on = false;
+                        p.graph_mut().on = false;
                     }
                     self.term.detached();
                 }
@@ -274,7 +296,7 @@ impl App {
                 }
                 Event::StreamOn(id, on) => {
                     if let Some(p) = self.streams.get_mut(id as usize) {
-                        p.on = on;
+                        p.graph_mut().on = on;
                     }
                 }
                 Event::Stream(id, data) => {
@@ -292,17 +314,107 @@ impl App {
         let old = std::mem::take(&mut self.streams);
         let auto = self.shot.as_ref().is_some_and(|s| s.stream);
         for desc in &d.streams {
-            let title =
-                d.mods.get(desc.mod_idx as usize).map_or_else(|| "STREAM".into(), |m| m.name.as_str().to_string());
-            let mut p = StreamPanel::new(*desc, title);
-            p.want_on = auto
-                || old.iter().any(|o| {
-                    o.want_on && o.desc.id == desc.id && o.desc.ch_count == desc.ch_count && o.title == p.title
+            let m = d.mods.iter().find(|m| m.idx == desc.mod_idx);
+            let title = m.map_or_else(|| "STREAM".into(), |m| m.name.as_str().to_string());
+            let mut p = panels::make(m.map_or(kind::GENERIC, |m| m.kind), *desc, title);
+            let want = auto
+                || old.iter().map(|o| o.graph()).any(|o| {
+                    o.want_on && o.desc.id == desc.id && o.desc.ch_count == desc.ch_count && o.title == p.graph().title
                 });
-            if p.want_on {
+            p.graph_mut().want_on = want;
+            if want {
                 let _ = self.jobs.send(Job::StreamStart(desc.id));
             }
             self.streams.push(p);
+        }
+    }
+
+    /// 연결 뒤 탭 맞추기: 없어진 모듈의 탭은 닫고, 새로 붙었으면(탭이 없으면) 스트림 모듈을 연다.
+    /// 포트를 잃었다 다시 붙은 때는 탭을 그대로 둔다 (사용자가 닫은 탭을 다시 열지 않는다).
+    fn sync_tabs(&mut self) {
+        let names: Vec<String> = self.mod_list().iter().map(|m| m.name.as_str().to_string()).collect();
+        self.tabs.retain(|t| names.contains(&t.name));
+        if self.tabs.is_empty() {
+            for m in self.mod_list() {
+                if self.streams.iter().any(|p| p.graph().desc.mod_idx == m.idx) {
+                    self.open_tab(m.name.as_str());
+                }
+            }
+        }
+        if self.tab.as_ref().is_some_and(|t| !names.contains(t)) {
+            self.tab = None;
+        }
+    }
+
+    fn mod_list(&self) -> Vec<dev::ModEntry> {
+        self.cur.as_ref().map(|c| c.1.mods.clone()).unwrap_or_default()
+    }
+
+    /// 모듈 탭을 연다. 이미 있으면 그 탭으로 (떼어 둔 창이면 그 창을 앞으로).
+    fn open_tab(&mut self, name: &str) {
+        match self.tabs.iter().find(|t| t.name == name) {
+            Some(t) if t.detached => {
+                self.ctx.send_viewport_cmd_to(tab_viewport(name), egui::ViewportCommand::Focus);
+            }
+            Some(_) => self.tab = Some(name.to_string()),
+            None => {
+                self.tabs.push(Tab { name: name.to_string(), detached: false });
+                self.tab = Some(name.to_string());
+            }
+        }
+    }
+
+    /// 탭을 닫는다: 그 모듈의 스트림을 끈다 (보이지 않는 스트림이 대역을 쓰지 않게).
+    fn close_tab(&mut self, name: &str) {
+        let Some(m) = self.mod_list().into_iter().find(|m| m.name.as_str() == name) else { return };
+        let acts: Vec<Action> = self
+            .streams
+            .iter()
+            .map(|p| p.graph())
+            .filter(|g| g.desc.mod_idx == m.idx && (g.want_on || g.on))
+            .map(|g| Action::Stop(g.desc.id))
+            .collect();
+        self.apply(acts);
+        let pos = self.tabs.iter().position(|t| t.name == name);
+        if let Some(i) = pos {
+            self.tabs.remove(i);
+        }
+        if self.tab.as_deref() == Some(name) {
+            // 옆 탭(메인 화면에 붙은 것)으로
+            let docked: Vec<&Tab> = self.tabs.iter().filter(|t| !t.detached).collect();
+            let i = pos.unwrap_or(0).min(docked.len().saturating_sub(1));
+            self.tab = docked.get(i).map(|t| t.name.clone());
+        }
+    }
+
+    fn set_detached(&mut self, name: &str, on: bool) {
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.name == name) {
+            t.detached = on;
+        }
+        if on && self.tab.as_deref() == Some(name) {
+            self.tab = self.tabs.iter().find(|t| !t.detached).map(|t| t.name.clone());
+        }
+        if !on {
+            self.tab = Some(name.to_string());
+        }
+    }
+
+    fn apply(&mut self, acts: Vec<Action>) {
+        for a in acts {
+            match a {
+                Action::Start(id) => {
+                    if let Some(p) = self.streams.get_mut(id as usize) {
+                        p.graph_mut().want_on = true;
+                    }
+                    let _ = self.jobs.send(Job::StreamStart(id));
+                }
+                Action::Stop(id) => {
+                    if let Some(p) = self.streams.get_mut(id as usize) {
+                        p.graph_mut().want_on = false;
+                    }
+                    let _ = self.jobs.send(Job::StreamStop(id));
+                }
+            }
         }
     }
 
@@ -517,7 +629,8 @@ impl App {
         let t = self.t();
         ui.add_space(8.0);
         theme::section(ui, t.s_modules);
-        let mods = self.cur.as_ref().map(|c| c.1.mods.clone()).unwrap_or_default();
+        let mods = self.mod_list();
+        let mut open = None;
         theme::inset(ui, |ui| {
             if mods.is_empty() {
                 ui.label(theme::text(ui, t.modules_none, Tone::Dim));
@@ -525,30 +638,78 @@ impl App {
             }
             for m in &mods {
                 ui.horizontal(|ui| {
+                    // 상태 원: 흐린 빈 원 = 꺼짐, 초록 빈 원 = 켜짐, 초록 꽉 찬 원 = 스트림 도는 중
                     let on = m.flags & dev::M_ENABLED != 0;
-                    ui.label(theme::text(ui, if on { "■" } else { "□" }, if on { Tone::Ok } else { Tone::Dim }));
-                    ui.label(format!("{:<12}", m.name.as_str()));
-                    ui.label(theme::text(ui, format!("{} v{}", kind::name(m.kind), m.ver), Tone::Dim));
+                    let streaming = self.streams.iter().any(|p| p.graph().desc.mod_idx == m.idx && p.graph().on);
+                    let tip = if streaming {
+                        t.mod_streaming_tip
+                    } else if on {
+                        t.mod_enabled_tip
+                    } else {
+                        t.mod_disabled_tip
+                    };
+                    theme::status_ring(ui, streaming, if on { Tone::Ok } else { Tone::Dim }).on_hover_text(tip);
+                    let name = m.name.as_str();
+                    let shown =
+                        self.tab.as_deref() == Some(name) || self.tabs.iter().any(|t| t.detached && t.name == name);
+                    // 종류 · 판은 툴팁 (정보 탭에도). 종류 이름이 모듈 이름과 다를 때만 옆에 흐리게 (예: IMU2 → IMU)
+                    let kname = kind::name(m.kind);
+                    let tip = format!("{kname} (0x{:04X})  v{}", m.kind, m.ver);
+                    if ui.selectable_label(shown, format!("{name:<12}")).on_hover_text(tip).clicked() {
+                        open = Some(name.to_string());
+                    }
+                    if kname != name {
+                        ui.label(theme::text(ui, kname, Tone::Dim));
+                    }
                 });
             }
         });
+        if let Some(n) = open {
+            self.open_tab(&n);
+        }
     }
 
+    /// 가운데: 메인 화면에 붙은 모듈 탭들.
     fn panels(&mut self, ui: &mut egui::Ui) {
         let t = self.t();
-        theme::section(ui, t.s_panels);
-        if self.streams.is_empty() {
+        let docked: Vec<String> = self.tabs.iter().filter(|t| !t.detached).map(|t| t.name.clone()).collect();
+        if docked.is_empty() {
+            theme::section(ui, t.s_panels);
+            let hint = if self.mod_list().is_empty() { t.panels_hint } else { t.panels_pick };
             theme::inset(ui, |ui| {
                 ui.add_space(8.0);
-                ui.label(theme::text(ui, t.panels_hint, Tone::Dim));
+                ui.label(theme::text(ui, hint, Tone::Dim));
             });
             return;
         }
+        let mut cur = self.tab.as_ref().and_then(|n| docked.iter().position(|d| d == n)).unwrap_or(0);
+        let titles: Vec<&str> = docked.iter().map(String::as_str).collect();
+        let icons = [(theme::BarIcon::Close, t.tab_close_tip), (theme::BarIcon::Detach, t.tab_detach_tip)];
+        let hit = theme::section_tabs(ui, &titles, &mut cur, &icons);
+        let name = docked[cur].clone();
+        self.tab = Some(name.clone());
+        match hit {
+            Some(0) => self.close_tab(&name),
+            Some(_) => self.set_detached(&name, true),
+            None => self.module_view(ui, &name),
+        }
+    }
+
+    /// 모듈 하나의 화면: 스트림이 있으면 그 패널(들), 없으면 모듈 정보.
+    fn module_view(&mut self, ui: &mut egui::Ui, name: &str) {
+        let t = self.t();
+        let Some(m) = self.mod_list().into_iter().find(|m| m.name.as_str() == name) else { return };
         let online = self.state == State::Online;
+        let ids: Vec<usize> =
+            self.streams.iter().enumerate().filter(|(_, p)| p.graph().desc.mod_idx == m.idx).map(|(i, _)| i).collect();
+        if ids.is_empty() {
+            theme::inset(ui, |ui| info::ui(ui, t, &m));
+            return;
+        }
         let mut acts = Vec::new();
-        // 지금은 스트림 패널을 위아래로 나눠 놓는다 (IMU 하나). 많아지면 탭 · 접기 (64-2 이후)
-        let h = ui.available_height() / self.streams.len() as f32;
-        for p in &mut self.streams {
+        let h = ui.available_height() / ids.len() as f32;
+        for i in ids {
+            let p = &mut self.streams[i];
             ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
                 theme::inset(ui, |ui| {
                     if let Some(a) = p.ui(ui, t, online) {
@@ -557,20 +718,39 @@ impl App {
                 });
             });
         }
-        for a in acts {
-            match a {
-                Action::Start(id) => {
-                    if let Some(p) = self.streams.get_mut(id as usize) {
-                        p.want_on = true;
-                    }
-                    let _ = self.jobs.send(Job::StreamStart(id));
+        self.apply(acts);
+    }
+
+    /// 떼어 낸 탭: 탭마다 OS 창 하나 (baram-can-studio 그래프 떼기와 같은 모양). 창을 닫거나 붙이기를 누르면
+    /// 메인 화면 탭으로 돌아온다. 패널이 `App` 안에 있어서 immediate 창으로 그린다 (메인 화면과 같이 그려진다).
+    fn detached_windows(&mut self, ctx: &egui::Context) {
+        let t = self.t();
+        let names: Vec<String> = self.tabs.iter().filter(|t| t.detached).map(|t| t.name.clone()).collect();
+        for name in names {
+            let builder = egui::ViewportBuilder::default()
+                .with_title(format!("{name} — baram-xiao-c5"))
+                .with_inner_size([960.0, 640.0])
+                .with_min_inner_size([420.0, 300.0]);
+            let mut dock = false;
+            let mut close = false;
+            ctx.show_viewport_immediate(tab_viewport(&name), builder, |ui, _| {
+                if ui.ctx().input(|i| i.viewport().close_requested()) {
+                    dock = true;
                 }
-                Action::Stop(id) => {
-                    if let Some(p) = self.streams.get_mut(id as usize) {
-                        p.want_on = false;
+                let frame = theme::central_frame(ui);
+                egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+                    let icons = [(theme::BarIcon::Close, t.tab_close_tip), (theme::BarIcon::Dock, t.tab_dock_tip)];
+                    match theme::section_with_icons(ui, &name, &icons) {
+                        Some(0) => close = true,
+                        Some(_) => dock = true,
+                        None => self.module_view(ui, &name),
                     }
-                    let _ = self.jobs.send(Job::StreamStop(id));
-                }
+                });
+            });
+            if close {
+                self.close_tab(&name);
+            } else if dock {
+                self.set_detached(&name, false);
             }
         }
     }
@@ -707,7 +887,9 @@ impl eframe::App for App {
         });
         let central = theme::central_frame(ui);
         egui::CentralPanel::default().frame(central).show(ui, |ui| self.panels(ui));
-        self.about(&ui.ctx().clone());
+        let ctx = ui.ctx().clone();
+        self.detached_windows(&ctx);
+        self.about(&ctx);
     }
 
     /// 캡처 모드에서는 패널 크기 같은 화면 상태도 저장하지 않는다.
@@ -721,4 +903,9 @@ impl eframe::App for App {
         }
         eframe::set_value(storage, KEY, &self.s);
     }
+}
+
+/// 떼어 낸 탭 창의 id (모듈 이름으로).
+fn tab_viewport(name: &str) -> egui::ViewportId {
+    egui::ViewportId::from_hash_of(("module_tab", name))
 }

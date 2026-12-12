@@ -620,6 +620,27 @@ pub fn dot(ui: &mut egui::Ui, on: bool, t: Tone) {
     ui.label(text(ui, if on { "●" } else { "○" }, t));
 }
 
+/// 본문 글꼴로 쓴 글자의 폭 (고정 폭 칸을 맞출 때).
+pub fn text_width(ui: &egui::Ui, s: &str) -> f32 {
+    let font = TextStyle::Body.resolve(ui.style());
+    ui.painter().layout_no_wrap(s.to_string(), font, Color32::WHITE).size().x
+}
+
+/// 상태 원 (모듈 목록, 64-2). 글자가 아니라 painter 로 그려 글꼴과 상관없이 크기 · 굵기가 같다.
+/// `filled` = 꽉 찬 원 (동작 중), 아니면 빈 원. 색은 `Tone`.
+pub fn status_ring(ui: &mut egui::Ui, filled: bool, t: Tone) -> egui::Response {
+    let h = ui.text_style_height(&TextStyle::Body);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(h, h), egui::Sense::hover());
+    let col = tone(ui, t);
+    let r = h * 0.28;
+    if filled {
+        ui.painter().circle_filled(rect.center(), r, col);
+    } else {
+        ui.painter().circle_stroke(rect.center(), r - 0.75, Stroke::new(1.5, col));
+    }
+    resp
+}
+
 /// 대화상자 (정보 · 오류 · 확인 등 모든 창이 쓰는 틀). baram-term 처럼 터미널 창 모양:
 ///
 /// ```text
@@ -830,6 +851,64 @@ pub fn series(ui: &egui::Ui, i: usize) -> Color32 {
     ];
     let s = if pal(ui).dark { DARK_S } else { LIGHT_S };
     s[i % s.len()]
+}
+
+/// 3D 자세 상자의 색 (64-2, 60 8절). 면 색은 빛 각도로 밝기만 바꿔 쓴다.
+#[derive(Clone, Copy)]
+pub struct BoxColors {
+    /// 윗면 (부품 쪽).
+    pub top: Color32,
+    /// 아랫면 · 옆면.
+    pub side: Color32,
+    /// USB-C 쪽 면.
+    pub usb: Color32,
+    /// 모서리 선.
+    pub edge: Color32,
+    /// 바닥 격자.
+    pub grid: Color32,
+    /// 비교 필터 상자 (선만).
+    pub ghost: Color32,
+    /// 면 위 글자 (USB).
+    pub label: Color32,
+}
+
+pub fn box_colors(ui: &egui::Ui) -> BoxColors {
+    let p = pal(ui);
+    if p.dark {
+        BoxColors {
+            top: c(40, 110, 80),
+            side: c(70, 74, 80),
+            usb: c(150, 150, 160),
+            edge: c(20, 20, 20),
+            grid: p.line,
+            ghost: c(220, 190, 100),
+            label: c(20, 20, 20),
+        }
+    } else {
+        BoxColors {
+            top: c(60, 150, 105),
+            side: c(150, 155, 162),
+            usb: c(205, 205, 212),
+            edge: c(60, 60, 60),
+            grid: p.line,
+            ghost: c(170, 110, 0),
+            label: c(30, 30, 30),
+        }
+    }
+}
+
+/// 몸체 축 색: X 빨강 · Y 초록 · Z 파랑 (흔히 쓰는 짝).
+pub fn axis_color(ui: &egui::Ui, i: usize) -> Color32 {
+    const DARK_A: [Color32; 3] = [c(240, 100, 90), c(90, 210, 110), c(90, 150, 240)];
+    const LIGHT_A: [Color32; 3] = [c(200, 40, 30), c(20, 140, 50), c(30, 80, 200)];
+    let a = if pal(ui).dark { DARK_A } else { LIGHT_A };
+    a[i % 3]
+}
+
+/// 색의 밝기만 바꾼다 (면 빛). `k` 1 = 그대로.
+pub fn shade(col: Color32, k: f32) -> Color32 {
+    let f = |v: u8| (v as f32 * k).clamp(0.0, 255.0) as u8;
+    c(f(col.r()), f(col.g()), f(col.b()))
 }
 
 /// 글자가 바뀌는 버튼 (Pause ↔ Resume 같은). 가장 긴 글자의 폭으로 고정해서 바뀔 때 옆 것들이 밀리지 않게.

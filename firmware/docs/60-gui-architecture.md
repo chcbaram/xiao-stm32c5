@@ -84,24 +84,38 @@ baram-can-studio 와 같은 세 층이다.
 
 ### `ModulePanel` trait (앱 안)
 
+64-2 에서 지금 모양에 맞춰 줄였다 (2026-12-13). 데이터는 늘 범용 그래프(`StreamPanel`)를 거치고, 전용 패널은 그리는 방법만 더한다.
+
 ```rust
-/// 모듈 하나의 화면. 등록표(`panels::REGISTRY`)에 모듈 종류(kind)로 묶는다.
+/// 스트림 하나의 화면 (`crates/app/src/panels/mod.rs`).
 pub trait ModulePanel {
-    /// 이 패널이 맡는 모듈 종류 (61 의 `MOD_KIND_*`).
-    fn kind(&self) -> u16;
-    fn title(&self, t: &Tr) -> String;
-    /// 스트림 표본이 들어올 때 (화면 스레드, 매 프레임 묶음으로).
-    fn on_samples(&mut self, stream: &StreamDesc, batch: &SampleBatch);
-    /// 모듈 전용 EVENT (버튼 눌림 등).
-    fn on_event(&mut self, ev: &ModEvent) {}
-    /// 그리기. 명령은 `ctx.send(Job)` 으로만 보낸다 (블로킹 금지).
-    fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelCtx);
+    fn graph(&self) -> &StreamPanel;
+    fn graph_mut(&mut self) -> &mut StreamPanel;
+    /// 설명이 바뀌었다 (켜기 직전에 다시 읽음).
+    fn set_desc(&mut self, desc: StreamDesc) { self.graph_mut().set_desc(desc) }
+    /// STREAM 패킷 DATA 하나. 전용 패널은 그래프에 넣고 같은 패킷을 풀어 제 계산을 한다.
+    fn feed(&mut self, data: &[u8]) -> Result<(), String> { self.graph_mut().feed(data) }
+    /// 그리기. 켜기 · 끄기는 `Action` 으로 돌려준다 (작업은 화면이 `Job` 으로 보낸다, 블로킹 금지).
+    fn ui(&mut self, ui: &mut egui::Ui, t: &Tr, online: bool) -> Option<Action>;
 }
+
+/// 등록표: 모듈 종류 → 패널. 없는 종류 · 채널이 맞지 않으면 범용 그래프.
+pub fn make(kind: u16, desc: StreamDesc, title: String) -> Box<dyn ModulePanel>;
 ```
 
-- 등록표에 없는 종류는 `GenericPanel` 이 맡는다(1 단계 화면).
-- 패널은 색을 직접 쓰지 않고 `theme::Tone` 으로 받는다. 문구는 `i18n`. baram-can-studio 의 규칙 그대로.
+- `StreamPanel` 이 기본 구현 (`header` · `graphs` 로 나뉘어 전용 패널이 사이에 제 화면을 끼운다). `kind::IMU` → `ImuPanel` (채널 `acc_x` … `gyro_z` 가 다 있을 때).
+- 모듈 전용 EVENT (`on_event`) 는 65 에서 더한다.
+- 패널은 색을 직접 쓰지 않고 `theme` 에서 받는다. 문구는 `i18n`. baram-can-studio 의 규칙 그대로.
 - 패널은 장치 종류(보드 이름)로 분기하지 않는다. 모듈 종류와 `DEV_INFO` 기능 비트만 본다.
+
+### 모듈 탭 (64-2, 사용자 결정 2026-12-13)
+
+- MODULES 에서 모듈을 누르면 PANELS 에 그 모듈 탭이 열린다. 같은 모듈은 탭 하나, 이미 열렸으면 그 탭으로.
+- 연결 때 스트림이 있는 모듈은 자동으로 연다. 포트를 잃었다 다시 붙으면 탭을 그대로 둔다 (닫은 탭을 다시 열지 않는다).
+- 탭 바꾸기는 스트림 그대로, **× 로 닫으면 그 모듈의 스트림을 끈다**.
+- 스트림 없는 모듈(SYSTEM · LED · BUTTON)은 모듈 정보 탭 (종류 · 인스턴스 · 핀 · flags) — 65 파라미터 · 이벤트 자리.
+- **⧉ 로 탭을 별도 OS 창으로 뗀다** (사용자 요청). 창을 닫거나 붙이기를 누르면 메인 탭으로 돌아온다. baram-can-studio 그래프 떼기와 같은 모양이나, 패널이 `App` 안에 있어서 deferred 가 아니라 immediate 창(`show_viewport_immediate`)으로 그린다 — 메인 화면과 같이 그려진다.
+- 모듈 앞 상태 원: 흐린 빈 원 = 꺼짐, 초록 빈 원 = 켜짐, 초록 꽉 찬 원 = 스트림 도는 중 (사용자 요청).
 
 ### 확장 핀 기능 하나를 더하는 순서
 
@@ -237,6 +251,7 @@ IMU 전용 패널(확장 3 단계)에 흔히 쓰는 **3D 상자**로 보드 자�
 | 보드에서 계산할 때 | 나중에 펌웨어가 쿼터니언 스트림(채널 `qw qx qy qz`)을 보내면 그것을 쓴다. 상자 그림은 같다 |
 
 - **yaw 는 천천히 흘러간다.** LSM6DS3TR-C 에는 지자기 센서가 없어서 yaw 를 바로잡을 기준이 없다. roll · pitch 는 중력으로 계속 바로잡혀 안정적이다. 그래서 [Yaw 0] 과 흐름 속도 표시(°/분)를 둔다.
+- 6 축에서 흐름을 **줄이는** 선택지 (64-2, 사용자 요청): yaw 데드밴드 · 정지 때 자동 자이로 보정 (`core::attitude::YawAid`, [64-imu-panel](64-imu-panel.md) 2절). 없애려면 지자기(9 축)가 있어야 한다.
 - 확장 핀(I2C1, D4 · D5)에 **지자기 센서를 붙이면 9 축으로 yaw 까지** 잡는다. 확장 구조(4절)로 모듈 하나를 더하는 좋은 예가 된다 — 자세 계산은 지자기 스트림이 있으면 자동으로 9 축 필터를 쓴다.
 - **IMU 히터(PA8)와 함께 보기**: 온도가 바뀌면 자이로 오프셋이 따라 변한다. 온도 · 자이로 오프셋 그래프를 나란히 두고 히터 % 를 바꿔 가며 효과를 본다.
 - 가상 장치의 IMU 는 **실제로 도는 자세**(천천히 기울였다 돌아오는 움직임)로 가속도 · 자이로를 만든다. 그래서 상자가 맞게 도는지 보드 없이 확인할 수 있고, 필터 시험의 정답값도 된다.
@@ -285,7 +300,7 @@ IMU 전용 패널(확장 3 단계)에 흔히 쓰는 **3D 상자**로 보드 자�
 | 62 | GUI 뼈대 — 워크스페이스 · 테마 · i18n · 장치 목록 · 연결 · 로그 · 가상 장치 · 캡처 | 61 |
 | [63](63-dev-module.md) | 펌웨어 `dev` 모듈 — 장치 모듈 표(`devAdd()`), `DEV_INFO` · `MOD_LIST`, SYSTEM · LED · BUTTON 등록 | 22 · 61 |
 | [64-1](64-imu-stream.md) | IMU 스트림 — 펌웨어 `board/imu` 모듈 · dev 스트림 · STREAM 패킷, GUI 범용 그래프 패널 (4절 1 단계) ✅ 2026-12-13 | 31 · 62 · 63 |
-| [64](64-imu-attitude.md) | IMU — 펌웨어 모듈(raw 스트림, 31 의 드라이버 위에) + 전용 패널: 그래프 · **3D 자세 상자**(8절) · 온도 · ODR · 범위 · 히터, 기본 필터(보완 · Mahony) | 31 · 62 · 63 |
+| [64-2](64-imu-panel.md) | IMU 전용 패널 — **3D 자세 상자**(8절), 기본 필터(보완 · Mahony), yaw 흐름 줄이기, 모듈 탭 · 떼기 ✅ 2026-12-13 ([설계](64-imu-attitude.md)) | 64-1 |
 | 64b | 자세 필터 시험대 — Madgwick · ESKF, GUI 파라미터 조정 · 프리셋, 기록 · 재생, 가상 IMU(정답) · 지표, 보정 ([64](64-imu-attitude.md)) | 64 |
 | 64c | (필요할 때) 고른 필터를 펌웨어로 — 보드 `PARAM` 으로 조정, raw · 쿼터니언 함께 보내 PC 결과와 비교 | 64b |
 | 65 | 범용 패널 · 파라미터 칸 — 확장 1 · 2 단계 완성. 배터리 전압을 1 단계만으로 띄워 확인 | 63 |
@@ -299,7 +314,7 @@ IMU 전용 패널(확장 3 단계)에 흔히 쓰는 **3D 상자**로 보드 자�
 
 - [ ] 컴포짓 CDC 두 채널(22)을 넣은 부트로더가 64 KB 안에 들어가는지 — 41
 - [ ] IMU 축 방향이 보드 위에서 어느 쪽인지 (회로도 U11 배치) — 64 에서 보드를 기울여 맞춘다
-- [ ] Mahony 필터 이득 · 자이로 오프셋 보정 시간 — 64
+- [ ] Mahony 필터 이득 · 자이로 오프셋 보정 시간 — 64-2 에서 칸으로 바꿀 수 있게 했다 (Kp 1 · Ki 0.1 · 3 s). 좋은 값은 64b 에서
 - [ ] IMU 스트림을 몇 Hz 까지 놓치지 않고 받는지 — 64 에서 잰다 (USB FS, 6 축 × 2 B)
 - [ ] macOS 외 OS 에서 CDC 두 개가 각각 어떤 이름으로 잡히는지 — 62 · 63
 - [ ] baram-can-studio 크레이트를 git 의존성으로 쓸 때 버전 고정 방식(태그 · 커밋) — 66b

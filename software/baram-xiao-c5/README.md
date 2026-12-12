@@ -9,13 +9,15 @@ XIAO STM32C5 시험용 GUI (Rust · eframe/egui). 겉모습과 구조는 baram-c
 
 ## 화면
 
-실제 보드(V261213R34)의 IMU 스트림, Dark (64-1, 2026-12-13). 모듈 목록에서 스트림이 있는 IMU 를 보고 범용 그래프를 연다 — 같은 단위끼리 한 띠(g · dps · °C), 가로축은 보드 시각. 208 Hz, 놓친 패킷 0. 보드는 가만히 놓여 있고, 자이로 · 온도가 튀는 것은 이 칩의 잡음이다(31 확인 필요).
+실제 보드(V261213R34)의 IMU 탭, Dark (64-2, 2026-12-13). MODULES 에서 모듈을 누르면 PANELS 에 탭으로 열린다(스트림이 있는 모듈은 연결 때 자동). 탭 막대의 ⧉ 로 별도 창으로 떼고, × 로 닫으면 그 스트림을 끈다. 모듈 앞 원: 흐린 빈 원 = 꺼짐, 초록 빈 원 = 켜짐, 초록 꽉 찬 원 = 스트림 도는 중.
 
-![실제 보드, IMU 스트림, Dark](docs/images/64-board-imu-stream-dark.png)
+IMU 탭: 보드가 보내는 raw 가속도 · 자이로(208 Hz)로 PC 에서 보완 · Mahony 필터를 함께 돌려 주 필터는 3D 상자로, 다른 하나는 유령 상자(노란 선)로 그린다. 오른쪽에 roll · pitch · yaw, yaw 흐름, [Yaw 0] · [자이로 보정] · [필터 다시 시작], α · Kp · Ki. 상자는 마우스로 끌어 돌리고 휠로 확대, 더블클릭으로 되돌린다. 아래는 같은 스트림의 범용 그래프. 자이로 · 온도가 튀는 것은 이 보드의 잡음이다(31 확인 필요).
 
-가상 장치의 IMU 스트림(천천히 기울고 도는 움직임 + 잡음), Light · 한국어.
+![실제 보드, IMU 탭, Dark](docs/images/64-board-imu-panel-dark.png)
 
-![가상 장치, IMU 스트림, Light](docs/images/64-virtual-imu-stream-light.png)
+가상 장치의 IMU 탭(천천히 기울고 도는 움직임 + 잡음), Light.
+
+![가상 장치, IMU 탭, Light](docs/images/64-virtual-imu-panel-light.png)
 
 실제 보드(V261213R32)에 붙어 GUI 안의 터미널로 `imu info` 를 친 모습, Dark (69, 2026-12-13). 보드에 아직 DEV_INFO 가 없어(63) MODULES 는 비어 있다.
 

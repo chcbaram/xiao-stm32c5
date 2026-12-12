@@ -9,5 +9,7 @@ rust-version.workspace = true
 
 # 규칙: std 와 GUI 크레이트에 의존하지 않는다. alloc 까지만.
 # vte: VT 해석기 (alacritty, no_std) — 60 7절
+# libm: no_std 삼각 · 제곱근 (자세 계산, 60 8절)
 [dependencies]
 vte.workspace = true
+libm.workspace = true
