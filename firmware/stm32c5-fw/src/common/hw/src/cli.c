@@ -677,7 +677,11 @@ float cliArgsGetFloat(uint8_t index)
     return 0;
   }
 
+#if defined(HW_CLI_USE_FLOAT) && (HW_CLI_USE_FLOAT == 0)
+  ret = 0;    // 부트로더: strtof 를 빼면 플래시 약 8 KB 가 준다 (41)
+#else
   ret = (float)strtof((const char * ) p_cli->cmd_args.argv[index], (char **)NULL);
+#endif
 
   return ret;
 }

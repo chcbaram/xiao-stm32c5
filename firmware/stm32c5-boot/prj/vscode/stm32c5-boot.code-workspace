@@ -1,0 +1,15 @@
+{
+  "folders": [
+    {
+      "name": "stm32c5-boot",
+      "path": "../../"
+    }
+  ],
+  "settings": {
+    "C_Cpp.autoAddFileAssociations": false,
+    "files.exclude": {
+      "**/.DS_Store": true,
+      "**/prj": true
+    }
+  }
+}

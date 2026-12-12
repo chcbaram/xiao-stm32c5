@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build-configure",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja",
+      "problemMatcher": []
+    },
+    {
+      "label": "build-build",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja && cmake --build build",
+      "problemMatcher": ["$gcc"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "build-clean",
+      "type": "shell",
+      "command": "cmake --build build --target clean",
+      "problemMatcher": []
+    },
+    {
+      "label": "build-rebuild",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja && cmake --build build --clean-first",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      // 빌드 → UF2 만들기 → XIAOC5BOOT 에 복사 (로드맵 20~41)
+      // 드라이브가 없으면 30 초 기다린다: 실행한 뒤 리셋 버튼을 빠르게 두 번 누른다
+      "label": "down-uf2",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja && cmake --build build --target flash-uf2",
+      "problemMatcher": ["$gcc"],
+      "presentation": {
+        "reveal": "always",
+        "focus": true
+      }
+    },
+    {
+      // 빌드 → UF2 파일만 만든다 (build/stm32c5-boot.uf2, 직접 끌어다 복사할 때)
+      "label": "build-uf2",
+      "type": "shell",
+      "command": "cmake -S . -B build -G Ninja && cmake --build build --target uf2",
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+}

@@ -9,12 +9,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault` · `flash` · `qspi`)로 본다 |
+| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). **부트로더 `stm32c5-boot`** (B261212R1, 41.2 KB, RTOS 없음)가 지금 `0x0800_8000` 에 있다 — 42 까지 앱 자리를 같이 쓴다 (41, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault` · `flash` · `qspi`)로 본다 |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
 
-1. **41 부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치. LED · USB CDC · CLI ([40](40-boot-architecture.md) 설계를 따른다)
+1. **42 TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮기고(`mkfwtag.py` · `firm_tag_t`), 부트로더가 TAG 를 검사해 점프. reset 을 부트로더 · 앱이 둘 다 부르는 문제도 정한다 ([41](41-boot-skeleton.md) 6절)
 2. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
@@ -25,7 +25,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | TinyUF2 의 더블탭 표시 값 | **RAM 사용은 쟀다 (22 · 24)**: 맨 앞(`.data` · `.bss`)과 맨 끝 4 B `0x2003_FFFC`(더블탭 표시로 보임). NO_INIT 은 옮겼다. 앱이 표시를 써서 UF2 로 들어가는지(`reset uf2`)는 아직 | 44 |
 | TinyUF2 가 받아 주는 주소 범위 | Seeed 설정은 앱 자리를 488 KB 로 잡는다. 그보다 뒤 주소를 UF2 로 쓸 수 있는지 모른다 | 20 · 42 |
 | ROM USB DFU 로 들어가지는지 | BOOT 버튼 + 리셋이 유일한 최후 복구 길이다. 옵션 바이트(nSWBOOT0)에 따라 핀을 안 볼 수도 있다 | 45 (일찍 확인해도 된다) |
-| 부트로더 크기 | TinyUSB(CDC 두 채널) · QSPI · 플래시 · cmd 가 64 KB 에 드는지 | 41 · 46 |
+| 부트로더 크기 | **41 에서 41.2 KB (65 %)** — `-Os` + CLI `strtof` 빼기. cmd · 옮기기를 넣고도 드는지 | 46 |
 | 워치독과 TinyUF2 | IWDG 는 리셋으로 꺼지지 않는다. TinyUF2 가 갱신하지 않으면 UF2 복구가 막힌다 | 47 |
 | 같은 뱅크에서 실행하며 플래시 쓰기 | **25 에서 잼**: 뱅크 1 페이지 지우기 동안 인터럽트가 2.1 ms 멈춘다(뱅크 2 는 안 멈춤). 부트로더가 USB 로 받으며 지울 때 견디는지는 43 | 43 |
 
@@ -59,7 +59,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 |---|---|---|
 | [10-dev-environment](10-dev-environment.md) | 도구, 제조사 도구를 빼는 방법, **디버거 없이 디버깅하기** | ✅ |
 | [11-sdk-vendoring](11-sdk-vendoring.md) | NUCLEO-C5A3ZG 에서 가져올 라이브러리와 고정 방식 | ✅ HAL2 · CMSIS (20) |
-| [12-project-skeleton](12-project-skeleton.md) | 디렉터리, 계층 규칙, 빌드 타깃, 부트로더와 앱이 코드를 나누는 방식 | 앱 ✅ (20) · 부트로더 계획 |
+| [12-project-skeleton](12-project-skeleton.md) | 디렉터리, 계층 규칙, 빌드 타깃, 부트로더와 앱이 코드를 나누는 방식 | 앱 ✅ (20) · 부트로더 ✅ (41) |
 
 ### 로드맵
 
@@ -74,8 +74,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [26](26-freertos.md) | **FreeRTOS** — NUCLEO 와 같은 구성(V10.3.1, CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4 64 KB, SysTick 공유). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈, 치명 오류는 LED 10 Hz. **앱에만**. 두 스레드 신호로 LED 확인 | ✅ 2026-12-12 |
 | [30](30-qspi.md) | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA (`85 20 18`, 공장 출하 비어 있음 · QE 0). QE 휘발성 켜기, 4 선 72 MHz. 지우기 4 KB 50 ms · 64 KB 120 ms, 쓰기 677 KB/s, 메모리 맵 읽기 35 MB/s | ✅ 2026-12-12 |
 | [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션(내장 · 외부), TAG, **상태 기록**, 머무는 조건, 점프 절차, 외부 플래시 업데이트 · 되돌리기 | 설계 |
-| 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치 (VSCode `down-uf2` 태스크). LED · USB CDC · CLI | 다음 |
-| 42 | **TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮김, `mkfwtag.py`, `firm_tag_t` · `firm_ver_t` | 예정 |
+| [41](41-boot-skeleton.md) | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치. RTOS 없이 한 루프, LED 200 ms · USB CDC × 2 · CLI · 로그 · reset · 플래시 · QSPI. 앱 드라이버를 경로로 가져옴(앱 쪽은 RTOS 없이도 컴파일되게). `-Os` + `strtof` 빼기로 41.2 KB. 포트 이름은 앱과 같다 | ✅ 2026-12-12 |
+| 42 | **TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮김, `mkfwtag.py`, `firm_tag_t` · `firm_ver_t` | 다음 |
 | 43 | **USB 직접 다운로드 (예비 경로)** — cmd 패킷 + `download.py`. 앱 → `FW_UPDATE` → 부트로더가 받아 내장 플래시에 → TAG → 점프. 외부 플래시 · 앱이 망가졌을 때 쓴다. **VSCode `down-cdc` 태스크** — 부트로더를 거쳐 기록, 리셋 두 번 없이 ([12](12-project-skeleton.md) 3절) | 예정 |
 | 44 | **진입 경로 정리** — 앱 `reset boot` · `reset uf2`, 1200 bps 터치, TinyUF2 더블탭과의 관계 | 예정 |
 | 45 | **복구 시험** — 앱 깨기 · 부트로더 깨기 · ROM USB DFU (BOOT + 리셋, `dfu-util`) | 예정 |

@@ -114,7 +114,9 @@ void cliHwinfo(cli_args_t *args)
   cliPrintf("Reset     : %s (RSR 0x%08X, at handoff)\n", rsrStr(handoff.rcc_rsr, rsr_buf, sizeof(rsr_buf)), (int)handoff.rcc_rsr);
   cliPrintf("BootCount : %d (handoff NO_INIT)\n", (int)handoff.boot_count);
   cliPrintf("Uptime    : %d ms\n", (int)millis());
+#ifdef _USE_HW_RTOS
   cliPrintf("Heap      : %d / %d bytes free\n", (int)xPortGetFreeHeapSize(), configTOTAL_HEAP_SIZE);
+#endif
 }
 
 void cliHandoff(cli_args_t *args)

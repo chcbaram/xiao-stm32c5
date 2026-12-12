@@ -22,8 +22,20 @@
  *   LOG 패킷: 02 FD | TYPE 0x03 | CMD 0x0000 | ERR 0x0000 | LEN u16 | 글자 | CHECKSUM
  */
 
+// RTOS 가 없으면(부트로더, 41) 한 루프에서만 부르므로 잠그지 않는다
+#ifdef _USE_HW_RTOS
 #define lock()      xSemaphoreTake(mutex_lock, portMAX_DELAY);
 #define unLock()    xSemaphoreGive(mutex_lock);
+#define sendLock()  xSemaphoreTake(mutex_send, portMAX_DELAY);
+#define sendUnLock() xSemaphoreGive(mutex_send);
+#define wakeGive()  xSemaphoreGive(sem_wake);
+#else
+#define lock()
+#define unLock()
+#define sendLock()
+#define sendUnLock()
+#define wakeGive()
+#endif
 
 #define LOG_PKT_TYPE        0x03
 #define LOG_PKT_DATA_MAX    256
@@ -60,9 +72,11 @@ static uint32_t log_baud = 115200;
 static char print_buf[256];
 static uint8_t pkt_buf[9 + LOG_PKT_DATA_MAX + 1];
 
+#ifdef _USE_HW_RTOS
 static SemaphoreHandle_t mutex_lock;
 static SemaphoreHandle_t mutex_send;
 static SemaphoreHandle_t sem_wake;     // logPrintf → 로그 스레드 깨우기
+#endif
 
 
 #if CLI_USE(HW_LOG)
@@ -74,9 +88,11 @@ static void cliCmd(cli_args_t *args);
 
 bool logInit(void)
 {
+#ifdef _USE_HW_RTOS
   mutex_lock = xSemaphoreCreateMutex();
   mutex_send = xSemaphoreCreateMutex();
   sem_wake   = xSemaphoreCreateBinary();
+#endif
 
   log_buf_boot.line_index     = 0;
   log_buf_boot.buf_length     = 0;
@@ -221,14 +237,19 @@ void logPrintf(const char *fmt, ...)
 
   if (len > 0 && is_enable)
   {
-    xSemaphoreGive(sem_wake);
+    wakeGive();
   }
 }
 
 bool logWait(uint32_t timeout_ms)
 {
   if (is_init != true) return false;
+#ifdef _USE_HW_RTOS
   return xSemaphoreTake(sem_wake, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+#else
+  (void)timeout_ms;
+  return true;
+#endif
 }
 
 static uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length)
@@ -270,7 +291,7 @@ bool logUpdate(void)
     uartFlush(log_ch);   // 22 에서는 CDC 1 로 받는 것이 없다 (63 에서 cmd 가 받는다)
   }
 
-  xSemaphoreTake(mutex_send, portMAX_DELAY);
+  sendLock();
   while (1)
   {
     if (cdcIsConnect(HW_CDC_CH_DATA) != true) break;   // 닫혀 있으면 pend 에 그대로 둔다
@@ -290,7 +311,7 @@ bool logUpdate(void)
     uartWrite(log_ch, pkt_buf, pkt_len);
     pkt_cnt++;
   }
-  xSemaphoreGive(mutex_send);
+  sendUnLock();
 
   return true;
 }
