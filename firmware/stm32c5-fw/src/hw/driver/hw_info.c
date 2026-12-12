@@ -3,6 +3,7 @@
 
 #ifdef _USE_HW_HW_INFO
 #include "cli.h"
+#include "swtimer.h"
 
 
 /*
@@ -13,6 +14,7 @@
  *   clock         클럭 상태 (21)
  *   ram fill      남는 RAM 에 무늬를 채운다 → 리셋 → ram check
  *   ram check     바뀐 범위를 찍는다 = TinyUF2 가 쓰는 RAM (02 4절)
+ *   swtimer       1 ms swtimer 가 millis 와 같은 빠르기로 도는지, 주기 콜백 횟수 (23)
  *
  * 최근 프로젝트(NUCLEO · FRDM)처럼 모듈이 아니라 hw 드라이버에 둔다. reset 명령은 24(reset.c).
  */
@@ -22,6 +24,9 @@ static void cliHwinfo(cli_args_t *args);
 static void cliHandoff(cli_args_t *args);
 static void cliClock(cli_args_t *args);
 static void cliRam(cli_args_t *args);
+#ifdef _USE_HW_SWTIMER
+static void cliSwtimer(cli_args_t *args);
+#endif
 
 
 extern uint32_t _enoinit;
@@ -54,6 +59,9 @@ bool hwInfoInit(void)
   cliAdd("handoff", cliHandoff);
   cliAdd("clock",   cliClock);
   cliAdd("ram",     cliRam);
+#ifdef _USE_HW_SWTIMER
+  cliAdd("swtimer", cliSwtimer);
+#endif
 #endif
   return true;
 }
@@ -266,5 +274,47 @@ void cliRam(cli_args_t *args)
     cliPrintf("ram check\n");
   }
 }
+
+#ifdef _USE_HW_SWTIMER
+static volatile uint32_t swtimer_test_cnt = 0;
+
+static void swtimerTestFunc(void *arg)
+{
+  (void)arg;
+  swtimer_test_cnt++;     // ISR 문맥 (틱 훅)
+}
+
+void cliSwtimer(cli_args_t *args)
+{
+  static swtimer_handle_t h = -1;
+  uint32_t cnt_begin, ms_begin, cnt_end, ms_end;
+
+  (void)args;
+
+  if (h < 0)
+  {
+    h = swtimerGetHandle();
+    if (h < 0)
+    {
+      cliPrintf("no free swtimer handle\n");
+      return;
+    }
+    swtimerSet(h, 100, LOOP_TIME, swtimerTestFunc, NULL);
+  }
+
+  swtimer_test_cnt = 0;
+  swtimerStart(h);
+  cnt_begin = swtimerGetCounter();
+  ms_begin  = millis();
+  delay(1000);
+  cnt_end = swtimerGetCounter();
+  ms_end  = millis();
+  swtimerStop(h);
+
+  cliPrintf("handle      : %d\n", (int)h);
+  cliPrintf("counter     : %d ticks in %d ms (expect same)\n", (int)(cnt_end - cnt_begin), (int)(ms_end - ms_begin));
+  cliPrintf("100ms loop  : %d calls in 1 s (expect 10)\n", (int)swtimer_test_cnt);
+}
+#endif
 
 #endif

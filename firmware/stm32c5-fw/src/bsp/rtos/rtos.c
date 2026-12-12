@@ -51,3 +51,12 @@ static void fatalBlink(void)
     }
   }
 }
+
+
+/*
+ * swtimer 를 쓰지 않을 때의 빈 함수. common/hw/src/swtimer.c 가 있으면 그것이 대신한다 (23)
+ */
+__attribute__((weak)) void swtimerISR(void)
+{
+}
+

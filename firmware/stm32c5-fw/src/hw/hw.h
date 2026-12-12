@@ -9,6 +9,8 @@ extern "C" {
 
 
 #include "led.h"
+#include "button.h"
+#include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"
 #include "cli.h"

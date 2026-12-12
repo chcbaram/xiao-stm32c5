@@ -81,7 +81,7 @@ SWD 는 테스트 패드뿐이다. 디버거를 쓰려면 TP1 · TP11 · TP2(GND
 
 - **BOOT 버튼은 누르면 High 다.** 리셋 때 BOOT0 = 1 이면 ROM 부트로더로 간다(AN2606 Pattern19, [03](03-boot-chain.md) 4절). 평소에는 0 이라 플래시(TinyUF2)로 부팅한다.
 - 부팅한 뒤에는 PH2 를 GPIO 입력으로 읽어 **사용자 버튼**으로 쓴다(로드맵 23). 상품 페이지의 "User button" 은 따로 없다. 회로도의 버튼은 K1 · K2 둘뿐이다.
-- Seeed Zephyr DTS 주석에는 BOOT 버튼이 "active-low, 풀업" 이라고 적혀 있다. 회로도와 반대다. **회로도를 따른다.** 23 에서 실제로 읽어 확인한다.
+- Seeed Zephyr DTS 주석에는 BOOT 버튼이 "active-low, 풀업" 이라고 적혀 있다. 회로도와 반대다. **회로도가 맞다** — 23 에서 읽어 누르면 High 임을 확인했다.
 
 ## 4. 전원
 
@@ -104,7 +104,7 @@ SWD 는 테스트 패드뿐이다. 디버거를 쓰려면 TP1 · TP11 · TP2(GND
 
 ## 확인 필요
 
-- [ ] BOOT 버튼(PH2)이 정말 누르면 High 인지 — 23 에서 GPIO 로 읽는다
+- [x] BOOT 버튼(PH2)이 정말 누르면 High 인지 — **High 다** (23, `button event`, 2026-12-12). 회로도가 맞고 Zephyr DTS 주석이 틀렸다
 - [ ] TP 패드가 보드 앞면인지 뒷면인지 — 디버거를 붙일 때만 필요하다
 - [x] USB 48 MHz 를 HSE 에서 바로 받을 수 있는지 — 된다. C5 의 CK48 원천은 PSIDIV3 · HSIDIV3 · HSE (HAL `hal_rcc_ck48_clk_src_t`). HSE 발진 확인 (21). USB 로 실제 동작은 22
 - [ ] 7 핀 헤더 두 개는 D0~D6 · D7~D10 + 전원 줄로 보인다(U10 `XIAO-Add-On-PRO`). 납땜 전이라 확인하지 않았다

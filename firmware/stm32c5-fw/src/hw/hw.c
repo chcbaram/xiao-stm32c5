@@ -16,11 +16,14 @@ volatile const firm_ver_t firm_ver __attribute__((section(".version"))) =
 
 bool hwInit(void)
 {
-  threadInit();
-  uartInit();
+  // 드라이버마다 init 에서 cliAdd() · logPrintf() 를 부르므로 cli · log 를 맨 앞에 (NUCLEO · FRDM 과 같다)
   cliInit();
   logInit();
+  threadInit();
+  swtimerInit();
+  uartInit();
   ledInit();
+  buttonInit();     // threadCreate() 를 쓰므로 threadInit() 뒤
   hwInfoInit();
 
   logPrintf("\n\n[ Firmware Begin... ]\n");

@@ -4,9 +4,10 @@
 
 
 #include "bsp.h"
+#include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R6"
+#define _DEF_FIRMWATRE_VERSION    "V261212R9"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 
@@ -29,12 +30,29 @@
 /* 로그는 다른 일을 밀어내지 않게 낮게 둔다. 쌓아 두었다가 한가할 때 보낸다 */
 #define _HW_DEF_THREAD_LOG_PRI          osPriorityBelowNormal
 #define _HW_DEF_THREAD_LOG_STACK        (1536)
+#define _HW_DEF_THREAD_BUTTON_PRI       osPriorityNormal
+#define _HW_DEF_THREAD_BUTTON_STACK     (1*1024)
 
 
 #define _USE_HW_HW_INFO
 
 #define _USE_HW_LED
 #define      HW_LED_MAX_CH          1     // USER_LED (PB12, active-low)
+
+//-- 버튼 · swtimer (23)
+//
+#define _USE_HW_BUTTON
+#define      HW_BUTTON_MAX_CH       1
+
+typedef enum
+{
+  BTN_USER,               // K2 BOOT (PH2-BOOT0), 누르면 High
+
+  BUTTON_PIN_MAX
+} ButtonPinName_t;
+
+#define _USE_HW_SWTIMER
+#define      HW_SWTIMER_MAX_CH      8
 
 
 //-- USB 컴포짓 CDC × 2 (22)
@@ -74,6 +92,7 @@
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            0
 #define _USE_CLI_HW_MODULE          1
+#define _USE_CLI_HW_BUTTON          1
 
 
 #endif

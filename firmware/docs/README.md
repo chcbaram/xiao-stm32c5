@@ -9,14 +9,13 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram`)로 본다 |
+| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button`)로 본다 |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 가 RAM `0x2000_0000` ~ `0x2000_2000` 을 덮는다** (22, 2026-12-12) |
 
 ### 다음 작업
 
-1. **23 버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer
-2. **24 reset · 폴트 기록** — 먼저 **NO_INIT 을 RAM 위쪽으로 옮긴다** (TinyUF2 가 `0x2000_0000` ~ `0x2000_2000` 을 덮는다, [22](22-usb-cli-log.md) 2절). TinyUF2 가 RSR 을 지우므로 리셋 원인은 다른 길로 남긴다
-3. 이후는 아래 로드맵 순서대로
+1. **24 reset · 폴트 기록** — 먼저 **NO_INIT 을 RAM 위쪽으로 옮긴다** (TinyUF2 가 `0x2000_0000` ~ `0x2000_2000` 을 덮는다, [22](22-usb-cli-log.md) 2절). TinyUF2 가 RSR 을 지우므로 리셋 원인은 다른 길로 남긴다
+2. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
 
@@ -69,8 +68,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [20](20-led-blink-uf2.md) | **LED 점멸 (UF2)** — `stm32c5-fw` 뼈대, `0x0800_8000` 링크, `mkuf2.py`, TinyUF2 가 넘겨줄 때의 상태 기록(`handoff`) | ✅ 2026-12-12 |
 | [21](21-clock.md) | **클럭** — HSIS 144 MHz (NUCLEO 와 같다), **USB 48 MHz = HSE 48 MHz 크리스털**(안 뜨면 HSIDIV3), LSE 32.768 kHz (기다리지 않고 켠다). LED 점멸 횟수로 확인 | ✅ 2026-12-12 |
 | [22](22-usb-cli-log.md) | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB 0.21 (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**, 일련번호 = 칩 UID. usb · log · cli 스레드, 확인용 CLI(`hw_info.c`), `tools/cdc_log.py`. `handoff` 읽기, **TinyUF2 RAM 사용 측정**, 처리량 935 KB/s. 모듈 파일 이름 `_task` → `_thread` | ✅ 2026-12-12 |
-| 23 | **버튼 · swtimer** — BOOT 버튼(PH2)을 사용자 버튼으로, 1 ms swtimer | 다음 |
-| 24 | **reset · 폴트 기록** — **NO_INIT 을 RAM 위쪽으로 옮기기**(22 측정), 리셋 원인(TinyUF2 가 RSR 을 지우므로 다른 길로), HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력, CLI `reset` | 예정 |
+| [23](23-button-swtimer.md) | **버튼 · swtimer** — BOOT 버튼(PH2, 누르면 High)을 사용자 버튼으로, 1 ms swtimer(FreeRTOS 틱 훅). CLI `button` · `swtimer` | ✅ 2026-12-12 |
+| 24 | **reset · 폴트 기록** — **NO_INIT 을 RAM 위쪽으로 옮기기**(22 측정), 리셋 원인(TinyUF2 가 RSR 을 지우므로 다른 길로), HardFault 레지스터를 NO_INIT 에 남겨 다음 부팅에 출력, CLI `reset` | 다음 |
 | 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 예정 |
 | [26](26-freertos.md) | **FreeRTOS** — NUCLEO 와 같은 구성(V10.3.1, CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4 64 KB, SysTick 공유). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈, 치명 오류는 LED 10 Hz. **앱에만**. 두 스레드 신호로 LED 확인 | ✅ 2026-12-12 |
 | 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |
@@ -100,6 +99,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 68 | **외부 제어 `ctl`** — 떠 있는 GUI 를 스크립트 · Claude 가 다룬다 (보드 시험 자동화), `ctl cli` | 예정 |
 | 69 | **GUI CLI 터미널** — CDC 0 을 GUI 안에서. VT100 해석(`vte`) + 우리 화면 모델, baram-term 과 같은 키 매핑, 스크롤백 · 선택 · 복사 · 강조 · 다시 연결. 별도 시리얼 터미널이 필요 없다 | 예정 |
 | ~~90~~ | TinyUF2 교체 · 쓰기 보호(WRP) | **보류** — 복구 수단을 줄인다. 45 결과를 보고 다시 정한다 |
+| ~~91~~ | USB HID (QMK VIA 처럼 raw HID 로 IMU 등) | **보류** (2026-12-12 검토) — FS 인터럽트 EP 하나가 최대 64 KB/s 라 IMU 최대 ODR 에 모자라고, 프로토콜이 두 길로 갈라진다. 이점은 지연 보장 · 포트 이름 문제 없음 · WebHID. IMU 는 CDC 1 STREAM 으로 간다. 61 패킷은 전송 길에 기대지 않게 두어 나중에 64 B 리포트로 잘라 실을 수 있게 한다. 쓸모가 크다면 표준 HID(에어마우스 · 게임패드)를 64 뒤 별도 단계로 |
 
 ### 순서 근거
 

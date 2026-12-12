@@ -48,6 +48,8 @@ uint32_t       osCPU_IdleStartTime = 0;
 uint32_t       osCPU_IdleSpentTime = 0;
 uint32_t       osCPU_TotalIdleTime = 0;
 
+void swtimerISR(void);
+
 /* Private functions ---------------------------------------------------------*/
 /**
   * @brief  Application Idle Hook
@@ -71,6 +73,10 @@ void vApplicationIdleHook(void)
 void vApplicationTickHook (void)
 {
   static int tick = 0;
+
+  // swtimer 1 ms (FRDM 과 같은 방식: 틱 = 1 ms, ISR 문맥). 23
+  // bsp 는 hw_def.h 를 보지 않으므로 무조건 부른다. swtimer 를 안 쓰면 rtos.c 의 약한 빈 함수가 불린다
+  swtimerISR();
 
   if(tick ++ > CALCULATION_PERIOD)
   {
