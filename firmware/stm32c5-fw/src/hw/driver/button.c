@@ -61,7 +61,7 @@ typedef struct
 
 
 #if CLI_USE(HW_BUTTON)
-static void cliButton(cli_args_t *args);
+static void cliCmdButton(cli_args_t *args);
 #endif
 static void buttonThread(void const *arg);
 static void buttonUpdate(void);
@@ -143,7 +143,7 @@ bool buttonInit(void)
   logPrintf("[%s] buttonInit()\n", ret ? "OK":"E_");
 
 #if CLI_USE(HW_BUTTON)
-  cliAdd("button", cliButton);
+  cliAdd("button", cliCmdButton);
 #endif
 
   return ret;
@@ -541,7 +541,7 @@ uint32_t buttonInputGetReleasedTime(button_input_t *p_in, uint8_t ch)
 
 
 #if CLI_USE(HW_BUTTON)
-void cliButton(cli_args_t *args)
+void cliCmdButton(cli_args_t *args)
 {
   bool ret = false;
 

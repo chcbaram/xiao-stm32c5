@@ -39,7 +39,7 @@ extern uint32_t _fw_flash_end;
 
 
 #if CLI_USE(HW_FLASH)
-static void cliFlash(cli_args_t *args);
+static void cliCmdFlash(cli_args_t *args);
 #endif
 static bool flashInPage(uint32_t page_num, uint32_t addr, uint32_t length);
 static bool flashIsUserAddr(uint32_t addr, uint32_t length);
@@ -77,7 +77,7 @@ bool flashInit(void)
   logPrintf("[%s] flashInit()\n", ret ? "OK":"E_");
 
 #if CLI_USE(HW_FLASH)
-  cliAdd("flash", cliFlash);
+  cliAdd("flash", cliCmdFlash);
 #endif
   return ret;
 }
@@ -420,7 +420,7 @@ static void flashBench(uint32_t addr)
             (int)cycleToUs(gap_idle), (int)cycleToUs(gap_erase), (int)cycleToUs(gap_write));
 }
 
-void cliFlash(cli_args_t *args)
+void cliCmdFlash(cli_args_t *args)
 {
   bool ret = false;
   uint32_t addr;

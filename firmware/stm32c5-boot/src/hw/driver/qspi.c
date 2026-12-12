@@ -58,7 +58,7 @@ static uint32_t prescaler = QSPI_PRESCALER_DEF;
 static hal_xspi_handle_t hxspi;
 
 #if CLI_USE(HW_QSPI)
-static void cliQspi(cli_args_t *args);
+static void cliCmdQspi(cli_args_t *args);
 #endif
 
 static void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst);
@@ -118,14 +118,14 @@ bool qspiInit(void)
             (int)(HAL_RCC_GetHCLKFreq() / (prescaler + 1) / 1000000U));
 
 #if CLI_USE(HW_QSPI)
-  cliAdd("qspi", cliQspi);
+  cliAdd("qspi", cliCmdQspi);
 #endif
   return true;
 
 fail:
   logPrintf("[E_] qspiInit() id 0x%02X 0x%02X 0x%02X\n", id[0], id[1], id[2]);
 #if CLI_USE(HW_QSPI)
-  cliAdd("qspi", cliQspi);
+  cliAdd("qspi", cliCmdQspi);
 #endif
   return false;
 }
@@ -680,7 +680,7 @@ static void printSfdp(void)
             (int)((dw[2] >> 24) & 0xFF), (int)((dw[2] >> 16) & 0x1F));
 }
 
-static void cliQspi(cli_args_t *args)
+static void cliCmdQspi(cli_args_t *args)
 {
   bool ret = false;
   uint32_t addr, length;

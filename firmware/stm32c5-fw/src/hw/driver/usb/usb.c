@@ -7,7 +7,7 @@
 
 
 #if CLI_USE(HW_USB)
-static void cliCmd(cli_args_t *args);
+static void cliCmdUsb(cli_args_t *args);
 #endif
 
 static bool is_init = false;
@@ -44,7 +44,7 @@ bool usbInit(void)
   logPrintf("     CK48      : %s\n", bspGetClock()->ck48_src == HAL_RCC_CK48_CLK_SRC_HSE ? "HSE" : "HSIDIV3");
 
 #if CLI_USE(HW_USB)
-  cliAdd("usb", cliCmd);
+  cliAdd("usb", cliCmdUsb);
 #endif
   is_init = ret;
   return ret;
@@ -96,7 +96,7 @@ size_t usbGetSerial(uint16_t desc_str1[], size_t max_chars)
 
 
 #if CLI_USE(HW_USB)
-void cliCmd(cli_args_t *args)
+void cliCmdUsb(cli_args_t *args)
 {
   bool ret = false;
 

@@ -12,7 +12,7 @@ typedef struct
 
 
 #if CLI_USE(HW_MODULE)
-static void cliModule(cli_args_t *args);
+static void cliCmdModule(cli_args_t *args);
 #endif
 
 static bool moduleBegin(void);
@@ -44,7 +44,7 @@ bool moduleInit(void)
   }
 
 #if CLI_USE(HW_MODULE)
-  cliAdd("module", cliModule);
+  cliAdd("module", cliCmdModule);
 #endif
 
   return ret;
@@ -112,7 +112,7 @@ bool moduleBegin(void)
 
 
 #if CLI_USE(HW_MODULE)
-void cliModule(cli_args_t *args)
+void cliCmdModule(cli_args_t *args)
 {
   bool ret = false;
 

@@ -20,12 +20,12 @@
  */
 
 
-static void cliHwinfo(cli_args_t *args);
-static void cliHandoff(cli_args_t *args);
-static void cliClock(cli_args_t *args);
-static void cliRam(cli_args_t *args);
+static void cliCmdHwinfo(cli_args_t *args);
+static void cliCmdHandoff(cli_args_t *args);
+static void cliCmdClock(cli_args_t *args);
+static void cliCmdRam(cli_args_t *args);
 #ifdef _USE_HW_SWTIMER
-static void cliSwtimer(cli_args_t *args);
+static void cliCmdSwtimer(cli_args_t *args);
 #endif
 
 
@@ -58,12 +58,12 @@ static volatile ram_test_t ram_test __attribute__((section(".noinit")));
 bool hwInfoInit(void)
 {
 #ifdef _USE_HW_CLI
-  cliAdd("hwinfo",  cliHwinfo);
-  cliAdd("handoff", cliHandoff);
-  cliAdd("clock",   cliClock);
-  cliAdd("ram",     cliRam);
+  cliAdd("hwinfo",  cliCmdHwinfo);
+  cliAdd("handoff", cliCmdHandoff);
+  cliAdd("clock",   cliCmdClock);
+  cliAdd("ram",     cliCmdRam);
 #ifdef _USE_HW_SWTIMER
-  cliAdd("swtimer", cliSwtimer);
+  cliAdd("swtimer", cliCmdSwtimer);
 #endif
 #endif
   return true;
@@ -93,7 +93,7 @@ static const char *swsStr(uint32_t cfgr1)
   }
 }
 
-void cliHwinfo(cli_args_t *args)
+void cliCmdHwinfo(cli_args_t *args)
 {
   (void)args;
   uint32_t uid[3];
@@ -119,7 +119,7 @@ void cliHwinfo(cli_args_t *args)
 #endif
 }
 
-void cliHandoff(cli_args_t *args)
+void cliCmdHandoff(cli_args_t *args)
 {
   (void)args;
   char rsr_buf[48];
@@ -166,7 +166,7 @@ void cliHandoff(cli_args_t *args)
   cliPrintf("USB BCDR     : 0x%08X\n", (int)handoff.usb_bcdr);
 }
 
-void cliClock(cli_args_t *args)
+void cliCmdClock(cli_args_t *args)
 {
   (void)args;
   const bsp_clock_t *clk = bspGetClock();
@@ -205,7 +205,7 @@ static uint32_t ramPattern(uint32_t addr)
   return 0xA5000000U ^ addr ^ (addr << 7);
 }
 
-void cliRam(cli_args_t *args)
+void cliCmdRam(cli_args_t *args)
 {
   bool ret = false;
 
@@ -292,7 +292,7 @@ static void swtimerTestFunc(void *arg)
   swtimer_test_cnt++;     // ISR 문맥 (틱 훅)
 }
 
-void cliSwtimer(cli_args_t *args)
+void cliCmdSwtimer(cli_args_t *args)
 {
   static swtimer_handle_t h = -1;
   uint32_t cnt_begin, ms_begin, cnt_end, ms_end;

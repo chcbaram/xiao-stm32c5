@@ -28,6 +28,7 @@
 | 초기화 | 공개 `<이름>Init()` 을 `hwInit()` 이 순서대로 부른다 | `hw.c` |
 | 배치 | static 프로토타입 → **공개 함수** → static 내부 함수 → CLI (사용자 요청, 2026-12-12) | `qspi.c` |
 | 초기화 로그 | `[OK] <이름>Init()` / `[E_] <이름>Init() …`, 아래 줄에 들여 써서 세부 | `[OK] qspiInit()` |
+| 묶음 폴더 | 여러 파일로 된 드라이버나 한 갈래의 것은 폴더로 묶어 소속을 드러낸다. 헤더도 그 폴더에 두고 폴더째 include | `hw/driver/usb/usb.h` (`"usb/usb.h"`), `common/hw/include/osal/thread.h` (`"osal/thread.h"`) |
 
 ## 3. ap 모듈
 
@@ -85,18 +86,30 @@
 - 기본으로 쓰지 않는 까닭: 쓰지 않는 함수도 `--gc-sections` 로 지워지지 않는다(부트로더 64 KB), `grep` · 정의로 가기가 구현을 못 따라간다, 빈 칸을 부르면 PC 0 HardFault 라 디버거 없이 찾기 어렵다.
 - `cli_gui.c` 는 가져온 공용 코드라 `const` 가 아닌 채로 둔다(예외).
 
-## 4. include
+## 4. CLI 명령 함수
 
-| 무엇 | 쓰는 법 | 예 |
+| 규칙 | 예 |
+|---|---|
+| `cliCmd` + 명령 이름 (첫 글자만 대문자), static, 파일 맨 끝 | `cliAdd("qspi", cliCmdQspi)` · `cliAdd("hwinfo", cliCmdHwinfo)` · `cliAdd("md", cliCmdMd)` |
+| 한 파일에 명령이 여럿이면 명령마다 하나 | `hw_info.c`: `cliCmdHwinfo` · `cliCmdHandoff` · `cliCmdClock` · `cliCmdRam` · `cliCmdSwtimer` |
+
+- 예전 이름 `cliQspi` · `cliCmd` 는 cli 모듈의 접두어 `cli` 와 겹쳤다 — `thread` 명령의 `cliThread` 가 cli 모듈의 스레드 본체 `cliThread` 와 같은 이름이었고, `module` 명령의 `cliModule` 이 `cliModuleInit` 과 헷갈렸다. `cliCmd` 는 어떤 모듈 · 드라이버 접두어와도 겹치지 않는다(2026-12-12 바꿈).
+
+## 5. include
+
+**include 줄 = 파일 위치.** 줄에 적힌 경로가 include 경로 하나에서만 맞아야 한다. 폴더가 붙었다고 계층이 정해지지는 않는다 — 폴더는 소속을 드러내려고 붙인다(사용자, 2026-12-12).
+
+| include 경로 (뿌리) | 들어 있는 것 | 예 |
 |---|---|---|
-| hw 드라이버 · common 헤더 | **경로 없이** | `#include "log.h"` · `#include "qspi.h"` |
-| ap 모듈의 공개 헤더 | **`ap/modules` 기준 경로** — include 줄 = 파일 위치 | `#include "boot/boot.h"` · `#include "common/event/event.h"` |
-| 모듈 공통 | `module.h` (모듈 `.c` 의 첫 줄) | |
+| `common/hw/include` | hw 드라이버 공개 헤더, 묶음은 폴더째 | `"log.h"` · `"qspi.h"` · `"osal/thread.h"` |
+| `hw/driver` | 폴더로 묶인 드라이버 | `"usb/usb.h"` |
+| `common` · `common/core` | 칩과 무관한 코드 | `"def.h"` · `"qbuffer.h"` |
+| `ap/modules` | 모듈 공개 헤더, 묶음 폴더까지 전부 | `"boot/boot.h"` · `"common/event/event.h"` · `"module.h"` |
 
-- 경로가 붙으면 ap 모듈, 없으면 hw 다.
-- include 경로에는 `ap/modules` 하나만 둔다. **묶음 폴더(`ap/modules/common` 등)는 넣지 않는다** — `"event/event.h"` 가 `ap/modules/event` 인지 `ap/modules/common/event` 인지 갈리고, 묶음이 늘 때마다 경로를 더해야 한다(5절 검토).
+- 모듈 헤더는 늘 `ap/modules` 부터 적는다. 묶음 폴더(`ap/modules/common` 등)는 include 경로에 넣지 않는다(6절 검토).
+- 뿌리가 여럿이므로 겹치지 않게 한다: `ap/modules` 바로 아래에 hw 쪽 폴더 이름(`usb` · `osal`)과 같은 폴더를 만들지 않는다. 겹치면 경로 순서가 몰래 정한다.
 
-## 5. 검토 (2026-12-12)
+## 6. 검토 (2026-12-12)
 
 ### 일관성
 
@@ -116,10 +129,10 @@
 
 예측 가능성을 첫째로 두므로 "줄만 보고 위치를 안다" 를 택했다.
 
-### 아직 규칙과 어긋나는 곳 — 정해야 한다
+### 규칙과 어긋났던 곳 — 고친 것 · 남긴 것
 
-| 곳 | 지금 | 어긋나는 점 | 제안 |
-|---|---|---|---|
-| CLI 명령 함수 이름 | `cliFlash` · `cliQspi` · `cliReset` … 11 곳, `cliCmd` 2 곳(`log.c` · `usb.c`) | 두 모양이 섞였다. 또 **`thread` 명령의 `cliThread`(`osal/thread.c`)가 cli 모듈의 스레드 본체 `cliThread` 와 같은 이름**이고, `module` 명령의 `cliModule` 이 `cliModuleInit` 과 헷갈린다 — cli 모듈의 접두어 `cli` 와 CLI 명령 함수의 접두어 `cli` 가 겹친다 | CLI 명령 함수는 `cliCmd` + 명령 이름(`cliCmdFlash` · `cliCmdThread` · `cliCmdModule`). 모듈 · 드라이버 접두어와 겹치지 않는다 |
-| hw 헤더 위치 | `usb.h` 는 `hw/driver/usb/usb.h`(`"usb/usb.h"`), `thread.h` 는 `common/hw/include/osal/thread.h`(`"osal/thread.h"`) | hw 헤더인데 경로가 붙는다 — "경로가 붙으면 ap 모듈" 과 어긋난다 | `common/hw/include/usb.h` · `common/hw/include/thread.h` 로 옮겨 `"usb.h"` · `"thread.h"` |
-| `cli_gui` | `cliGui()` 가 `const` 아닌 구조체 | 3절과 다르다 | 가져온 공용 코드라 예외로 둔다 |
+| 곳 | 결정 |
+|---|---|
+| CLI 명령 함수 이름이 `cliQspi` 모양 11 곳 · `cliCmd` 2 곳으로 섞였고, `cliThread` 가 두 개였다 | **`cliCmd` + 명령 이름으로 통일** (앱 · 부트로더, 2026-12-12). 4절 |
+| hw 헤더 `"usb/usb.h"` · `"osal/thread.h"` 에 폴더가 붙는다 | **그대로 둔다** — 소속을 드러내려고 묶은 것이다(사용자). "폴더가 붙으면 ap" 로 정하지 않고 "include 줄 = 파일 위치" 로 정했다. 5절 |
+| `cliGui()` 가 `const` 아닌 구조체 | 가져온 공용 코드라 예외로 둔다 |

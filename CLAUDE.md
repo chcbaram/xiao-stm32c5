@@ -33,7 +33,8 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 이름 규칙 ([13](firmware/docs/13-coding-rules.md) 코드 규칙, 사용자 결정 2026-12-12 — 목표는 **일관되고 예측 가능한 코드**):
   - 파일: 폴더 이름 = 파일 이름 (`common/log/log.c`). 스레드인지 update 인지는 파일 이름에 넣지 않는다.
   - 함수: 모두 모듈 이름으로 시작. `.init` = `xxxModuleInit`, `.update` = `xxxModuleUpdate`, 스레드 본체 = `xxxThread`, 공개 함수 = `xxx` + 동작 (`bootVerifyFirm`, `Module` 은 넣지 않는다). 공개 `xxxInit()` 은 만들지 않는다. `task` 는 쓰지 않는다.
-  - 공개 헤더: 모듈 폴더에 같은 이름(`boot/boot.h`), include 는 `ap/modules` 기준 경로(`"boot/boot.h"`, `"common/event/event.h"`). hw 헤더는 경로 없이(`"log.h"`). 묶음 폴더는 include 경로에 넣지 않는다.
+  - 공개 헤더: 모듈 폴더에 같은 이름(`boot/boot.h`). include 줄 = 파일 위치 — 모듈은 `ap/modules` 기준(`"boot/boot.h"`, `"common/event/event.h"`), hw 는 `"log.h"` · 묶음 폴더째 `"usb/usb.h"`. 묶음 폴더는 include 경로에 넣지 않는다.
+  - CLI 명령 함수: `cliCmd` + 명령 이름 (`cliCmdQspi`).
   - hw 드라이버와 같은 이름의 모듈(usb · log · cli)은 공개 함수를 만들지 않는다. 부르는 방향은 한쪽으로만, 반대는 콜백.
   - 함수 포인터 구조체는 구현이 둘 이상 · 있을 수도 없을 수도 있는 모듈 · 큰 API 일 때만, `static const` + `const xxx_api_t *xxxApi(void)`.
 

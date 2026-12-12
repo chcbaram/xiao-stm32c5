@@ -107,8 +107,8 @@ static char    *cliArgsGetStr(uint8_t index);
 static bool     cliArgsIsStr(uint8_t index, const char *p_str);
 
 
-void cliShowList(cli_args_t *args);
-void cliMemoryDump(cli_args_t *args);
+void cliCmdHelp(cli_args_t *args);
+void cliCmdMd(cli_args_t *args);
 
 
 bool cliInit(void)
@@ -131,8 +131,8 @@ bool cliInit(void)
   cliLineClean(&cli_node);
 
 
-  cliAdd("help", cliShowList);
-  cliAdd("md"  , cliMemoryDump);
+  cliAdd("help", cliCmdHelp);
+  cliAdd("md"  , cliCmdMd);
 
   return true;
 }
@@ -759,7 +759,7 @@ bool cliAdd(const char *cmd_str, void (*p_func)(cli_args_t *))
   return ret;
 }
 
-void cliShowList(cli_args_t *args)
+void cliCmdHelp(cli_args_t *args)
 {
   cli_t *p_cli = &cli_node;
 
@@ -776,7 +776,7 @@ void cliShowList(cli_args_t *args)
   cliPrintf("-----------------------------\r\n");
 }
 
-void cliMemoryDump(cli_args_t *args)
+void cliCmdMd(cli_args_t *args)
 {
   int idx, size = 16;
   unsigned int *addr;
