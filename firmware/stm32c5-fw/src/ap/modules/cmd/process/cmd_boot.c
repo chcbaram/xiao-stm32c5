@@ -40,7 +40,10 @@ static uint32_t wr_index  = 0;     // 기록된 최대 끝 오프셋
 
 bool cmdBootProcess(cmd_t *p_cmd)
 {
-  uint16_t cmd = p_cmd->packet.cmd;
+  uint16_t  cmd      = p_cmd->packet.cmd;
+  uint16_t  err_code = OK;
+  uint8_t  *p_data   = p_cmd->packet.data;
+  uint32_t  length   = p_cmd->packet.length;
 
 
   switch (cmd)
@@ -89,32 +92,37 @@ bool cmdBootProcess(cmd_t *p_cmd)
     }
 
     case BOOT_CMD_FW_BEGIN:
-      cmdSendResp(p_cmd, cmd, cmdBootBegin(p_cmd->packet.data, p_cmd->packet.length), NULL, 0);
+      err_code = cmdBootBegin(p_data, length);
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
       break;
 
     case BOOT_CMD_FW_ERASE:
-      cmdSendResp(p_cmd, cmd, cmdBootErase(), NULL, 0);
+      err_code = cmdBootErase();
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
       break;
 
     case BOOT_CMD_FW_WRITE:
-      cmdSendResp(p_cmd, cmd, cmdBootWrite(p_cmd->packet.data, p_cmd->packet.length), NULL, 0);
+      err_code = cmdBootWrite(p_data, length);
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
       break;
 
     case BOOT_CMD_FW_END:
     {
       uint32_t resp[2] = {0, 0};
-      uint16_t err     = cmdBootEnd(&resp[0], &resp[1]);
 
+      err_code  = cmdBootEnd(&resp[0], &resp[1]);
       wr_length = -1;
-      if (err == OK)
+
+      if (err_code == OK)
         cmdSendResp(p_cmd, cmd, OK, (uint8_t *)resp, sizeof(resp));
       else
-        cmdSendResp(p_cmd, cmd, err, NULL, 0);
+        cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
       break;
     }
 
     case BOOT_CMD_FW_VERIFY:
-      cmdSendResp(p_cmd, cmd, cmdBootVerify(), NULL, 0);
+      err_code = cmdBootVerify();
+      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
       break;
 
     case BOOT_CMD_FW_UPDATE:
