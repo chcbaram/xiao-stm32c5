@@ -1,6 +1,6 @@
 # 12. 프로젝트 구조와 빌드
 
-> `firmware/stm32c5-fw`(앱)와 `firmware/stm32c5-boot`(부트로더)의 디렉터리, 계층 규칙, 빌드 타깃. NUCLEO-C5A3ZG `stm32c5-ai` 의 구조를 그대로 따르고, 부트로더와 나누는 방식은 FRDM-IMXRT1186 을 따른다. 앱은 20 에서 이 모양으로 만들었다(`bsp/handoff.c` 가 더해졌다 — [20](20-led-blink-uf2.md)). 부트로더는 41 에서 만들었다 ([41](41-boot-skeleton.md)).
+> `firmware/stm32c5-fw`(앱)와 `firmware/stm32c5-boot`(부트로더)의 디렉터리, 계층 규칙, 빌드 타깃. NUCLEO-C5A3ZG `stm32c5-ai` 의 구조를 그대로 따르고, 부트로더는 앱과 독립된 프로젝트로 둔다(41 에서 사용자가 정함). 앱은 20 에서 이 모양으로 만들었다(`bsp/handoff.c` 가 더해졌다 — [20](20-led-blink-uf2.md)). 부트로더는 41 에서 만들었다 ([41](41-boot-skeleton.md)).
 > 관련: [11-sdk-vendoring.md](11-sdk-vendoring.md) · [40-boot-architecture.md](40-boot-architecture.md)
 
 ---
@@ -35,7 +35,7 @@ firmware/
 │       │       └── src/        cli · swtimer · cmd 패킷 (포터블)
 │       └── lib/                ST HAL2 · CMSIS · TinyUSB (11), SOURCES.md
 └── stm32c5-boot/               부트로더
-    ├── CMakeLists.txt          ../stm32c5-fw/src 에서 bsp · hw/driver · common · lib 파일을 골라 가져온다 (41)
+    ├── CMakeLists.txt          자기 src 만 쓴다. 앱 폴더를 참조하지 않는다 (41)
     ├── .vscode/  prj/
     ├── tools/
     │   ├── cmdproto.py         cmd 패킷 (43)
@@ -116,11 +116,12 @@ cmake --build build --target download    # USB CDC 로 부트로더 · 앱을 �
 
 ## 4. 부트로더와 앱이 코드를 나누는 방식
 
-- 드라이버 소스는 **앱 쪽 한 곳**에만 둔다. 부트로더는 CMake 에서 파일을 골라 가져오고, 자기 `hw_def.h` 로 무엇을 켤지 정한다. 부트로더의 include 경로를 앞에 두어 `hw_def.h` · `hw.h` 는 부트로더 것이 잡힌다 (41).
-- 부트로더는 RTOS 가 없다. 그래서 앱 드라이버의 RTOS 쓰는 곳은 `_USE_HW_RTOS` 로 감싼다(`log.c` 잠금 · `delay` · `hw_info` 힙). `rtos.h` 는 앱의 `hw_def.h` 에서 include 한다.
-- 그래서 앱에서 USB CDC · 플래시 드라이버를 고치면 부트로더도 다시 빌드해야 한다. 부트로더는 자주 바꾸지 않으므로 41 이후로는 **부트로더 버전을 배너와 `firm_ver_t` 에 찍어** 어떤 것이 들어 있는지 알 수 있게 한다.
+- **부트로더와 앱은 독립된 프로젝트다** (사용자 결정, 2026-12-12). 부트로더는 bsp · 드라이버 · common · lib 를 자기 `src/` 에 복사해 가진다(대부분의 내 다른 프로젝트 `*-boot` 와 같다). 앱 소스를 고쳐도 부트로더는 바뀌지 않는다.
+- 41 에서 처음에는 FRDM 처럼 앱 소스를 CMake 경로로 가져왔다. 앱 소스를 RTOS 없이도 컴파일되게 고쳐야 했고, 앱을 고치면 부트로더가 같이 바뀌어 독립으로 바꿨다 ([41](41-boot-skeleton.md) 1절).
+- 대가: 드라이버가 두 벌이다. 앱에서 고친 버그는 부트로더에 손으로 옮긴다. 부트로더는 RTOS 가 없으므로 복사본의 RTOS 쓰는 곳은 이미 빼 두었다.
+- 부트로더는 자주 바꾸지 않으므로 **부트로더 버전(`B…`)을 배너와 `firm_ver_t` 에 찍어** 어떤 것이 들어 있는지 알 수 있게 한다.
 
 ## 확인 필요
 
-- [x] 부트로더가 TinyUSB 전체를 넣고도 64 KB 안에 들어가는지 — 41.2 KB (`-Os`, 41)
+- [x] 부트로더가 TinyUSB 전체를 넣고도 64 KB 안에 들어가는지 — 41.4 KB (`-Os`, 41)
 - [ ] `check_layers.py` (FRDM) 를 가져올지 — 20 에서 구조가 서면 정한다

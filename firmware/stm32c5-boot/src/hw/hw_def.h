@@ -11,7 +11,7 @@
  * 부트로더 (41) — 앱(stm32c5-fw)의 드라이버를 경로로 가져와 여기서 켤 것만 고른다 (12 4절).
  * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음). 드라이버는 RTOS 없이도 컴파일되게 되어 있다.
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R1"
+#define _DEF_FIRMWATRE_VERSION    "B261212R3"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 
 

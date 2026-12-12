@@ -45,14 +45,14 @@ bool bspInit(void)
 
 void delay(uint32_t ms)
 {
-#ifdef _USE_HW_RTOS
   if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
   {
     osDelay(ms);
-    return;
   }
-#endif
-  HAL_Delay(ms);
+  else
+  {
+    HAL_Delay(ms);
+  }
 }
 
 __attribute__((weak)) void logPrintf(const char *fmt, ...)

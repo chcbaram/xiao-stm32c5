@@ -29,10 +29,6 @@
 #ifdef _USE_HW_USB
 #include "usb.h"
 
-#ifndef HW_USB_PRODUCT_STR
-#define HW_USB_PRODUCT_STR  _DEF_BOARD_NAME
-#endif
-
 
 /*
  * USB 컴포짓 CDC × 2 (61-device-protocol.md 2절)
@@ -118,7 +114,7 @@ char const *string_desc_arr[] =
 {
   (const char[]){0x09, 0x04},  // 0: 영어 (0x0409)
   "BARAM",                     // 1: 제조사
-  HW_USB_PRODUCT_STR,          // 2: 제품 (앱 "XIAO-C5-FW", 부트로더 "XIAO-C5-BOOT")
+  "XIAO-C5-FW",                // 2: 제품
   NULL,                        // 3: 일련번호 = 칩 UID
   "XIAO-C5 CLI",               // 4: CDC 0
   "XIAO-C5 DATA",              // 5: CDC 1

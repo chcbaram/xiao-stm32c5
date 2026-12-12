@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.13)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE INTERNAL "")
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../stm32c5-fw/tools")
+set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tools")
 include(arm-none-eabi-gcc)
 
 
@@ -20,14 +20,9 @@ set(EXECUTABLE ${PRJ_NAME}.elf)
 #-------------------------------------------------------------------------------
 # 부트로더 (41): TinyUF2 가 점프하는 0x0800_8000 에 64 KB. RTOS 없음 (40 1절).
 #
-# 앱(stm32c5-fw)과 같은 드라이버를 쓰므로 소스를 복사하지 않고 경로로 가져온다 (12 4절).
-#   - 이 폴더 : main · ap · hw(hw.c, hw.h, hw_def.h) · 링커 스크립트
-#   - 앱 폴더 : bsp · 장치 파일 · 드라이버 · common · lib
-#
-# 인클루드는 이 폴더를 먼저 둔다. 그래서 드라이버가 부르는 hw_def.h 는 부트로더 것이 잡힌다.
-# 앱의 src/hw · src/ap 는 인클루드에 넣지 않는다 (hw.h · hw_def.h · ap.h 가 겹친다).
+# 앱(stm32c5-fw)과 독립된 프로젝트다. 드라이버 · bsp · common · lib 를 이 폴더에 복사해 가진다
+# (사용자 결정, 2026-12-12). 앱 소스를 고쳐도 부트로더는 바뀌지 않는다 (12 4절).
 #-------------------------------------------------------------------------------
-set(FW_DIR    ${CMAKE_CURRENT_SOURCE_DIR}/../stm32c5-fw/src)
 set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 # 부트로더가 놓이는 주소 (링커 스크립트와 같아야 한다)
@@ -36,63 +31,34 @@ set(FW_FLASH_ADDR 0x08008000)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 
+# 이 프로젝트의 소스 (lib 는 아래에서 골라 넣는다)
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
-  src/*.c
-  )
-
-# 앱과 같이 쓰는 소스. 드라이버를 더할 때 hw_def.h 의 _USE_HW_* 와 짝을 맞춘다.
-#
-set(FW_SRC_FILES
-  ${FW_DIR}/bsp/bsp.c
-  ${FW_DIR}/bsp/handoff.c
-  ${FW_DIR}/bsp/device/stm32c5xx_it.c
-  ${FW_DIR}/bsp/device/syscalls.c
-  ${FW_DIR}/bsp/device/sysmem.c
-  ${FW_DIR}/bsp/device/system_stm32c5xx.c
-  ${FW_DIR}/bsp/startup/startup_stm32c5a3xx.c
-
-  ${FW_DIR}/hw/driver/led.c
-  ${FW_DIR}/hw/driver/reset.c
-  ${FW_DIR}/hw/driver/flash.c
-  ${FW_DIR}/hw/driver/qspi.c
-  ${FW_DIR}/hw/driver/uart.c
-  ${FW_DIR}/hw/driver/cdc.c
-  ${FW_DIR}/hw/driver/log.c
-  ${FW_DIR}/hw/driver/hw_info.c
-  ${FW_DIR}/hw/driver/usb/usb.c
-  ${FW_DIR}/hw/driver/usb/tinyusb/usb_descriptors.c
-
-  ${FW_DIR}/common/hw/src/cli.c
-  ${FW_DIR}/common/hw/src/swtimer.c
-
-  ${FW_DIR}/ap/modules/module.c
-  )
-
-file(GLOB FW_CORE_FILES CONFIGURE_DEPENDS
-  ${FW_DIR}/common/core/*.c
+  src/main.c
+  src/ap/*.c
+  src/bsp/*.c
+  src/common/*.c
+  src/hw/*.c
   )
 
 # TinyUSB 장치 스택 + CDC + STM32 FSDEV 포트 (OS 없음)
 file(GLOB TUSB_FILES CONFIGURE_DEPENDS
-  ${FW_DIR}/lib/tinyusb/src/tusb.c
-  ${FW_DIR}/lib/tinyusb/src/common/*.c
-  ${FW_DIR}/lib/tinyusb/src/device/*.c
-  ${FW_DIR}/lib/tinyusb/src/class/cdc/cdc_device.c
-  ${FW_DIR}/lib/tinyusb/src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c
-  ${FW_DIR}/lib/tinyusb/src/portable/st/stm32_fsdev/fsdev_common.c
+  src/lib/tinyusb/src/tusb.c
+  src/lib/tinyusb/src/common/*.c
+  src/lib/tinyusb/src/device/*.c
+  src/lib/tinyusb/src/class/cdc/cdc_device.c
+  src/lib/tinyusb/src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c
+  src/lib/tinyusb/src/portable/st/stm32_fsdev/fsdev_common.c
   )
 
-# ST HAL2: hal_conf 의 USE_HAL_*_MODULE 로 켠 것만 실제로 컴파일된다 (앱과 같은 hal_conf)
+# ST HAL2: hal_conf 의 USE_HAL_*_MODULE 로 켠 것만 실제로 컴파일된다
 file(GLOB_RECURSE SRC_FILES_HAL CONFIGURE_DEPENDS
-  ${FW_DIR}/lib/ST/stm32c5xx_drivers/hal/*.c
-  ${FW_DIR}/lib/ST/stm32c5xx_drivers/os_port/no_os/*.c
+  src/lib/ST/stm32c5xx_drivers/hal/*.c
+  src/lib/ST/stm32c5xx_drivers/os_port/no_os/*.c
   )
 
 
 add_executable(${EXECUTABLE}
   ${SRC_FILES}
-  ${FW_SRC_FILES}
-  ${FW_CORE_FILES}
   ${TUSB_FILES}
   ${SRC_FILES_HAL}
   )
@@ -103,23 +69,23 @@ target_include_directories(${EXECUTABLE} PRIVATE
   src/ap
   src/hw
 
-  ${FW_DIR}/ap/modules
-  ${FW_DIR}/bsp
-  ${FW_DIR}/bsp/device
-  ${FW_DIR}/common
-  ${FW_DIR}/common/core
-  ${FW_DIR}/common/hw/include
-  ${FW_DIR}/hw/driver
-  ${FW_DIR}/hw/driver/usb
-  ${FW_DIR}/hw/driver/usb/tinyusb
-  ${FW_DIR}/lib
+  src/ap/modules
+  src/bsp
+  src/bsp/device
+  src/common
+  src/common/core
+  src/common/hw/include
+  src/hw/driver
+  src/hw/driver/usb
+  src/hw/driver/usb/tinyusb
+  src/lib
 
-  ${FW_DIR}/lib/tinyusb/src
-  ${FW_DIR}/lib/ST/CMSIS/Include
-  ${FW_DIR}/lib/ST/CMSIS/Device/ST/STM32C5xx/Include
-  ${FW_DIR}/lib/ST/stm32c5xx_drivers/ll
-  ${FW_DIR}/lib/ST/stm32c5xx_drivers/hal
-  ${FW_DIR}/lib/ST/stm32c5xx_drivers/os_port/no_os
+  src/lib/tinyusb/src
+  src/lib/ST/CMSIS/Include
+  src/lib/ST/CMSIS/Device/ST/STM32C5xx/Include
+  src/lib/ST/stm32c5xx_drivers/ll
+  src/lib/ST/stm32c5xx_drivers/hal
+  src/lib/ST/stm32c5xx_drivers/os_port/no_os
   )
 
 target_compile_definitions(${EXECUTABLE} PRIVATE

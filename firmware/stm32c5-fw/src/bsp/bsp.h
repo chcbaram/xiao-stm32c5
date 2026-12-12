@@ -9,6 +9,7 @@ extern "C" {
 #include "def.h"
 #include "stm32_hal.h"
 #include "handoff.h"
+#include "rtos.h"
 
 
 typedef enum

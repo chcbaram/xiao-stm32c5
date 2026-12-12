@@ -181,9 +181,6 @@ extern void swtimerISR(void);
 void SysTick_Handler(void)
 {
   HAL_IncTick();
-#ifdef _USE_HW_SWTIMER
-  swtimerISR();         // 부트로더(RTOS 없음)는 SysTick 에서 바로 (앱은 FreeRTOS 틱 훅)
-#endif
   HAL_CORTEX_SYSTICK_IRQHandler();
 }
 #endif

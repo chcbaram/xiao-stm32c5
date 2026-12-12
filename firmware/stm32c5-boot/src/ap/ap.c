@@ -1,5 +1,4 @@
 #include "ap.h"
-#include "usb/usb.h"
 
 
 /*
@@ -9,6 +8,8 @@
  *   42: 앱 TAG 를 검사해서 맞으면 점프한다 (40 5절).
  *
  *   LED: 200 ms 마다 토글 (앱은 1 초 주기) — 부트로더에 머물러 있다는 표시
+ *
+ *   RTOS 가 없으므로 일은 모듈의 update 로 돈다 (ap/modules/common/usb · log · cli).
  */
 void apInit(void)
 {
@@ -31,8 +32,6 @@ void apMain(void)
       ledToggle(_DEF_LED1);
     }
 
-    usbUpdate();
-    logUpdate();
     moduleUpdate();
   }
 }

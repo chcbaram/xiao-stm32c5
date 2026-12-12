@@ -33,7 +33,7 @@ To use this module, the following steps should be followed :
 
 
 /* Includes ------------------------------------------------------------------*/
-#include "rtos.h"
+#include "cpu_utils.h"
 #include "bsp.h"
 
 /* Private typedef -----------------------------------------------------------*/

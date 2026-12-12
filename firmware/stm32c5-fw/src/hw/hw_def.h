@@ -15,7 +15,6 @@
 //-- RTOS (26)
 //
 #define _USE_HW_RTOS
-#include "rtos.h"      // bsp.h 가 아니라 여기서 — 부트로더(RTOS 없음)가 bsp 를 같이 쓴다 (41)
 
 #define _USE_HW_THREAD
 #define      HW_THREAD_MAX_CNT          16
