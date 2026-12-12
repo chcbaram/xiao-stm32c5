@@ -14,8 +14,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 
 ### 다음 작업
 
-0. **구조 맞춤 보드 확인** (13 7절, 2026-12-12) — 코드는 커밋 · push 했고 빌드만 확인했다. 그 뒤 검토로 cmd 채널 enum · `uart test` 가 cmd 채널 거부 · 부팅 판정을 `ap.c` `bootUp()` 으로 옮김 (커밋 전, 버전 그대로). 보드는 아직 부트로더 B261212R8 · 앱 V261212R21 이다. 사용자 승인을 받고 쓴다.
-   1. 부트로더 R11: `stm32c5-boot` 에서 `cmake --build build --target flash-uf2` (0x0800_8000~). 배너(Date/Time/Addr), `[OK] updInit()` + 들여쓰기, 바로 점프가 전처럼 빠르고 앱 USB 가 뜨는지 (31: `usbDeInit` 이 `bootJumpFirm` 안으로)
+0. **구조 맞춤 보드 확인** (13 7절, 2026-12-12) — 코드는 커밋 8dbc292 · push. 보드는 부트로더 **B261212R11** · 앱 V261212R21 이다. 사용자 승인을 받고 쓴다.
+   1. ~~부트로더 R11~~ **확인 (2026-12-12)** — 13 7절 "보드 확인"
    2. 앱 R24: `python3 tools/download.py --direct` (0x0801_A000~). FW_JUMP 뒤 부트로더 포트가 사라지고 앱 포트가 다시 붙는지
    3. 같은 R24 를 `download.py -v` 주 경로로 (외부 플래시 0x010000 슬롯 → 백업 0x110000 → 0x0801_A000). LOG 패킷과 cmd 응답이 섞이지 않는지 (`uartLock`)
    4. CLI: `hwinfo` (도움말) · `hwinfo info` · `hwinfo handoff` · `uart info` · `upd info` · `cmd info` · `thread info` 의 `[OK] Thread Started : LOG/CMD`

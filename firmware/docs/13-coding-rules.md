@@ -190,6 +190,23 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 38 | PC 도구를 저장소 맨 위 `tools/` 에 | 앱 · 부트로더 · GUI 가 같이 쓴다 (12) |
 | 41 · 42 | `download.py` · `cmdproto.py` 구조 | USB CDC 와 LOG 가 섞이는 채널에 맞게 다시 짰다 |
 
+### 보드 확인 — 부트로더 B261212R11 (2026-12-12, 커밋 8dbc292)
+
+`flash-uf2` 로 `0x0800_8000 ~ 0x0801_4830` (51,248 B UF2) 기록. CDC 1 1200 bps 터치 → TinyUF2 드라이브 → 복사, 리셋 버튼 없이.
+
+| 확인 | 결과 |
+|---|---|
+| 바로 점프 (31) | 기록 뒤 앱 V261212R21 이 바로 떴고 앱 USB(CLI 포트)가 다시 붙었다. 앱 `log boot` 는 `RESET_BIT_SOFT` |
+| `reset boot` → 머묾 | 배너 Name · Ver · Clock · **Date · Time · Addr** · Handoff, `[OK] updInit()` + 들여 쓴 `state NONE, seq 9, last ok`, 새 흐름 `boot : MODE_BIT_BOOT` → `boot : stay (boot request)` (앱 검사 없이), 그 뒤 `usbInit` · `moduleInit` (boot · cmd · cli · log · usb) |
+| CLI | `hwinfo` 도움말 · `hwinfo info` · `uart info` (CDC 0 · 1) · `upd info` · `cmd info` · `boot info` (`img TAG (valid) 14 ms`) 모두 나온다 |
+| 머문 뒤 `boot jump` | 앱 `log boot` 에 **`RESET_BIT_JUMP`** — `resetIsCommit()` 으로 옮긴 표시가 맞게 넘어간다 |
+
+보인 작은 불일치 (동작 문제는 아니다):
+
+- `hwinfo info` 의 `Build : 21:12:23` 과 배너의 `Time : 22:33:15` 가 다르다. 각각 `hw_info.c` · `hw.c` 의 `__TIME__` 이라 그 파일이 다시 컴파일된 때다. 빌드 시각을 한곳(예: CMake 정의)에서 받게 고칠 만하다
+- `cmd info` 는 `ch : uart 1 (CDC 1)` (0 부터), `uart info` 는 `_DEF_UART2 : USB CDC 1` (1 부터). 같은 채널을 다른 번호로 보인다
+- 바로 점프에 걸린 시간은 재지 못했다 (점프하면 부트로더 로그가 PC 로 나가지 않는다). 앱이 붙는 데 눈에 띄는 지연은 없었다
+
 ### 아직 정하지 않은 것
 
 | # | 무엇 | 선택지 |
