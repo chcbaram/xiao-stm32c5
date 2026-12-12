@@ -64,7 +64,7 @@ offset  0     1     2     3..4     5..6     7..8     9..9+N-1   9+N
 
 | 범위 | 쓰는 곳 |
 |---|---|
-| `0x0000` ~ `0x00FF` | **부트 · 업데이트** — FRDM `cmdproto.py` 와 같은 번호 (`INFO` 0x0000, `VERSION` 0x0001, `FW_BEGIN` ~ `FW_JUMP` 0x0002 ~ 0x0009, `RESET` 0x0021). 앱은 `FW_UPDATE` 를 받으면 부트로더로 간다 (43) |
+| `0x0000` ~ `0x00FF` | **부트 · 업데이트** — FRDM `cmdproto.py` 와 같은 번호 (`INFO` 0x0000, `VERSION` 0x0001, `FW_BEGIN` ~ `FW_JUMP` 0x0002 ~ 0x0009, `RESET` 0x0021). 앱도 `FW_BEGIN` · `FW_WRITE` · `FW_END` 를 같은 번호로 받아 **외부 플래시 새 이미지 슬롯**에 쓴다 (46, 주 경로). 앱이 `FW_UPDATE` 를 받으면 부트로더로 간다 (43, 예비 경로) |
 | `0x0100` ~ `0x01FF` | **장치 공통** — 이 문서 4~8절 |
 | `0x0200` | **`MOD_CMD`** — 모듈 전용 명령 (8절) |
 | `0x0201` ~ | 예약 |
@@ -89,7 +89,7 @@ offset  0     1     2     3..4     5..6     7..8     9..9+N-1   9+N
 | off | 크기 | 필드 | 뜻 |
 |---|---|---|---|
 | 0 | 2 | proto | 이 규격의 판. 처음은 **1** |
-| 2 | 2 | flags | bit0 `BOOTLOADER` (부트로더가 응답했다), bit1 `FW_UPDATE` (부트 명령을 받는다), bit2 `STREAM`, bit3 `PARAM`, 나머지 예약 |
+| 2 | 2 | flags | bit0 `BOOTLOADER` (부트로더가 응답했다), bit1 `FW_UPDATE` (부트 명령을 받는다), bit2 `STREAM`, bit3 `PARAM`, bit4 `FW_STAGE` (앱이 외부 플래시에 받아 둔다 — `download.py` · GUI 는 이 비트가 있으면 앱에 그대로 보낸다), 나머지 예약 |
 | 4 | 12 | uid | 칩 고유 번호 |
 | 16 | 32 | model | `XIAO-STM32C5`, ASCII, 0 채움 |
 | 48 | 32 | version | 펌웨어 판 글자 (예: `V261212R1`) |
