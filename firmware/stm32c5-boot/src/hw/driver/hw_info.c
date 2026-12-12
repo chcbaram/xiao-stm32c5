@@ -9,7 +9,8 @@
 /*
  * hw_info — 디버거 대신 쓰는 확인 명령 (22)
  *
- *   hwinfo                보드 · 펌웨어 · 클럭 · UID · 리셋 원인
+ *   hwinfo                도움말 (하위 명령 목록)
+ *   hwinfo info           보드 · 펌웨어 · 클럭 · UID · 리셋 원인
  *   hwinfo handoff        TinyUF2 가 넘겨줄 때의 상태 (20 에서 기록)
  *   hwinfo clock          클럭 상태 (21)
  *   hwinfo ram fill       남는 RAM 에 무늬를 채운다 → 리셋 → hwinfo ram check
@@ -315,7 +316,7 @@ void cliCmd(cli_args_t *args)
   bool ret = false;
 
 
-  if (args->argc == 0)
+  if (args->argc == 1 && args->isStr(0, "info"))
   {
     hwInfoShowBoard();
     ret = true;
@@ -355,7 +356,7 @@ void cliCmd(cli_args_t *args)
 
   if (ret == false)
   {
-    cliPrintf("hwinfo\n");
+    cliPrintf("hwinfo info\n");
     cliPrintf("hwinfo handoff\n");
     cliPrintf("hwinfo clock\n");
     cliPrintf("hwinfo ram fill|check\n");

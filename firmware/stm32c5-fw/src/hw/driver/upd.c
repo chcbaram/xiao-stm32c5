@@ -184,6 +184,12 @@ void cliCmd(cli_args_t *args)
   upd_state_t st;
 
 
+  if (updIsInit() != true)
+  {
+    cliPrintf("upd not init (no qspi)\n");
+    return;
+  }
+
   if (args->argc == 1 && args->isStr(0, "info"))
   {
     updGetState(&st);
