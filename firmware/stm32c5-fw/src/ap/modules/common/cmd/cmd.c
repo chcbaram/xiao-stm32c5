@@ -16,9 +16,9 @@
  */
 
 
-static void cliCmd(cli_args_t *args);
 static bool cmdModuleInit(void);
 static void cmdThread(void const *arg);
+static void cliCmd(cli_args_t *args);
 
 MODULE_DEF(cmd)
 {

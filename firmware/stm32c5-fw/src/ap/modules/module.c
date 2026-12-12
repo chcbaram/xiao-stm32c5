@@ -11,9 +11,8 @@ typedef struct
 } module_info_t;
 
 
-static void cliCmd(cli_args_t *args);
-
 static bool moduleBegin(void);
+static void cliCmd(cli_args_t *args);
 
 static module_info_t info;
 static bool          mod_result[MODULE_MAX];

@@ -15,9 +15,6 @@
 #define BOOT_CRC_BUF_SIZE 256 // cmd 스레드 스택에 두지 않는다
 
 
-static void     cliPrintSlot(const char *name, boot_slot_info_t *p_info);
-static void     cliPrintSlots(void);
-static void     cliCmd(cli_args_t *args);
 static bool     bootModuleInit(void);
 static void     bootModuleUpdate(void const *arg);
 static bool     bootReadHead(uint32_t addr, boot_slot_info_t *p_info);
@@ -28,6 +25,9 @@ static bool     bootReadMark(uint32_t addr, uint32_t magic);
 static bool     bootWriteMark(uint32_t addr, uint32_t magic);
 static bool     bootIsSameImage(const boot_slot_info_t *p_info, const boot_slot_info_t *p_firm);
 static bool     bootIsNewer(uint32_t seq, uint32_t than);
+static void     cliPrintSlot(const char *name, boot_slot_info_t *p_info);
+static void     cliPrintSlots(void);
+static void     cliCmd(cli_args_t *args);
 
 static uint8_t crc_buf[BOOT_CRC_BUF_SIZE];
 
