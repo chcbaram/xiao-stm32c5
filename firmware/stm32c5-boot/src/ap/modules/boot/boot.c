@@ -20,9 +20,9 @@
 #define BOOT_CRC_BUF_SIZE  256
 
 
-static void cliPrintSlot(const char *name, boot_slot_info_t *p_info);
-static void cliPrintSlots(void);
-static void cliCmd(cli_args_t *args);
+static void     cliPrintSlot(const char *name, boot_slot_info_t *p_info);
+static void     cliPrintSlots(void);
+static void     cliCmd(cli_args_t *args);
 static bool     bootModuleInit(void);
 static uint16_t bootApplySlot(uint8_t index);
 static bool     bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length);
