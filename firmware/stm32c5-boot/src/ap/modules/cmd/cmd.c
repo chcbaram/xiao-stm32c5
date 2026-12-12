@@ -63,13 +63,8 @@ void cmdModuleUpdate(void const *arg)
   rx_cnt++;
   rx_last = cmd.packet.cmd;
 
-  // 깨진 패킷은 실행하지 않고 같은 명령 번호로 오류만 돌려준다
   if (cmd.packet.err_code != OK)
-  {
     rx_err_cnt++;
-    cmdSendResp(&cmd, cmd.packet.cmd, cmd.packet.err_code, NULL, 0);
-    return;
-  }
 
   cmdBootProcess(&cmd);
 }

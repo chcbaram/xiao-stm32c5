@@ -46,6 +46,13 @@ bool cmdBootProcess(cmd_t *p_cmd)
   uint32_t  length   = p_cmd->packet.length;
 
 
+  // 깨진 패킷(체크섬 · 길이)은 실행하지 않고 같은 명령 번호로 오류만 돌려준다
+  if (p_cmd->packet.err_code != OK)
+  {
+    cmdSendResp(p_cmd, cmd, p_cmd->packet.err_code, NULL, 0);
+    return true;
+  }
+
   switch (cmd)
   {
     case BOOT_CMD_INFO:
