@@ -94,6 +94,8 @@ TinyUF2 는 RCC RSR(리셋 원인 플래그)을 지우고 넘긴다. 전원 인�
 4. `fault test udf` · `fault test fatal` → 다시 붙은 뒤 `fault info`.
 5. USB 를 뽑았다 꽂기 → `POWER`.
 
+> 2026-12-13 (V261213R47): `fault.h` 를 stm32h563-core 판 기준으로 ([14](14-common-api-review.md)) — 필드 이름이 `REG_CFSR` 등으로 바뀌고 `faultGetLog` · `faultIsFaultBoot` · `faultGetPc` 가 생겼다. 구조체 배치가 바뀌었으므로 이전 판이 남긴 NO_INIT 기록은 한 번 어긋나 보일 수 있다 (`fault clear`).
+
 ## 확인 필요
 
 - [x] TinyUF2 더블탭 표시 값과, 앱에서 써서 UF2 드라이브로 들어가는지 — `0xF01669EF`, 들어간다 ([44](44-boot-entry.md))

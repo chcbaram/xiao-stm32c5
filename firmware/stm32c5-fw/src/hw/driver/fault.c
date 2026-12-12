@@ -28,7 +28,8 @@ static void faultCopyStr(volatile char *p_dst, const char *p_src, uint32_t size)
 static void faultPrint(void (*p_print)(const char *fmt, ...));
 
 static __attribute__((section(".noinit"))) volatile fault_log_t fault_log;
-static bool is_new = false;
+
+static bool is_fault_boot = false;
 
 
 
@@ -37,7 +38,7 @@ bool faultInit(void)
 {
   if (fault_log.magic_number == FAULT_MAGIC)
   {
-    is_new = true;
+    is_fault_boot          = true;
     fault_log.magic_number = FAULT_MAGIC_SEEN;
     faultPrint(logPrintf);
   }
@@ -53,17 +54,36 @@ bool faultInit(void)
   return true;
 }
 
+bool faultGetLog(fault_log_t *p_log)
+{
+  if (p_log == NULL)
+    return false;
+
+  memcpy(p_log, (const void *)&fault_log, sizeof(fault_log_t));
+  return is_fault_boot;
+}
+
+bool faultIsFaultBoot(void)
+{
+  return is_fault_boot;
+}
+
+uint32_t faultGetPc(void)
+{
+  return (is_fault_boot && fault_log.is_reg) ? fault_log.REG_PC : 0;
+}
+
 void faultRecord(const char *p_msg, uint32_t *p_stack)
 {
-  uint32_t count = (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN) ? fault_log.count : 0;
+  uint32_t    count  = (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN) ? fault_log.count : 0;
   const char *p_task = NULL;
 
   fault_log.count     = count + 1;
   fault_log.uptime_ms = HAL_GetTick();
-  fault_log.CFSR      = SCB->CFSR;
-  fault_log.HFSR      = SCB->HFSR;
-  fault_log.MMFAR     = SCB->MMFAR;
-  fault_log.BFAR      = SCB->BFAR;
+  fault_log.REG_CFSR  = SCB->CFSR;
+  fault_log.REG_HFSR  = SCB->HFSR;
+  fault_log.REG_MMFAR = SCB->MMFAR;
+  fault_log.REG_BFAR  = SCB->BFAR;
 
   if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
   {
@@ -121,9 +141,9 @@ void faultPrint(void (*p_print)(const char *fmt, ...))
             (int)fault_log.REG_R2, (int)fault_log.REG_R3);
     p_print("  R12    : 0x%08X\n", (int)fault_log.REG_R12);
   }
-  p_print("  CFSR   : 0x%08X  HFSR 0x%08X\n", (int)fault_log.CFSR, (int)fault_log.HFSR);
-  if (fault_log.CFSR & SCB_CFSR_MMARVALID_Msk) p_print("  MMFAR  : 0x%08X\n", (int)fault_log.MMFAR);
-  if (fault_log.CFSR & SCB_CFSR_BFARVALID_Msk) p_print("  BFAR   : 0x%08X\n", (int)fault_log.BFAR);
+  p_print("  CFSR   : 0x%08X  HFSR 0x%08X\n", (int)fault_log.REG_CFSR, (int)fault_log.REG_HFSR);
+  if (fault_log.REG_CFSR & SCB_CFSR_MMARVALID_Msk) p_print("  MMFAR  : 0x%08X\n", (int)fault_log.REG_MMFAR);
+  if (fault_log.REG_CFSR & SCB_CFSR_BFARVALID_Msk) p_print("  BFAR   : 0x%08X\n", (int)fault_log.REG_BFAR);
 }
 
 void faultCopyStr(volatile char *p_dst, const char *p_src, uint32_t size)
@@ -167,7 +187,8 @@ void cliCmd(cli_args_t *args)
   {
     if (fault_log.magic_number == FAULT_MAGIC || fault_log.magic_number == FAULT_MAGIC_SEEN)
     {
-      cliPrintf("last fault (%s this boot)\n", is_new ? "reported" : "from earlier boot");
+      cliPrintf("last fault (%s this boot)\n", is_fault_boot ? "reported" : "from earlier boot");
+      cliPrintf("fault boot : %d, pc 0x%08X\n", faultIsFaultBoot(), (int)faultGetPc());
       faultPrint(faultCliPrint);
     }
     else
