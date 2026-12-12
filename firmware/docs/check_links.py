@@ -61,7 +61,8 @@ def links(text: str):
 
 def main() -> int:
     root = Path(__file__).resolve().parent.parent.parent
-    files = sorted(p for p in root.rglob('*.md') if '.git' not in p.parts)
+    # 가져온 라이브러리(src/lib)의 문서는 우리 것이 아니라 검사하지 않는다
+    files = sorted(p for p in root.rglob('*.md') if '.git' not in p.parts and 'lib' not in p.parts and 'build' not in p.parts)
     cache: dict = {}
     problems = 0
 

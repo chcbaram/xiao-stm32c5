@@ -1,6 +1,6 @@
 # 12. 프로젝트 구조와 빌드
 
-> `firmware/stm32c5-fw`(앱)와 `firmware/stm32c5-boot`(부트로더)의 디렉터리, 계층 규칙, 빌드 타깃. NUCLEO-C5A3ZG `stm32c5-ai` 의 구조를 그대로 따르고, 부트로더와 나누는 방식은 FRDM-IMXRT1186 을 따른다. **이 문서는 계획이다.** 20 · 41 에서 실제로 만들며 고친다.
+> `firmware/stm32c5-fw`(앱)와 `firmware/stm32c5-boot`(부트로더)의 디렉터리, 계층 규칙, 빌드 타깃. NUCLEO-C5A3ZG `stm32c5-ai` 의 구조를 그대로 따르고, 부트로더와 나누는 방식은 FRDM-IMXRT1186 을 따른다. 앱은 20 에서 이 모양으로 만들었다(`bsp/handoff.c` 가 더해졌다 — [20](20-led-blink-uf2.md)). 부트로더는 41 에서 만들며 고친다.
 > 관련: [11-sdk-vendoring.md](11-sdk-vendoring.md) · [40-boot-architecture.md](40-boot-architecture.md)
 
 ---

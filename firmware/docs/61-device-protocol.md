@@ -61,6 +61,7 @@ offset  0     1     2     3..4     5..6     7..8     9..9+N-1   9+N
 
 - 패킷 형식(`02 FD`)만 같고 명령 번호는 따로다. baram-can-studio 는 `DEV_INFO` 가 0x0120 이고 부트 명령도 0x0001 · 0x0007 ~ 0x000E 로 판 1 번호를 쓴다. 부트 번호를 FRDM `cmdproto.py` 에 맞추는 순간 baram-can-studio 와는 어차피 겹친다. 둘 다 맞출 수 없으니 부트 도구를 가져다 쓸 수 있는 쪽을 고른다.
 - 그래서 부트 명령은 FRDM 과 같게 둔다. `cmdproto.py` · `download.py` 를 거의 그대로 쓸 수 있다(43).
+- CAN 명령만은 예외로 **페이로드를 baram-can-studio 와 같게** 두고 번호만 `0x0300` 대역으로 옮긴다. GUI 가 baram-can-studio 의 `proto` · `core` 크레이트를 그대로 쓰기 위해서다.
 - baram-can-studio 가 이 보드에 붙을 일은 없다. 붙어도 `DEV_INFO`(0x0120)에 `ERR_CMD_NO_CMD` 로 응답하므로 판 1 보드로 오인하는 정도이고, 보드에 해가 되는 명령을 보내지는 않는다.
 
 | 범위 | 쓰는 곳 |
@@ -68,7 +69,9 @@ offset  0     1     2     3..4     5..6     7..8     9..9+N-1   9+N
 | `0x0000` ~ `0x00FF` | **부트 · 업데이트** — FRDM `cmdproto.py` 와 같은 번호 (`INFO` 0x0000, `VERSION` 0x0001, `FW_BEGIN` ~ `FW_JUMP` 0x0002 ~ 0x0009, `RESET` 0x0021). 앱도 `FW_BEGIN` · `FW_WRITE` · `FW_END` 를 같은 번호로 받아 **외부 플래시 새 이미지 슬롯**에 쓴다 (46, 주 경로). 앱이 `FW_UPDATE` 를 받으면 부트로더로 간다 (43, 예비 경로) |
 | `0x0100` ~ `0x01FF` | **장치 공통** — 이 문서 4~8절 |
 | `0x0200` | **`MOD_CMD`** — 모듈 전용 명령 (8절) |
-| `0x0201` ~ | 예약 |
+| `0x0201` ~ `0x02FF` | 예약 |
+| `0x0300` ~ `0x03FF` | **CAN** — baram-can-studio(판 2)와 **페이로드가 같은** CAN 명령. 번호 = `0x0300 + (baram-can-studio 번호 − 0x0110)`: `CAN_OPEN` 0x0300, `CAN_CLOSE` 0x0301, `CAN_DATA` 0x0302, `CAN_ERR_INFO` 0x0303, `CAN_SET_FILTER` 0x0304, `CAN_GET_FILTER` 0x0305, `CAN_RX` 0x0311, `CAN_STAT` 0x0312, `CAN_PERIODIC_SET/STOP/STAT` 0x0313~0x0315, `CAN_TIMING_SET/GET/CONST` 0x0316~0x0318. 채널 번호는 페이로드 안의 것을 쓴다 ([60](60-gui-architecture.md) 9절, 66b) |
+| `0x0400` ~ | 예약 |
 
 | 번호 | 이름 | 절 |
 |---|---|---|
@@ -196,7 +199,7 @@ PC 는 뒤에 더 붙은 바이트를 무시한다. 판을 올리지 않고 필�
 | 0x0021 | ADC | A0~A3 | 스트림: 고른 핀들 |
 | 0x0022 | PWM | D 핀 | 파라미터: 주파수 · 듀티 |
 | 0x0023 | I2C_BUS | D4 · D5 | 파라미터: 스캔(ACTION), 찾은 주소(TEXT) |
-| 0x0030 | CAN | FDCAN2 | 나중 (baram-can-studio 가 더 잘한다) |
+| 0x0030 | CAN | FDCAN2 (확장 핀 FDCAN1 은 트랜시버를 붙이면) | 전용 명령 `0x0300` 대역(3절). GUI CAN-FD 탭 (66b). 긴 분석은 baram-can-studio |
 | 0x0100 ~ 0x7FFF | 확장 보드 · 센서 | 확장 핀 | 새로 붙이는 것마다 하나씩 이 표에 더한다 |
 | 0xFFFF | GENERIC | — | 전용 패널을 기대하지 않는다 (늘 범용 패널) |
 

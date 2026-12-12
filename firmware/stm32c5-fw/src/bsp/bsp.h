@@ -1,0 +1,36 @@
+#ifndef BSP_H_
+#define BSP_H_
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+#include "def.h"
+#include "stm32_hal.h"
+#include "handoff.h"
+
+
+typedef enum
+{
+  SYSTEM_OK                        = 0xEAEAEAEAU,        /* System initialization successfully       */
+  SYSTEM_CLOCK_ERROR               = 0xA5A5A5A5U,        /* Error during clock initialization        */
+  SYSTEM_PERIPHERAL_ERROR          = 0x6D6D6D6DU,        /* Error during peripherals initialization  */
+} system_status_t;
+
+
+bool bspInit(void);
+
+void delay(uint32_t time_ms);
+void delayUs(uint32_t delay_us);
+uint32_t millis(void);
+uint32_t micros(void);
+
+void Error_Handler(void);
+
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

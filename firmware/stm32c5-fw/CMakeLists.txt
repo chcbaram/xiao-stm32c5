@@ -1,0 +1,148 @@
+cmake_minimum_required(VERSION 3.13)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE INTERNAL "")
+set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tools")
+include(arm-none-eabi-gcc)
+
+
+# 프로젝트 이름은 최종 출력 파일 이름으로 사용된다.
+#
+set(PRJ_NAME stm32c5-fw)
+
+project(${PRJ_NAME}
+  LANGUAGES ASM C CXX
+)
+
+set(EXECUTABLE ${PRJ_NAME}.elf)
+
+# 앱이 놓이는 주소 (링커 스크립트와 같아야 한다). UF2 를 만들 때 쓴다.
+#   로드맵 20~41: 0x08008000 (TinyUF2 가 바로 점프), 42~: 0x0801A000
+set(FW_FLASH_ADDR 0x08008000)
+
+set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+
+# 지정한 폴더에 있는 파일만 포함한다.
+#
+file(GLOB SRC_FILES CONFIGURE_DEPENDS
+  src/*.c
+  src/ap/*.c
+  src/bsp/*.c
+  src/bsp/device/*.c
+  src/bsp/startup/*.c
+)
+
+# 하위폴더에 있는 파일까지 포함한다.
+#
+file(GLOB_RECURSE SRC_FILES_RECURSE CONFIGURE_DEPENDS
+  src/ap/*.c
+  src/common/*.c
+  src/hw/*.c
+)
+
+# ST HAL2: hal_conf 의 USE_HAL_*_MODULE 로 켠 것만 실제로 컴파일된다.
+#
+file(GLOB_RECURSE SRC_FILES_HAL CONFIGURE_DEPENDS
+  src/lib/ST/stm32c5xx_drivers/hal/*.c
+  src/lib/ST/stm32c5xx_drivers/os_port/no_os/*.c
+)
+
+
+add_executable(${EXECUTABLE}
+  ${SRC_FILES}
+  ${SRC_FILES_RECURSE}
+  ${SRC_FILES_HAL}
+)
+
+target_include_directories(${EXECUTABLE} PRIVATE
+  src
+  src/ap
+  src/bsp
+  src/bsp/device
+  src/common
+  src/common/core
+  src/common/hw/include
+  src/hw
+  src/hw/driver
+  src/lib
+
+  src/lib/ST/CMSIS/Include
+  src/lib/ST/CMSIS/Device/ST/STM32C5xx/Include
+  src/lib/ST/stm32c5xx_drivers/ll
+  src/lib/ST/stm32c5xx_drivers/hal
+  src/lib/ST/stm32c5xx_drivers/os_port/no_os
+)
+
+target_compile_definitions(${EXECUTABLE} PRIVATE
+  -DSTM32C5A3xx
+  -DUSE_HAL_DRIVER
+  -DUSE_EXTERNAL_ENV
+)
+
+target_compile_options(${EXECUTABLE} PRIVATE
+  -mcpu=cortex-m33
+  -mthumb
+  -mfpu=fpv5-sp-d16
+  -mfloat-abi=hard
+
+  -fdata-sections
+  -ffunction-sections
+
+  -fstack-usage
+  -Wmissing-field-initializers
+  -Wuninitialized
+
+  -Wall
+  -g3
+  -Og
+)
+
+# 벤더 코드는 경고를 줄인다 (고치지 않으므로)
+set_source_files_properties(${SRC_FILES_HAL}
+  PROPERTIES COMPILE_OPTIONS "-w"
+)
+
+target_link_options(${EXECUTABLE} PRIVATE
+  -T${CMAKE_CURRENT_SOURCE_DIR}/src/bsp/ldscript/stm32c5-fw.ld
+
+  -mcpu=cortex-m33
+  -mthumb
+  -mfpu=fpv5-sp-d16
+  -mfloat-abi=hard
+  -specs=nano.specs
+
+  -lc
+  -lm
+
+  -Wl,-Map=${PRJ_NAME}.map,--cref
+  -Wl,--gc-sections
+  -Wl,--no-warn-rwx-segments
+  -Wl,--print-memory-usage
+)
+
+add_custom_command(TARGET ${EXECUTABLE}
+  POST_BUILD
+  COMMAND ${CMAKE_OBJCOPY} -O binary ${EXECUTABLE} ${PRJ_NAME}.bin
+  COMMAND ${CMAKE_OBJCOPY} -O ihex   ${EXECUTABLE} ${PRJ_NAME}.hex
+  COMMENT "Make bin, hex"
+)
+
+
+# UF2 (로드맵 20~41): TinyUF2 드라이브 XIAOC5BOOT 에 복사해서 기록한다.
+#
+add_custom_target(uf2
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2
+  DEPENDS ${EXECUTABLE}
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  COMMENT "Make ${PRJ_NAME}.uf2"
+)
+
+add_custom_target(flash-uf2
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+          ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2 --deploy
+  DEPENDS ${EXECUTABLE}
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  COMMENT "Copy ${PRJ_NAME}.uf2 to XIAOC5BOOT"
+  USES_TERMINAL
+)
