@@ -16,6 +16,7 @@
  *
  * CLI : uart info · uart test ch (NUCLEO-C5A3ZG 와 같다). test 는 RTOS 가 있을 때만 —
  *       부트로더는 한 루프라 test 가 도는 동안 USB 를 돌릴 수 없다.
+ *       CLI 채널과 cmd 채널(HW_CMD_UART_CH)은 test 하지 않는다.
  *
  * uartLock(ch) : 한 채널에 여러 곳이 패킷을 쓸 때(CDC 1 의 log · cmd, 43) 패킷 단위로 잡는다.
  *                RTOS 가 없으면(부트로더) 한 루프에서만 쓰므로 비어 있다.
@@ -227,6 +228,14 @@ void cliCmd(cli_args_t *args)
 
     uart_ch = constrain(args->getData(1), 1, UART_MAX_CH) - 1;
 
+#ifdef _USE_HW_CMD
+    // cmd 채널(CDC 1)은 LOG · cmd 패킷이 다닌다. test 가 바이트를 가로채고 끼워 넣으면 패킷이 깨진다
+    if (uart_ch == HW_CMD_UART_CH)
+    {
+      cliPrintf("This is cmd port (log/cmd packets)\n");
+    }
+    else
+#endif
     if (uart_ch != cliGetPort())
     {
       uint8_t rx_data;

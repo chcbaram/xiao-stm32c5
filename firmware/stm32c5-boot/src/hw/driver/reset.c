@@ -44,6 +44,7 @@ static bool     is_init     = false;
 static uint32_t reset_bits  = 0;
 static uint32_t boot_mode   = 0;
 static uint32_t reset_count = 0;
+static bool     is_commit   = false;  // resetCommit() 으로 원인을 기록했다 (= 부트로더에 머문다)
 static uint32_t bkp_snap[LL_TAMP_BKP_NUMBER];
 
 static const char *reset_bit_str[RESET_BIT_MAX] =
@@ -136,6 +137,12 @@ void resetCommit(void)
   resetBkpWrite(HW_RESET_BKP_REASON, 0);
   resetBkpWrite(HW_RESET_BKP_BOOT_MODE, 0);
   resetBkpWrite(HW_RESET_BKP_COUNT, reset_count);
+  is_commit = true;
+}
+
+bool resetIsCommit(void)
+{
+  return is_commit;
 }
 
 void resetLog(void)

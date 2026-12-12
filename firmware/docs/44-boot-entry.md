@@ -61,7 +61,7 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 
 42 에서는 부트로더에 머물다 `boot jump` 로 넘어간 앱이 원인을 `PIN` 으로 봤다 — 리셋이 아니라 남은 원인이 없었다. 그리고 부트로더가 머물 때 횟수를 세고, 앱이 또 셌다.
 
-- 부트로더 `boot.c`: 판정에서 머물렀으면(`is_stay`) `bootJumpFirm()` 이 점프 전에 `resetMarkReason(RESET_BIT_JUMP)`.
+- 부트로더 `boot.c`: 판정에서 머물렀으면(`resetIsCommit()`, 13 7절에서 `is_stay` 를 옮김) `bootJumpFirm()` 이 점프 전에 `resetMarkReason(RESET_BIT_JUMP)`.
 - 앱 `reset.c`: 원인에 `JUMP` 가 있으면 횟수를 더하지 않는다(부트로더가 이미 셌다).
 - 부트로더가 판정 뒤 **바로** 점프할 때는 아무것도 쓰지 않는다 — 앱이 진짜 원인(SOFT · PIN · POWER)을 그대로 본다 (42).
 

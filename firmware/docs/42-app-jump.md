@@ -54,7 +54,9 @@ cmake --build build --target flash-uf2  # 리셋 두 번 → XIAOC5BOOT 에 복�
 - `firm_ver_t` 가 없거나 `firm_addr` 가 `0x0801_A000` 이 아니면 멈춘다(링커 주소 실수를 빌드 때 잡는다).
 - R16: `78,600 B`, CRC `0xCD60`, UF2 `0x0801_8000 ~ 0x0802_D308`. **TinyUF2 가 이 주소를 받아 주었다** (Seeed 설정의 앱 슬롯 488 KB 안).
 
-## 3. 부트로더의 판정 — `ap/modules/boot/boot.c`
+## 3. 부트로더의 판정 — `ap/ap.c` 의 `bootUp()`
+
+판정 순서는 `ap.c` 에서 읽는다. 검사 · 점프 · 옮기기 같은 수단은 `ap/modules/boot/boot.c` 에 있다.
 
 | 순서 | 판정 | 결과 |
 |---|---|---|
@@ -62,7 +64,7 @@ cmake --build build --target flash-uf2  # 리셋 두 번 → XIAOC5BOOT 에 복�
 | ② | TAG magic · `tag_crc` · `fw_addr` · `fw_size` 범위 → `firm_size == fw_size` → 이미지 CRC → `firm_addr` | 하나라도 틀리면 머문다 `stay (no valid app)` |
 | ③ | 모두 맞음 | `bspJumpToApp(0x0801_A000)` |
 
-- **판정은 USB 를 켜기 전에 한다.** `hwInit` 에서 `usbInit` · `cdcInit` · `logOpen` 을 빼고 모듈 init 으로 옮겼다. 모듈 우선순위 `boot`(HIGH) → `usb`(1) → `log`(2) → `cli`(NORMAL). `boot` 가 점프하면 뒤의 init 은 돌지 않으므로 PC 에는 부트로더가 한 번도 보이지 않는다(40 6절).
+- **판정은 USB 를 켜기 전에 한다.** `hwInit` 에서 `usbInit` · `cdcInit` · `logOpen` 을 빼고 모듈 init 으로 옮겼다. `apInit` 이 `bootUp()` 을 `moduleInit()` 보다 먼저 부르므로, 점프하면 모듈 init(usb · log · cli)은 돌지 않고 PC 에는 부트로더가 한 번도 보이지 않는다(40 6절). 처음(42)에는 판정이 `boot` 모듈 init(HIGH)에 있었다. 찾기 어려워 13 7절 #26 에서 `ap.c` 로 옮겼다.
 - 판정 시간 **12 ms** (78,600 B CRC-16, 144 MHz, 표 방식). 904 KB 꽉 차면 약 140 ms 로 본다.
 - CLI: `boot info` (ver · tag · 판정), `boot jump` (USB 를 떼고 점프).
 - 부팅 요청은 40 6절의 후보 2 **TAMP 백업 레지스터**로 정했다. 24 에서 TinyUF2 가 쓰지 않는 것을 확인했고, 앱에 이미 `resetToBoot()` 가 있었다. 44 에서 `reset uf2` · 1200 bps 터치와 함께 정리한다.

@@ -12,7 +12,7 @@
 | `hw/driver/upd.c` · `common/hw/include/upd.h` (앱 · 부트로더 같은 파일) | 상태 기록. `updGetState` · `updSetState` · `updSlotCrc`. CLI `upd info` · `upd set <state>` · `upd crc new\|bak` |
 | `hw_def.h` (둘 다) | `_USE_HW_UPD`, `QSPI_ADDR_UPD_A 0x00_0000` · `_B 0x00_1000` · `QSPI_ADDR_NEW 0x01_0000` · `QSPI_ADDR_BAK 0x11_0000` · `QSPI_SIZE_SLOT 1 MB` |
 | 앱 `cmd_boot.c` | `FW_BEGIN` · `FW_ERASE` · `FW_WRITE` · `FW_END` · `FW_VERIFY` 를 슬롯에. 앱의 cmd 데이터 최대 길이를 264 → 1024 로 늘렸다(부트로더와 같은 1008 B 조각) |
-| 부트로더 `boot.c` | `bootUpdate()`: `bootModuleInit()` 맨 앞, 판정 전에 돈다. 백업 `bootBackupFirm()`, 옮기기 `bootCopyFirm()`. TAG 쓰기를 `bootWriteTag()` 로 빼서 cmd `FW_END` 와 같이 쓴다 |
+| 부트로더 `boot.c` | `bootIsUpdate()` · `bootUpdateFirm()`(err_code): `ap.c` 의 `bootUp()` 이 1 단계(요청 확인)에서 update 요청을 보고 2 단계에서 옮긴다. 점프(앱 검사) 전. 백업 `bootBackupFirm()`, 옮기기 `bootCopyFirm()`. TAG 쓰기를 `bootWriteTag()` 로 빼서 cmd `FW_END` 와 같이 쓴다 |
 | 부트로더 `cmd_boot.c` | 예비 경로 `FW_BEGIN` 이 남은 상태(`READY` 등)를 `NONE` 으로 지운다. 직접 받은 앱을 다음 부팅에 옛 슬롯으로 덮어쓰지 않게 |
 | `tools/download.py` | 앱이 돌면 주 경로로 보낸다. 앱이 `FW_BEGIN` 에 `CMD_NO_CMD` 로 답하면(옛 앱) 예비 경로로. `--direct` 는 예비 경로를 강제한다. `--no-jump` 는 `READY` 까지만 하고 리셋하지 않는다 |
 

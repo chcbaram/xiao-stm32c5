@@ -173,6 +173,12 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 
 같이 한 것: 채널 잠금을 log 에서 uart 로 내림(`uartLock(ch)`, 42b6b48). `cmd_boot.c` 를 명령마다 처리 함수로(apm32e103 · stm32f407-kit 모양). 함수 사이 빈 줄 1 줄.
 
+검토 뒤 고친 것 (2026-12-12, 버전 그대로 — 아직 보드에 올리지 않았다):
+
+- **cmd 채널을 enum 으로** (`cmd_ch_t`: `CMD_CH_CDC`, `CMD_CH_MAX`). 28 의 배열은 `drvUartInit` 을 `[0]` 에만 하고 열기는 모든 칸에 해서, 채널을 늘리며 드라이버 꽂기를 빠뜨리면 NULL 함수 포인터로 폴트 → 리셋 고리였다. 채널마다 드라이버 종류가 다를 수 있어(FRDM 앱: IPC · UART) `{ch, baud}` 표가 아니라 이름 + 채널마다 `drvXxxInit` 으로 했다. 드라이버가 없는 채널은 열지 않고 `[E_] cmdModuleInit()` 를 남긴다 (`cmdReceivePacket` 은 닫힌 채널을 건너뛴다)
+- **#26 부팅 판정을 `ap.c` 의 `bootUp()` 으로** (FRDM rt1180-boot 와 같다). `boot` 모듈 init(HIGH)에 숨어 있어 부트로더의 시작점이 안 보였다. `apInit`: `bootUp()` → `moduleInit()` 이라 USB 를 켜기 전에 판정하는 것은 같다. `boot` 모듈은 수단만(`bootIsUpdate` · `bootUpdateFirm` · `bootVerifyFirm` · `bootJumpFirm` · CLI), 우선순위 NORMAL. 판정 순서 · 로그 문구는 그대로. 머물 때의 리셋 원인 기록은 `bootUp()` 이 `resetCommit()` 을 직접 부르고, "머문 뒤의 점프면 JUMP" 표시는 boot 의 `is_stay` 대신 reset 드라이버의 `resetIsCommit()` 으로 — 리셋 원인 관리를 reset 한곳에. `bootUp()` 은 다른 부트로더(apm32e103-kit · stm32g4-fdcan · baram-45k-h7s)의 흐름으로: `is_run_fw` · `is_update_fw` 를 정하고 1 요청 확인(`MODE_BIT_BOOT` · `update ready`) → 2 `bootUpdateFirm()` → 3 `bootJumpFirm()` → 4 머묾(`resetCommit`). **앱 검사는 `bootJumpFirm()` 안에서 한 번만** — 전에는 `bootUp()` 과 `bootJumpFirm()` 이 둘 다 CRC 를 계산해 점프마다 12 ms(꽉 찬 앱이면 약 140 ms)를 더 썼다. 다른 부트로더 다섯 개 모두 한 번만 한다. `bootJumpFirm()` · `bootUpdateFirm()` 은 bool 대신 `err_code` (apm32 · weact 와 같다). 실패 로그 `[E_] boot : update err 0x....` · `[E_] boot : jump err 0x....`. 점프 실패 때 업데이트를 다시 옮기는 단계(apm32)는 47 에서 상태 기록 규칙과 같이 정한다
+- **`uart test` 가 cmd 채널(`HW_CMD_UART_CH`, CDC 1)을 거부**. test 루프가 cmd 스레드와 바이트를 나눠 읽고 LOG 패킷 사이에 날 바이트를 써서 `download.py` · `cdc_log.py` 가 깨졌다. CLI 채널처럼 막는다
+
 ### 그대로 둔 것 (이유)
 
 | # | 무엇 | 이유 |
@@ -192,5 +198,4 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
 | 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
 | 15 | 백업 레지스터를 rtc 드라이버(`rtcGetReg`)로 | 지금은 reset 이 TAMP 를 직접. 일이 크다 |
-| 26 | 부팅 판정 위치 | 지금은 `boot` 모듈 init(HIGH). 기존은 `ap.c` 의 `bootUp()` |
 | 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 필요한 단계(47 등)에서 맞춘다 |

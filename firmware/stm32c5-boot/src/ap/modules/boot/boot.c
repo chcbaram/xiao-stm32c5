@@ -16,12 +16,11 @@
  *     TAG magic · tag_crc · fw_addr · fw_size 범위 → firm_ver_t.firm_size == fw_size (옛 TAG 거르기)
  *     → 이미지 CRC-16 (utilCalcCRC, PC 의 tools/mkfwtag.py 와 같다) → firm_ver_t.firm_addr == FLASH_ADDR_FIRM
  *
- *   부팅 때 (bootModuleInit, 우선순위 HIGH — USB 를 켜기 전)
- *     ⓪ 외부 플래시 상태 기록이 READY · COPYING 이면 새 이미지를 옮긴다 (bootUpdate, 46)
- *     ① 앱이 남긴 부팅 요청 (reset boot → 백업 레지스터 MODE_BIT_BOOT) → 머문다
- *     ② 판정 실패 → 머문다
- *     ③ 맞으면 점프. USB 를 한 번도 켜지 않았으므로 PC 에는 부트로더가 보이지 않는다
- *   머물 때만 resetCommit() 으로 리셋 원인을 기록한다. 점프할 때는 앱의 resetInit() 이 읽는다.
+ *   부팅 판정은 ap.c 의 bootUp() 이 한다 (FRDM 과 같다). 이 모듈은 수단만 준다:
+ *     bootIsUpdate()    외부 플래시 상태 기록이 READY · COPYING 인가 (옮길 새 이미지가 있다, 46)
+ *     bootUpdateFirm()  새 이미지를 옮긴다 (err_code)
+ *     bootVerifyFirm()  위 판정
+ *     bootJumpFirm()    앱 검사 → 점프 (USB 를 닫고). 돌아오면 err_code
  *
  *   FRDM-IMXRT1186 rt1180-boot boot.c 를 내장 플래시(메모리로 바로 읽는다)에 맞게 고쳤다.
  */
@@ -32,20 +31,17 @@
 static void cliCmd(cli_args_t *args);
 #endif
 static bool bootModuleInit(void);
-static void bootUpdate(void);
 static bool bootBackupFirm(upd_state_t *p_st);
 static bool bootCopyFirm(upd_state_t *p_st);
 static bool bootRead(uint32_t addr, void *p_data, uint32_t length);
-static const char *bootImgStr(BootImgType_t img);
 
 static uint8_t copy_buf[BOOT_COPY_BUF_SIZE];
-static bool    is_stay = false;     // 판정에서 머물기로 했다 (그 뒤의 점프는 boot jump · FW_JUMP)
 
 
 MODULE_DEF(boot)
 {
   .name     = "boot",
-  .priority = MODULE_PRI_HIGH,
+  .priority = MODULE_PRI_NORMAL,
   .init     = bootModuleInit
 };
 
@@ -54,37 +50,9 @@ MODULE_DEF(boot)
 
 bool bootModuleInit(void)
 {
-  BootImgType_t img;
-  uint32_t      pre_time;
-
-
 #if CLI_USE(HW_BOOT)
   cliAdd("boot", cliCmd);
 #endif
-
-  bootUpdate();
-
-  pre_time = millis();
-  img      = bootVerifyFirm();
-  logPrintf("[  ] boot : app %s (%d ms)\n", bootImgStr(img), (int)(millis() - pre_time));
-
-  if (resetGetBootMode() & (1 << MODE_BIT_BOOT))
-  {
-    logPrintf("[  ] boot : stay (boot request)\n");
-  }
-  else if (img != BOOT_IMG_TAG)
-  {
-    logPrintf("[  ] boot : stay (no valid app)\n");
-  }
-  else
-  {
-    bootJumpFirm();     // 돌아오면 실패
-    logPrintf("[  ] boot : stay (jump failed)\n");
-  }
-
-  // 머문다. 리셋 원인을 이제 기록한다 (점프했다면 앱이 했을 일)
-  is_stay = true;
-  resetCommit();
   return true;
 }
 
@@ -124,27 +92,37 @@ BootImgType_t bootVerifyFirm(void)
   return BOOT_IMG_TAG;
 }
 
-bool bootJumpFirm(void)
+/*
+ * 앱 검사 → 맞으면 점프 (apm32e103-kit · FRDM 과 같다). 앱 검사는 여기서 한 번만 한다.
+ * 돌아오면 실패다: ERR_BOOT_INVALID_FW (판정이 TAG 가 아니다)
+ */
+uint16_t bootJumpFirm(void)
 {
-  firm_ver_t ver;
+  firm_ver_t    ver;
+  BootImgType_t img;
+  uint32_t      pre_time;
 
 
-  if (bootVerifyFirm() != BOOT_IMG_TAG || bootGetVer(&ver) != true)
+  pre_time = millis();
+  img      = bootVerifyFirm();
+  logPrintf("[  ] boot : app %s (%d ms)\n", bootImgStr(img), (int)(millis() - pre_time));
+
+  if (img != BOOT_IMG_TAG || bootGetVer(&ver) != true)
   {
-    logPrintf("[E_] bootJumpFirm() - no valid image\n");
-    return false;
+    return ERR_BOOT_INVALID_FW;
   }
 
   logPrintf("[  ] jump : 0x%08X  %s %s\n", (unsigned)ver.firm_addr, ver.name_str, ver.version_str);
 
-  // 머문 뒤의 점프는 리셋이 아니다. 앱이 원인을 PIN 으로 오해하지 않게 JUMP 를 남긴다 (44)
-  if (is_stay)
+  // 머문 뒤의 점프(boot jump · FW_JUMP)는 리셋이 아니다. 머물 때 원인을 지웠으므로(resetCommit)
+  // 앱이 원인을 비었거나 PIN 으로 오해하지 않게 JUMP 를 남긴다 (44). 바로 점프는 원래 원인 그대로
+  if (resetIsCommit())
     resetMarkReason(RESET_BIT_JUMP);
 
   // 앱이 USB 를 처음부터 연다. 열린 채 넘기지 않는다 (40 7절). 켜기 전(바로 점프)이면 블록 리셋만 한다
   usbDeInit();
   bspJumpToApp(ver.firm_addr);
-  return false;
+  return ERR_BOOT_JUMP_TO_FW;
 }
 
 bool bootGetTag(firm_tag_t *p_tag)
@@ -205,9 +183,22 @@ bool bootWriteTag(uint32_t fw_size, uint16_t *p_crc)
  *   READY     슬롯 CRC 재확인 → 지금 앱(TAG 맞을 때)을 백업 슬롯에 → COPYING
  *   COPYING   TAG 지우기 → 앱 영역 지우기 → 슬롯에서 옮기기 → 내장 CRC 확인 → TAG → NONE (ok)
  *             옮기다 꺼지면 다음 부팅에 COPYING 부터 다시 한다. 백업은 다시 뜨지 않는다
- *   그 밖     하지 않는다. RECEIVING 은 받다 끊긴 것이라 무시한다. VERIFY · ROLLBACK 은 47
+ *   그 밖     옮길 것이 없다 (bootIsUpdate() 가 거짓). RECEIVING 은 받다 끊긴 것이라 무시한다. VERIFY · ROLLBACK 은 47
+ *
+ * 돌려주는 값: OK · ERR_BOOT_FW_CRC (새 이미지) · ERR_BOOT_FLASH_WRITE (백업 · 옮기기) · ERR_BOOT_FLASH_READ (상태)
+ * 새 이미지 CRC · 백업 실패면 지금 앱을 건드리지 않았다. 옮기다 실패하면 앱 영역이 지워져 있을 수 있다.
+ * 결과는 상태 기록의 last_result 에도 남는다 (upd info).
  */
-void bootUpdate(void)
+bool bootIsUpdate(void)
+{
+  upd_state_t st;
+
+  if (updGetState(&st) != true)
+    return false;
+  return st.state == UPD_STATE_READY || st.state == UPD_STATE_COPYING;
+}
+
+uint16_t bootUpdateFirm(void)
 {
   upd_state_t st;
   uint16_t    crc;
@@ -215,27 +206,25 @@ void bootUpdate(void)
 
 
   if (updGetState(&st) != true)
-  {
-    logPrintf("[E_] boot : no update state (qspi)\n");
-    return;
-  }
+    return ERR_BOOT_FLASH_READ;
   if (st.state != UPD_STATE_READY && st.state != UPD_STATE_COPYING)
-    return;
+    return ERR_BOOT_INVALID_FW;
 
   pre_time = millis();
   logPrintf("[  ] boot : update %s, new %d B crc 0x%04X %s\n",
             updStateStr(st.state), (int)st.new_size, (unsigned)st.new_crc, st.new_version);
 
+  // 슬롯의 새 이미지를 다시 확인한다. 틀리면 지금 앱을 건드리지 않는다
   if (st.new_size == 0 || st.new_size > FLASH_SIZE_FIRM
       || updSlotCrc(QSPI_ADDR_NEW, st.new_size, &crc) != true || crc != st.new_crc)
   {
-    logPrintf("[E_] boot : new image crc error\n");
     st.state       = UPD_STATE_NONE;
     st.last_result = UPD_RESULT_NEW_CRC;
     updSetState(&st);
-    return;
+    return ERR_BOOT_FW_CRC;
   }
 
+  // READY : 지금 앱을 백업 슬롯에. 실패하면 지금 앱을 건드리지 않는다
   if (st.state == UPD_STATE_READY)
   {
     if (bootBackupFirm(&st) != true)
@@ -243,19 +232,22 @@ void bootUpdate(void)
       st.state       = UPD_STATE_NONE;
       st.last_result = UPD_RESULT_BAK_ERR;
       updSetState(&st);
-      return;
+      return ERR_BOOT_FLASH_WRITE;
     }
     st.state = UPD_STATE_COPYING;
     if (updSetState(&st) != true)
-      return;
+      return ERR_BOOT_FLASH_WRITE;
   }
 
+  // COPYING : 앱 영역에 옮긴다. 실패하면 앱 영역이 지워져 있을 수 있다 (판정이 거른다)
   st.state       = UPD_STATE_NONE;
   st.last_result = bootCopyFirm(&st) ? UPD_RESULT_OK : UPD_RESULT_COPY_ERR;
   st.apply_ms    = millis() - pre_time;
   updSetState(&st);
   logPrintf("[%s] boot : update %s, %d ms\n", st.last_result == UPD_RESULT_OK ? "  ":"E_",
             updResultStr(st.last_result), (int)st.apply_ms);
+
+  return st.last_result == UPD_RESULT_OK ? OK : ERR_BOOT_FLASH_WRITE;
 }
 
 // 지금 앱을 백업 슬롯에. 앱이 TAG 판정에 실패하면 백업 없이 간다 (되돌릴 수 없다, bak_size = 0)
@@ -388,8 +380,8 @@ void cliCmd(cli_args_t *args)
   {
     cliPrintf("jump...\n");
     delay(50);              // 위 글자가 PC 로 나가게
-    bootJumpFirm();         // 성공하면 돌아오지 않는다 (USB 는 bootJumpFirm 이 닫는다)
-    cliPrintf("jump failed\n");
+    uint16_t err_code = bootJumpFirm();   // 성공하면 돌아오지 않는다 (USB 는 bootJumpFirm 이 닫는다)
+    cliPrintf("jump failed, err 0x%04X\n", err_code);
     ret = true;
   }
 

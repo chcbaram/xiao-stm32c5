@@ -25,6 +25,7 @@ extern "C" {
 
 bool     resetInit(void);                         // 부트로더: 백업 레지스터를 읽기만 한다 (42)
 void     resetCommit(void);                       // 부트로더에 머물 때: 원인 · 모드를 지우고 횟수를 남긴다 (42)
+bool     resetIsCommit(void);                     // resetCommit() 을 했나. 그 뒤의 점프는 원인에 JUMP 를 남긴다 (44)
 void     resetLog(void);
 void     resetToBoot(void);
 void     resetToUpdate(void);

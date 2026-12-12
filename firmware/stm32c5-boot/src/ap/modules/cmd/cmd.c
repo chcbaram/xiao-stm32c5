@@ -30,11 +30,19 @@ MODULE_DEF(cmd)
 };
 
 
-// 채널마다 cmd_t 와 cmd_driver_t 를 하나씩 둔다 (FRDM 과 같다). 지금은 CDC 1 하나, 63 에서 UART 가 더해진다
-#define CMD_DRIVER_MAX_CH   1
+/*
+ * cmd 채널 — 채널마다 cmd_t 와 cmd_driver_t 를 하나씩 둔다 (FRDM 과 같다).
+ * 더할 때는 여기에 이름을 넣고 cmdModuleInit 에서 드라이버를 꽂는다. 채널마다 드라이버 종류가 다를 수 있다.
+ * 드라이버를 꽂지 않은 채널은 열지 않고 [E_] 로 알린다 (폴트 대신).
+ */
+typedef enum
+{
+  CMD_CH_CDC = 0,           // CDC 1 (log 의 LOG 패킷과 같이 쓴다)
+  CMD_CH_MAX
+} cmd_ch_t;
 
-static cmd_t        cmd[CMD_DRIVER_MAX_CH];
-static cmd_driver_t cmd_driver[CMD_DRIVER_MAX_CH];
+static cmd_t        cmd[CMD_CH_MAX];
+static cmd_driver_t cmd_driver[CMD_CH_MAX];
 
 static uint32_t rx_cnt     = 0;     // 받은 패킷
 static uint32_t rx_err_cnt = 0;     // 체크섬 · 길이 오류
@@ -45,10 +53,16 @@ static uint16_t rx_last    = 0xFFFF;
 
 bool cmdModuleInit(void)
 {
-  drvUartInit(&cmd_driver[0], HW_CMD_UART_CH, 115200);
+  drvUartInit(&cmd_driver[CMD_CH_CDC], HW_CMD_UART_CH, 115200);
 
-  for (uint32_t i = 0; i < CMD_DRIVER_MAX_CH; i++)
+  for (uint32_t i = 0; i < CMD_CH_MAX; i++)
   {
+    if (cmd_driver[i].open == NULL)
+    {
+      logPrintf("[E_] cmdModuleInit()\n");
+      logPrintf("     ch %d no driver\n", (int)i);
+      continue;
+    }
     cmdInit(&cmd[i], &cmd_driver[i]);
     cmdOpen(&cmd[i]);
   }
@@ -63,7 +77,7 @@ void cmdModuleUpdate(void const *arg)
 {
   (void)arg;
 
-  for (uint32_t i = 0; i < CMD_DRIVER_MAX_CH; i++)
+  for (uint32_t i = 0; i < CMD_CH_MAX; i++)
   {
     if (cmdReceivePacket(&cmd[i]) == true)
     {

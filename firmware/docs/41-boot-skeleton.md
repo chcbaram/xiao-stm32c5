@@ -42,15 +42,15 @@ stm32c5-boot/
 
 | 모듈 | 우선순위 | update 에서 하는 일 | 앱에서는 |
 |---|---|---|---|
-| `boot` | HIGH | (init 에서 부팅 판정 · 46 의 옮기기. update 없음) | 없음 |
+| `boot` | NORMAL | (init 은 CLI `boot` 등록만. 판정은 `ap.c` 의 `bootUp()`. update 없음) | 없음 |
 | `usb` | 1 | `usbUpdate()` (`tud_task`) | usb 스레드 (HIGH) |
 | `log` | 2 | CDC 1 이 새로 열리면 **50 ms 기다린 뒤** `logUpdate()` | log 스레드 (1) |
 | `cli` | NORMAL | CDC 0 이 새로 열리면 50 ms 뒤 프롬프트, `cliMain()` | cli 스레드 (NORMAL) |
 | `cmd` | LOWEST | CDC 1 의 cmd 패킷 처리 (43). FRDM 처럼 맨 마지막 (처음에는 3) | cmd 스레드 (NORMAL. init 순서만 LOWEST) |
 
-`boot` 가 USB 보다 먼저라야 머물지 않을 때 USB 를 켜지 않고 바로 점프한다 (42). 표는 코드의 `MODULE_DEF` 와 맞춘다 (2026-12-12 확인).
+부팅 판정은 `apInit` 이 `moduleInit()` **전에** `bootUp()` 으로 한다 (FRDM 과 같다). 그래서 머물지 않을 때는 USB 를 켜지 않고 바로 점프한다 (42). 표는 코드의 `MODULE_DEF` 와 맞춘다 (2026-12-12 확인).
 
-`apMain` 은 LED 토글과 `moduleUpdate()` 만 부른다. 42 의 부팅 판정도 모듈(`boot/boot.c`)로 더한다.
+`apMain` 은 LED 토글과 `moduleUpdate()` 만 부른다.
 
 ## 2. 크기
 

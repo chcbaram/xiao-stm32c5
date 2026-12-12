@@ -15,8 +15,11 @@ typedef enum
 } BootImgType_t;
 
 
+bool          bootIsUpdate(void);         // 외부 플래시에 옮길 새 이미지가 있다 (상태 READY · COPYING, 46)
+uint16_t      bootUpdateFirm(void);       // 새 이미지를 앱 영역으로 옮긴다. OK · ERR_BOOT_xxx
 BootImgType_t bootVerifyFirm(void);
-bool          bootJumpFirm(void);         // 성공하면 돌아오지 않는다
+uint16_t      bootJumpFirm(void);         // 앱 검사 → 점프. 성공하면 돌아오지 않는다. 돌아오면 ERR_BOOT_xxx
+const char   *bootImgStr(BootImgType_t img);
 bool          bootGetTag(firm_tag_t *p_tag);
 bool          bootGetVer(firm_ver_t *p_ver);
 bool          bootWriteTag(uint32_t fw_size, uint16_t *p_crc);   // 내장 앱 CRC 를 계산해 TAG 를 쓴다

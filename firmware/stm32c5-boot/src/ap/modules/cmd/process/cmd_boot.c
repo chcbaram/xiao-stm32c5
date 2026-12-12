@@ -355,7 +355,7 @@ void cmdBootFwJump(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, NULL, 0);
   logPrintf("[  ] cmd : jump\n");
   delay(50);              // 응답이 PC 로 나갈 시간
-  bootJumpFirm();         // USB 는 bootJumpFirm 이 닫는다
+  bootJumpFirm();         // USB 는 bootJumpFirm 이 닫는다. 위에서 검사했으므로 돌아오지 않는다
 }
 
 void cmdBootReset(cmd_t *p_cmd)
