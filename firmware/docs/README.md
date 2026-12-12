@@ -9,12 +9,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 우리 부트로더 `0x0800_8000` → TAG `0x0801_8000` 확인 → 앱 `0x0801_A000` ([03](03-boot-chain.md) · [42](42-app-jump.md)) |
-| 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). **부트로더 `stm32c5-boot`** (B261212R6, 46 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault` · `flash` · `qspi`)로 본다 |
+| 펌웨어 | `stm32c5-fw` — `0x0801_A000`, TAG 와 함께 UF2 로 올린다 (42). LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25), **외부 QSPI 플래시 16 MB** (30, 2026-12-12). **부트로더 `stm32c5-boot`** (B261212R6, 46 KB, RTOS 없음, 앱과 독립된 프로젝트)가 `0x0800_8000` 에서 TAG 를 검사해 **앱(`0x0801_A000`)으로 점프**한다. 앱 `reset boot` 로 부트로더에 머문다 (41 · 42). **앱은 USB 로 바로 올린다**: `download.py` 가 앱 → `FW_UPDATE` → 부트로더로 보내 1.6 초에 쓴다 (43). **리셋 버튼이 필요 없다**: `reset uf2` · 1200 bps 터치로 TinyUF2 드라이브, `flash-uf2` 는 스스로 터치 (44). **주 경로**: 앱이 외부 플래시에 받고 부트로더가 백업 · 옮기기 — `download.py` 의 기본 (46, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault` · `flash` · `qspi`)로 본다 |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
 
-1. **46 외부 플래시 업데이트 (주 경로)** — 앱이 CDC 1 로 받아 QSPI 새 이미지 슬롯에, 상태 기록(4 KB × 2 번갈아), 부트로더가 검증 · 백업 · 옮기기. 옮기다 전원을 끊어 다시 하는지 시험 ([40](40-boot-architecture.md) 4 · 5절)
+1. **47 확인과 되돌리기** — 부트로더가 옮긴 뒤 `VERIFY`, 새 앱 `fwConfirm()`, 부팅 횟수가 3 회를 넘으면 백업 슬롯으로 되돌리기 (`upd` 상태 기록에 `VERIFY` · `ROLLBACK` 은 이미 정의돼 있다). 45 에서 본 "TAG 는 맞는데 뜨자마자 죽는 앱" 의 리셋 고리 막기. 워치독은 TinyUF2 와 맞는지 먼저 본다
 2. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
@@ -80,8 +80,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [43](43-usb-download.md) | **USB 직접 다운로드 (예비 경로)** — cmd 패킷(CDC 1, 로그와 같이) + `download.py`. 앱 → `FW_UPDATE` → 부트로더가 TAG 를 먼저 지우고 받아 → TAG 를 마지막에 → 점프. 80 KB 1.6 s (부트로더에서 0.5 s), 같은 뱅크 지우기 21 ms 문제없음, 끊기면 부트로더에 머묾. **`flash-cdc` · VSCode `down-cdc`** — 리셋 버튼 없이 | ✅ 2026-12-12 |
 | [44](44-boot-entry.md) | **진입 경로 정리** — `reset uf2` · CDC **1200 bps 터치** → TinyUF2 드라이브 (RAM `0x2003_FFFC` = `0xF01669EF`), `flash-uf2` 가 스스로 터치해 **3 초, 리셋 버튼 없이**. 점프해 온 앱은 `RESET_BIT_JUMP`. CMake 가 pyserial 있는 python 을 고른다 | ✅ 2026-12-12 |
 | [45](45-recovery.md) | **복구 시험** — 2 B 바꾼 고장 이미지로 앱(뜨자마자 폴트 → 리셋 고리) · 부트로더(멈춤)를 깨고 **리셋 두 번 → TinyUF2** 로 살림. 폴트 기록이 `apMain` 을 정확히 가리킴. ROM DFU · TinyUF2 백업은 범위에서 뺌 | ✅ 2026-12-12 |
-| 46 | **외부 플래시 업데이트 (주 경로)** — 앱이 CDC 1 로 받아 새 이미지 슬롯에, 상태 기록(4 KB × 2 번갈아), 부트로더가 검증 · 백업 · 옮기기. 옮기다 전원을 끊어 다시 하는지 시험. **VSCode `down-stage` 태스크**가 기본 다운로드가 된다 | 다음 |
-| 47 | **확인과 되돌리기** — 새 앱 `fwConfirm()`, 부팅 횟수 3 회 넘으면 백업으로, 멈춤 대비 워치독(TinyUF2 와 맞는 방식 고르기). **45 에서 본 것: TAG 는 맞는데 뜨자마자 죽는 앱은 리셋이 끝없이 돈다 — 원인 `FAULT` 가 이어지면 부트로더가 머물게** | 예정 |
+| [46](46-stage-update.md) | **외부 플래시 업데이트 (주 경로)** — 앱이 QSPI 슬롯에 받고(USB 끊기지 않음) 상태 기록 `READY` → 부트로더가 백업 · 옮기기. 83 KB: 받기 2.7 s, 옮기기 **0.54 s**. `COPYING` · `READY` 에서 끊긴 것을 흉내 내 다시 하는 것 확인. 옛 앱이면 `download.py` 가 예비 경로로 | ✅ 2026-12-12 |
+| 47 | **확인과 되돌리기** — 새 앱 `fwConfirm()`, 부팅 횟수 3 회 넘으면 백업으로, 멈춤 대비 워치독(TinyUF2 와 맞는 방식 고르기). **45 에서 본 것: TAG 는 맞는데 뜨자마자 죽는 앱은 리셋이 끝없이 돈다 — 원인 `FAULT` 가 이어지면 부트로더가 머물게** | 다음 |
 | 31 | IMU — LSM6DS3TR-C (I2C2, `0x6A`), 인터럽트 PC13 | 예정 |
 | 32 | CAN-FD — FDCAN2 + TCAN3403 (STB PB14), 종단 120 Ω. **버스 상대가 없으므로 루프백으로 시험한다**: ① 내부 루프백(핀을 안 쓴다 — 드라이버 · 필터 · FD/BRS · 비트 타이밍 · 수신 시각), ② 외부 루프백(TX 를 핀으로 내보내며 자기 수신 — 트랜시버 · STB 확인). CLI `can loopback` 으로 보내고 받은 것을 비교 · 개수 · 오류 카운터. 실제 버스 상대(baram-can-studio 보드 등)는 붙일 수 있을 때 | 예정 |
 | 33 | 배터리 전압 — BAT_EN PA15, ADC PA4 (VBAT / 2) | 예정 |

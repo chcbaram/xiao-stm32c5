@@ -31,6 +31,7 @@ bool hwInit(void)
   ledInit();
   flashInit();
   qspiInit();
+  updInit();
   hwInfoInit();
 
   return true;

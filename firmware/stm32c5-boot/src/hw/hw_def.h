@@ -10,13 +10,14 @@
  * 부트로더 (41 ~) — 앱과 독립된 프로젝트. 드라이버는 앱에서 복사해 왔다 (41 1절).
  * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음).
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R7"
+#define _DEF_FIRMWATRE_VERSION    "B261212R8"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 
 
 #define _USE_HW_HW_INFO
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
+#define _USE_HW_UPD
 
 #define _USE_HW_LED
 #define      HW_LED_MAX_CH          1                 // USER_LED (PB12, active-low)
@@ -72,6 +73,11 @@
 #define FLASH_ADDR_FIRM             0x0801A000U
 #define FLASH_SIZE_FIRM             (0x080FC000U - FLASH_ADDR_FIRM)
 #define FLASH_SIZE_VEC              0x00000400U
+#define QSPI_ADDR_UPD_A             0x00000000U
+#define QSPI_ADDR_UPD_B             0x00001000U
+#define QSPI_ADDR_NEW               0x00010000U
+#define QSPI_ADDR_BAK               0x00110000U
+#define QSPI_SIZE_SLOT              0x00100000U
 
 
 //-- CLI
@@ -79,6 +85,7 @@
 #define _USE_CLI_HW_HW_INFO         1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
+#define _USE_CLI_HW_UPD             1
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            0

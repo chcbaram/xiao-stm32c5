@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R19"
+#define _DEF_FIRMWATRE_VERSION    "V261212R21"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 
@@ -29,6 +29,7 @@
 #define _USE_HW_FAULT
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
+#define _USE_HW_UPD
 
 #define _USE_HW_THREAD
 #define      HW_THREAD_MAX_CNT      16
@@ -77,7 +78,7 @@
 
 #define _USE_HW_CMD
 #define      HW_CMD_CH              HW_UART_CH_DATA
-#define      HW_CMD_MAX_DATA_LENGTH 264
+#define      HW_CMD_MAX_DATA_LENGTH 1024
 #define      HW_DEV_MODE            1                 // HW_DEV_MODE_APP
 #define      HW_UF2_FAMILY_ID       0x00C5C5C5U
 
@@ -92,6 +93,11 @@
 #define FLASH_ADDR_FIRM             0x0801A000U
 #define FLASH_SIZE_FIRM             (0x080FC000U - FLASH_ADDR_FIRM)
 #define FLASH_SIZE_VEC              0x00000400U
+#define QSPI_ADDR_UPD_A             0x00000000U
+#define QSPI_ADDR_UPD_B             0x00001000U
+#define QSPI_ADDR_NEW               0x00010000U
+#define QSPI_ADDR_BAK               0x00110000U
+#define QSPI_SIZE_SLOT              0x00100000U
 
 
 //-- CLI
@@ -100,6 +106,7 @@
 #define _USE_CLI_HW_FAULT           1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
+#define _USE_CLI_HW_UPD             1
 #define _USE_CLI_HW_THREAD          1
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_BUTTON          1

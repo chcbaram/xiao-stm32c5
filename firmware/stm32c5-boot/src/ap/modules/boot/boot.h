@@ -19,6 +19,7 @@ BootImgType_t bootVerifyFirm(void);
 bool          bootJumpFirm(void);         // 성공하면 돌아오지 않는다
 bool          bootGetTag(firm_tag_t *p_tag);
 bool          bootGetVer(firm_ver_t *p_ver);
+bool          bootWriteTag(uint32_t fw_size, uint16_t *p_crc);   // 내장 앱 CRC 를 계산해 TAG 를 쓴다
 
 
 #endif

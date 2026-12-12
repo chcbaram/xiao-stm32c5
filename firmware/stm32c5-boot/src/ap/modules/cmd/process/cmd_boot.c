@@ -205,8 +205,9 @@ bool cmdBootProcess(cmd_t *p_cmd)
 
 static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
 {
-  uint32_t size   = 0;
-  uint8_t  target = BOOT_TARGET_FW;
+  upd_state_t st;
+  uint32_t    size   = 0;
+  uint8_t     target = BOOT_TARGET_FW;
 
 
   if (length < 4)
@@ -221,6 +222,13 @@ static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
 
   if (size == 0 || size > FLASH_SIZE_FIRM)
     return ERR_BOOT_WRONG_RANGE;
+
+  // 외부 플래시에 받아 둔 새 이미지가 있으면 버린다. 직접 받은 앱을 다음 부팅에 덮어쓰지 않게 (46)
+  if (updGetState(&st) == true && st.state != UPD_STATE_NONE)
+  {
+    st.state = UPD_STATE_NONE;
+    updSetState(&st);
+  }
 
   // TAG 를 먼저 지운다. 전송이 중간에 끊겨도 TAG 가 없어 옛(반쯤 덮인) 앱을 실행하지 않는다
   if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
@@ -283,7 +291,6 @@ static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
    * 크기는 firm_ver_t.firm_size 를 쓴다 (mkfwtag.py 와 같다). PC 가 덧붙인 바이트가 있어도
    * 판정(bootVerifyFirm: firm_size == fw_size)과 어긋나지 않게.
    */
-  firm_tag_t tag;
   firm_ver_t ver;
   uint32_t   fw_size;
   uint16_t   crc;
@@ -298,19 +305,9 @@ static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
     return ERR_BOOT_TAG_SIZE;
 
   fw_size = ver.firm_size;
-  crc     = utilCalcCRC(0, (uint8_t *)FLASH_ADDR_FIRM, fw_size);
 
-  memset(&tag, 0, sizeof(tag));
-  tag.magic_number = TAG_MAGIC_NUMBER;
-  tag.fw_addr      = FLASH_ADDR_FIRM;
-  tag.fw_size      = fw_size;
-  tag.fw_crc       = crc;
-  tag.tag_crc      = utilCalcCRC(0, (uint8_t *)&tag, sizeof(tag) - 4);
-
-  // BEGIN 에서 지웠지만, 그 뒤 다른 BEGIN 없이 END 가 두 번 올 수도 있어 다시 지운다
-  if (flashErase(FLASH_ADDR_TAG, FLASH_SIZE_TAG) != true)
-    return ERR_BOOT_FLASH_ERASE;
-  if (flashWrite(FLASH_ADDR_TAG, (uint8_t *)&tag, sizeof(tag)) != true)
+  // BEGIN 에서 지웠지만, 그 뒤 다른 BEGIN 없이 END 가 두 번 올 수도 있어 다시 지우고 쓴다
+  if (bootWriteTag(fw_size, &crc) != true)
     return ERR_BOOT_FLASH_WRITE;
 
   *p_size = fw_size;

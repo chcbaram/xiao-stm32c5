@@ -14,6 +14,7 @@ extern "C" {
 #include "fault.h"
 #include "flash.h"
 #include "qspi.h"
+#include "upd.h"
 #include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""USB CDC 1 로 부트로더에 앱을 내려받는다 — 예비 경로 (로드맵 43, docs/40 5절 · docs/43).
+"""USB CDC 1 로 앱을 내려받는다 (docs/40 5절).
+
+  주 경로 (46)   앱이 돌고 있으면 앱에 보낸다. 앱은 외부 플래시 새 이미지 슬롯에 받고(앱은 계속 돈다)
+                 RESET 뒤 부트로더가 지금 앱을 백업하고 옮긴다. 옛 앱(FW_BEGIN 을 모름)이면 예비 경로로
+  예비 경로 (43) 부트로더가 내장 플래시에 바로 받는다. 앱이 없을 때, --direct
 
   python3 tools/download.py                 # firmware/stm32c5-fw/build/stm32c5-fw.bin
   python3 tools/download.py app.bin --port /dev/cu.usbmodemXXXX3
   python3 tools/download.py --info          # 붙어서 INFO · VERSION 만 보여 준다
   python3 tools/download.py --list          # 보이는 포트
+  python3 tools/download.py --direct        # 앱이 돌고 있어도 부트로더로 바로 받는다 (43)
+  python3 tools/download.py --no-jump       # 주 경로: 슬롯에 받고 READY 로 두기만 (다음 리셋에 옮긴다)
 
   1. CDC 1 (XIAO-C5 DATA) 에 INFO. 앱이 돌고 있으면 FW_UPDATE → 앱이 부팅 요청을 남기고 리셋
      → TinyUF2 를 지나 부트로더가 머문다. 포트가 사라졌다 다시 나타나기를 기다려 다시 붙는다
@@ -138,12 +144,16 @@ def enter_boot(b):
   return info
 
 
-def download(b, image):
+def download(b, image, stage=False):
   print_version(b)
 
   t0 = time.time()
-  b.request_ok(BOOT_CMD_FW_BEGIN, struct.pack("<IB", len(image), TARGET_FW), what="BEGIN")
-  print(f"  시작   {time.time()-t0:6.2f}s  (TAG 지움)")
+  r = b.request(BOOT_CMD_FW_BEGIN, struct.pack("<IB", len(image), TARGET_FW))
+  if stage and r["err"] == ERR_CMD_NO_CMD:
+    return False                        # 옛 앱: 주 경로를 모른다
+  if r["err"]:
+    sys.exit(f"BEGIN 실패 err={err_str(r['err'])}")
+  print(f"  시작   {time.time()-t0:6.2f}s  ({'상태 RECEIVING' if stage else 'TAG 지움'})")
 
   t0 = time.time()
   b.request_ok(BOOT_CMD_FW_ERASE, timeout=30.0, what="ERASE")
@@ -173,9 +183,31 @@ def download(b, image):
 
   r = b.request(BOOT_CMD_FW_VERIFY, timeout=5.0)
   img = r["data"][0] if r["data"] else 0
-  print(f"  판정   {IMG_TYPE[img] if img < len(IMG_TYPE) else '?'}")
+  if stage:
+    print(f"  판정   {'READY (슬롯 CRC OK)' if r['err'] == 0 else 'FAIL'}")
+  else:
+    print(f"  판정   {IMG_TYPE[img] if img < len(IMG_TYPE) else '?'}")
   if r["err"]:
     sys.exit(f"VERIFY 실패 err={err_str(r['err'])}")
+  return True
+
+
+def apply_stage(b, image):
+  """RESET → 부트로더가 백업 · 옮기기 → 새 앱이 뜨기를 기다려 판을 본다."""
+  want = image[VER_OFFSET+4:VER_OFFSET+4+32].split(b"\0")[0].decode(errors="replace")
+  t0 = time.time()
+  b.request_ok(BOOT_CMD_RESET, what="RESET")
+  b.close()
+  if not wait_port(b.port, False, 5.0):
+    sys.exit("포트가 사라지지 않았다 (리셋되지 않았다)")
+  if not wait_port(b.port, True, 30.0):
+    sys.exit("포트가 다시 나타나지 않았다")
+  b.open()
+  info = b.info(timeout=3.0)
+  ok = info["mode"] != DEV_MODE_BOOT and info["version"] == want
+  print(f"다시 연결 : {info['name']} {info['version']}  [{info['mode_str']}]  ({time.time()-t0:.1f}s) {'OK' if ok else 'FAIL (want ' + want + ')'}")
+  if not ok:
+    sys.exit("새 앱으로 바뀌지 않았다. 앱 CLI `upd info` 로 last 를 본다")
 
 
 def main():
@@ -183,7 +215,8 @@ def main():
   ap.add_argument("binary", nargs="?", default=DEF_FW, help="앱 bin (TAG 없음). 기본: firmware/stm32c5-fw/build/stm32c5-fw.bin")
   ap.add_argument("--port", help="CDC 1 포트. 없으면 VID:PID CAFE:40C5 의 DATA 인터페이스")
   ap.add_argument("--info", action="store_true", help="INFO · VERSION 만 보여 준다")
-  ap.add_argument("--no-jump", action="store_true", help="끝난 뒤 앱으로 점프하지 않는다 (부트로더에 머문다)")
+  ap.add_argument("--no-jump", action="store_true", help="예비 경로: 부트로더에 머문다. 주 경로: 슬롯에 받고 리셋하지 않는다")
+  ap.add_argument("--direct", action="store_true", help="앱이 돌고 있어도 부트로더로 바로 받는다 (예비 경로, 43)")
   ap.add_argument("-v", "--verbose", action="store_true", help="보드의 LOG 패킷도 찍는다")
   ap.add_argument("--list", action="store_true", help="보이는 포트")
   args = ap.parse_args()
@@ -226,10 +259,22 @@ def main():
             f"  max {info['max_fw_size']//1024} KB  cmd_ver {info['cmd_ver']}")
       return
 
-    if info["mode"] != DEV_MODE_BOOT:
-      info = enter_boot(b)
     if len(image) > info["max_fw_size"]:
       sys.exit(f"bin 이 {len(image)} B 다. 최대 {info['max_fw_size']} B")
+
+    if info["mode"] != DEV_MODE_BOOT and not args.direct:
+      print(f"보낼 것   : {os.path.basename(args.binary)}  {len(image)} B -> 외부 플래시 새 이미지 슬롯 (주 경로)")
+      if download(b, image, stage=True):
+        if args.no_jump:
+          print("실행      : READY 로 둔다. 다음 리셋에 부트로더가 옮긴다")
+        else:
+          apply_stage(b, image)
+        print(f"합계      : {time.time()-t_all:.2f}s")
+        return
+      print("           앱이 주 경로를 모른다 → 예비 경로")
+
+    if info["mode"] != DEV_MODE_BOOT:
+      info = enter_boot(b)
 
     print(f"보낼 것   : {os.path.basename(args.binary)}  {len(image)} B -> 0x{info['firm_vec_addr']:08X}")
     download(b, image)

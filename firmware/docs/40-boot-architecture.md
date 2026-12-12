@@ -131,6 +131,8 @@ typedef struct
 
 ### 주 경로 — 외부 플래시에 받아 두기 (46)
 
+> 46 에서 만들었다 ([46](46-stage-update.md)). 바뀐 점: 5 의 리셋은 PC 가 `RESET` 으로 건다(`--no-jump` 로 받아만 두기). 46 에서는 옮긴 뒤 `VERIFY` 대신 바로 `NONE` 으로 둔다 — `VERIFY` · 되돌리기는 47.
+
 | 순서 | 누가 | 하는 일 | 상태 |
 |---|---|---|---|
 | 1 | PC (`download.py` · GUI) | 앱의 CDC 1 에 `FW_BEGIN` (크기 · 판) | |
