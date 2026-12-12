@@ -238,13 +238,18 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 
 `hwinfo ram fill/check` 는 리셋이 끼는 시험이라 이번에는 하지 않았다 (24 에서 확인).
 
+### 나중에 정한 것 (2026-12-13, 사용자 결정)
+
+| # | 무엇 | 정한 것 |
+|---|---|---|
+| 5 | 배너 줄끝 | **`\n` 으로 통일** (앱 · 부트로더) |
+| 3 | 앱 uart/log open · usb/cdc init 위치 | **NUCLEO 처럼 `hwInit` 에서**: `uartInit` → `cdcInit` → `logOpen` → 배너 → … → 끝에 `usbInit`. usb · log 모듈은 스레드만 만든다. 부트로더는 그대로 — 점프 판정을 USB 를 켜기 **전에** 해야 해서 USB 는 판정 뒤 모듈 init 에서 켠다 |
+| 10b | `USE_FULL_ASSERT` · `assert.c` | **넣었다 (앱만)**. NUCLEO `assert.c` (HAL `assert_dbg_param/state_failed`, 4 개 기록, `assert info · clear`). 인터럽트 안이면 로그는 건너뛴다. `-fmacro-prefix-map` 으로 `__FILE__` 에서 PC 경로를 뺐다. 앱 87 → 94 KB. 부트로더는 64 KB 중 49.8 KB 라 넣지 않았다 |
+
 ### 아직 정하지 않은 것
 
 | # | 무엇 | 선택지 |
 |---|---|---|
-| 5 | 배너 줄끝 | 기존처럼 `\r\n` (지금) 또는 다른 로그처럼 `\n`. 지금은 배너만 `\r\n` 이라 프로젝트 안에서 섞였다 |
-| 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
-| 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
 | 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 47 에서 reset 카운터 API(`resetGet/SetBootTry` · `resetGet/IncFaultCount` · `resetConfirmBoot`)만 넣었다. 나머지는 필요한 단계에서 |
 
 ## 8. 서식 — 바뀐 줄에만 clang-format (2026-12-13)
@@ -259,6 +264,9 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 스크립트가 건너뛰는 파일 | `src/lib/` · `src/bsp/device/` · `src/bsp/startup/` · `src/hw/hw_def.h` — 스크립트 안의 `SKIP`. `.clang-format-ignore` 는 쓰지 않는다 (에디터에서 사람이 골라 포맷할 수 있어야 한다, 사용자 지적) |
 
 - 범위는 바뀐 줄이 든 **묶음(위아래 빈 줄까지)** 으로 넓힌다. 바뀐 줄만 하면 한 묶음 안에서 고친 줄만 줄맞춤이 달라진다.
+- `SeparateDefinitionBlocks: Leave` (2026-12-13 바꿈). `Always` 는 고친 함수 바로 앞의 정의까지 건드려 섹션 사이 빈 줄 네 개를 하나로 줄이고 구조체 초기화의 `};` 를 앞 줄에 붙였다. 대신 `format_diff.py` 가 `}` 바로 다음 줄에 함수 정의가 오는 곳을 찾아 빈 줄을 넣는다 (`--check` 는 `file:line: no blank line between functions`).
+- `BreakBeforeBraces: Custom` — Allman 과 같고 `extern "C" {` 만 같은 줄 (기존 헤더 모양).
+- 새 파일은 파일 전체가 "바뀐 줄" 이다. 섹션 사이 빈 줄 네 개는 손으로 둔다.
 - nu54v-dk 설정에서 바꾼 것: `AlignTrailingComments` 아래로 잘못 들여쓴 `MaxEmptyLinesToKeep: 4` (clang-format 23 에서 오류)를 꺼내 최상위 값으로, `OverEmptyLines: 4 → 0` (빈 줄 너머 다른 묶음의 주석 위치를 따라가지 않게).
 - 더한 것: `SortIncludes: Never` (include 순서는 13 5절), `BreakBeforeBinaryOperators: NonAssignment` (여러 줄 `||` 조건을 지킨다), `IndentExternBlock: NoIndent` (`extern "C" {` 안을 들여쓰지 않는다), `Macros: MODULE_DEF(x)`.
 - `MODULE_DEF` 의 마지막 항목 뒤에 쉼표를 둔다 (`.update = xxxModuleUpdate,`). 없으면 clang-format 이 `};` 를 앞 줄에 붙인다.

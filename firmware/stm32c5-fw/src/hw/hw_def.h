@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R28"
+#define _DEF_FIRMWATRE_VERSION    "V261213R29"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_APP
@@ -29,6 +29,8 @@
 #define _USE_HW_RTOS
 #define _USE_HW_INFO
 #define _USE_HW_FAULT
+#define _USE_HW_WDG
+#define      HW_WDG_TIMEOUT_MS      4000              // 최대 4095. 메인 루프가 QSPI 블록 지우기 하나(최대 2 s)를 기다릴 수 있다
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
 
@@ -111,6 +113,8 @@
 //
 #define _USE_CLI_HW_INFO            1
 #define _USE_CLI_HW_FAULT           1
+#define _USE_CLI_HW_WDG             1
+#define _USE_CLI_HW_ASSERT          1
 #define _USE_CLI_HW_FLASH           1
 #define _USE_CLI_HW_QSPI            1
 #define _USE_CLI_HW_THREAD          1

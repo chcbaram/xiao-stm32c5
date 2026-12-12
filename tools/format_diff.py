@@ -9,6 +9,8 @@
 
 파일 전체를 포맷하지 않는다. 바뀐 줄이 든 묶음(빈 줄 사이)만 포맷한다 — 줄맞춤이 묶음 안에서 같이 움직이게.
 그 밖의 손으로 맞춘 줄(줄 끝 주석 · 섹션 사이 빈 줄)은 그대로 둔다.
+함수 사이 빈 줄은 clang-format 이 맞추지 않는다(SeparateDefinitionBlocks: Leave — 4 줄 구분을 지키려고).
+대신 이 스크립트가 `}` 바로 다음 줄에 함수 정의가 오는 곳을 찾아 빈 줄을 넣는다 (--check 는 알리기만).
 설정은 프로젝트마다 .clang-format (stm32c5-boot · stm32c5-fw).
 SKIP 의 파일(제조사 파일 · 손으로 맞춘 설정 헤더)은 이 스크립트만 건너뛴다.
 .clang-format-ignore 로 빼지 않는다 — 에디터에서 사람이 고르고 포맷할 수 있어야 한다.
@@ -86,6 +88,24 @@ def expand_to_block(text, ranges):
   return out
 
 
+FUNC_DEF = re.compile(r"^[A-Za-z_][\w \*]*\b\w+\s*\([^;]*\)\s*$")
+
+
+def fix_blank_between_functions(text):
+  """`}` 다음 줄이 함수 정의 첫 줄(다음 줄이 `{`)이면 빈 줄을 넣는다. (고친 글, 찾은 줄 번호들)"""
+  lines = text.split("\n")
+  out   = []
+  found = []
+
+  for i, line in enumerate(lines):
+    if (i > 0 and lines[i - 1] == "}" and FUNC_DEF.match(line)
+        and i + 1 < len(lines) and lines[i + 1] == "{"):
+      out.append("")
+      found.append(i + 1)
+    out.append(line)
+  return "\n".join(out), found
+
+
 def main():
   parser = argparse.ArgumentParser(description="clang-format changed lines only")
   parser.add_argument("--base", default="HEAD", help="compare against this revision (default HEAD)")
@@ -106,6 +126,9 @@ def main():
     lines = [f"--lines={a}:{b}" for a, b in expand_to_block(before, ranges)]
     after = subprocess.run([clang_format, "--style=file", f"--assume-filename={full}", *lines],
                            input=before, check=True, capture_output=True, text=True).stdout
+    after, found = fix_blank_between_functions(after)
+    for n in found:
+      print(f"{path}:{n}: no blank line between functions", file=sys.stderr)
     if after == before:
       continue
 

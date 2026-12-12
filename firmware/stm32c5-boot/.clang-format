@@ -3,7 +3,24 @@ Language: Cpp
 IndentWidth: 2
 TabWidth: 2
 UseTab: Never
-BreakBeforeBraces: Allman
+BreakBeforeBraces: Custom
+BraceWrapping:                        # Allman 과 같고 extern "C" { 만 같은 줄 (../docs/13 8절)
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterUnion: true
+  AfterExternBlock: false
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: false
+  BeforeWhile: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
 AllowShortIfStatementsOnASingleLine: WithoutElse
 AllowShortCaseLabelsOnASingleLine: false
 AllowShortEnumsOnASingleLine: false
@@ -58,7 +75,7 @@ BracedInitializerIndentWidth: 2
 
 KeepEmptyLinesAtTheStartOfBlocks: false
 
-SeparateDefinitionBlocks: Always
+SeparateDefinitionBlocks: Leave        # 함수 사이 빈 줄 수(1 · 4)는 손으로. 빠뜨림은 format_diff.py 가 잡는다
 
 ContinuationIndentWidth: 0
 

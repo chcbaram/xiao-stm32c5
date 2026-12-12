@@ -205,9 +205,10 @@ bool qspiErase(uint32_t addr, uint32_t length)
   end  = addr + length;
   addr = addr - (addr % QSPI_SECTOR_SIZE);
 
-  qspiLock();
+  // 지우기 하나마다 잡고 놓는다. 큰 범위를 지우는 동안 다른 스레드(메인 루프의 확인 쓰기)가 오래 막히지 않게
   while (ret == true && addr < end)
   {
+    qspiLock();
     if ((addr % QSPI_BLOCK_SIZE) == 0 && (end - addr) >= QSPI_BLOCK_SIZE)
     {
       ret   = qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
@@ -218,8 +219,8 @@ bool qspiErase(uint32_t addr, uint32_t length)
       ret   = qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS);
       addr += QSPI_SECTOR_SIZE;
     }
+    qspiUnlock();
   }
-  qspiUnlock();
   return ret;
 }
 

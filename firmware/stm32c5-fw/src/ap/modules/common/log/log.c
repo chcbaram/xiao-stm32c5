@@ -23,20 +23,13 @@ static void logThread(void const *arg);
 MODULE_DEF(log)
 {
   .name     = "log",
-  .priority = MODULE_PRI_1,     // usb(HIGH)의 cdcInit 이 uart 채널에 CDC 를 꽂은 뒤라야 열린다
+  .priority = MODULE_PRI_1,
   .init     = logModuleInit,
 };
 
-
-
-
 bool logModuleInit(void)
 {
-  bool ret;
-
-  ret  = logOpen(HW_LOG_CH, 115200);
-  ret &= threadCreate("log", logThread, NULL, _HW_DEF_THREAD_LOG_PRI, _HW_DEF_THREAD_LOG_STACK);
-  return ret;
+  return threadCreate("log", logThread, NULL, _HW_DEF_THREAD_LOG_PRI, _HW_DEF_THREAD_LOG_STACK);
 }
 
 void logThread(void const *arg)

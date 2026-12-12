@@ -121,9 +121,11 @@ target_compile_definitions(${EXECUTABLE} PRIVATE
   -DSTM32C5A3xx
   -DUSE_HAL_DRIVER
   -DUSE_EXTERNAL_ENV
+  -DUSE_FULL_ASSERT
 )
 
 target_compile_options(${EXECUTABLE} PRIVATE
+  -fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=     # assert 의 __FILE__ 에 PC 경로를 남기지 않는다
   -mcpu=cortex-m33
   -mthumb
   -mfpu=fpv5-sp-d16

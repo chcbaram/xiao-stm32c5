@@ -22,6 +22,8 @@ extern "C" {
 #include "cli_gui.h"
 #include "log.h"
 #include "cdc.h"
+#include "usb/usb.h"
+#include "wdg.h"
 #include "hw_info.h"
 #include "qbuffer.h"
 #include "cmd.h"
