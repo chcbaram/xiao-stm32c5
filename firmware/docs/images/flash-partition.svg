@@ -1,45 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
   <style>
     .b   { font-size: 13px; font-weight: 600; }
     .s   { font-size: 11.5px; fill: #6b7280; }
     .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
     .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
   </style>
-  <rect x="0" y="0" width="900" height="470" fill="#fbfbfd"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="520" fill="#fbfbfd"/>
 
-  <text x="20" y="28" class="ttl">내장 플래시 1 MB 파티션 (계획)</text>
-  <text x="20" y="48" class="s">8 KB 페이지 경계 · 로드맵 20~25 동안은 앱을 0x0800_8000 에 바로 둔다</text>
+  <text x="20" y="28" class="ttl">플래시 배치 — 내장 1 MB 와 외부 QSPI 16 MB</text>
+  <text x="20" y="48" class="s">내장은 8 KB 페이지, QSPI 는 4 KB 섹터 · 64 KB 블록 단위로 지운다 (42 부터 이 배치)</text>
 
-  <rect x="200" y="70" width="380" height="44" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
-  <text x="40" y="90" class="m">0x0800_0000</text>
-  <text x="390" y="90" class="b" text-anchor="middle" fill="#4b5563">TinyUF2  32 KB</text>
-  <text x="390" y="106" class="s" text-anchor="middle">공장 기록 · 쓰지 않는다</text>
+  <text x="150" y="72" class="b" fill="#374151">내장 플래시</text>
 
-  <rect x="200" y="114" width="380" height="56" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="40" y="134" class="m">0x0800_8000</text>
-  <text x="390" y="138" class="b" text-anchor="middle" fill="#5b21b6">우리 부트로더  64 KB</text>
-  <text x="390" y="158" class="s" text-anchor="middle">stm32c5-boot · UF2 로 설치</text>
+  <rect x="150" y="80" width="300" height="40" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="40" y="100" class="m">0x0800_0000</text>
+  <text x="300" y="98" class="b" text-anchor="middle" fill="#4b5563">TinyUF2  32 KB</text>
+  <text x="300" y="114" class="s" text-anchor="middle">공장 기록 · 쓰지 않는다</text>
 
-  <rect x="200" y="170" width="380" height="30" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <rect x="150" y="120" width="300" height="50" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="40" y="140" class="m">0x0800_8000</text>
+  <text x="300" y="142" class="b" text-anchor="middle" fill="#5b21b6">부트로더  64 KB</text>
+  <text x="300" y="160" class="s" text-anchor="middle">stm32c5-boot · UF2 로만 쓴다</text>
+
+  <rect x="150" y="170" width="300" height="34" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
   <text x="40" y="190" class="m">0x0801_8000</text>
-  <text x="390" y="190" class="b" text-anchor="middle" fill="#b45309">앱 TAG  8 KB</text>
+  <text x="300" y="192" class="b" text-anchor="middle" fill="#b45309">TAG  8 KB</text>
 
-  <rect x="200" y="200" width="380" height="180" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
-  <text x="40" y="220" class="m">0x0801_A000</text>
-  <text x="390" y="270" class="b" text-anchor="middle" fill="#15803d">앱  904 KB</text>
-  <text x="390" y="290" class="s" text-anchor="middle">stm32c5-fw · 벡터 1 KB · +0x400 firm_ver_t</text>
-  <line x1="200" y1="320" x2="580" y2="320" stroke="#16a34a" stroke-width="1" stroke-dasharray="4 3"/>
-  <text x="40" y="324" class="m">0x0808_0000</text>
-  <text x="390" y="344" class="s" text-anchor="middle">뱅크 2 시작</text>
+  <rect x="150" y="204" width="300" height="196" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="40" y="224" class="m">0x0801_A000</text>
+  <text x="300" y="262" class="b" text-anchor="middle" fill="#15803d">앱  904 KB</text>
+  <text x="300" y="282" class="s" text-anchor="middle">stm32c5-fw · 벡터 1 KB</text>
+  <text x="300" y="298" class="s" text-anchor="middle">+0x400 firm_ver_t · 코드</text>
+  <line x1="150" y1="340" x2="450" y2="340" stroke="#16a34a" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="40" y="344" class="m">0x0808_0000</text>
+  <text x="300" y="362" class="s" text-anchor="middle">뱅크 2 시작</text>
 
-  <rect x="200" y="380" width="380" height="40" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
-  <text x="40" y="400" class="m">0x080F_C000</text>
-  <text x="390" y="405" class="b" text-anchor="middle" fill="#0369a1">저장  16 KB</text>
-  <text x="40" y="440" class="m">0x0810_0000</text>
+  <rect x="150" y="400" width="300" height="36" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="40" y="420" class="m">0x080F_C000</text>
+  <text x="300" y="423" class="b" text-anchor="middle" fill="#0369a1">저장  16 KB</text>
+  <text x="40" y="456" class="m">0x0810_0000</text>
 
-  <text x="610" y="96" class="s">ROM 이 BOOT0 = 0 일 때 여기로</text>
-  <text x="610" y="146" class="s">로드맵 41 · 쓰기 범위 밖</text>
-  <text x="610" y="190" class="s">로드맵 42 · 다운로드 마지막에 쓴다</text>
-  <text x="610" y="270" class="s">로드맵 42 · USB CDC 로 받는다</text>
-  <text x="610" y="405" class="s">설정 · NVS (앱 전용)</text>
+  <text x="560" y="72" class="b" fill="#374151">외부 QSPI 플래시</text>
+
+  <rect x="560" y="80" width="250" height="34" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="826" y="100" class="m">0x9000_0000</text>
+  <text x="685" y="102" class="s" text-anchor="middle">예약  64 KB</text>
+
+  <rect x="560" y="114" width="250" height="90" rx="4" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="826" y="134" class="m">0x9001_0000</text>
+  <text x="685" y="152" class="b" text-anchor="middle" fill="#c2410c">슬롯 0  1 MB</text>
+  <text x="685" y="172" class="s" text-anchor="middle">머리 4 KB + 이미지</text>
+
+  <rect x="560" y="204" width="250" height="90" rx="4" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="826" y="224" class="m">0x9011_0000</text>
+  <text x="685" y="242" class="b" text-anchor="middle" fill="#c2410c">슬롯 1  1 MB</text>
+  <text x="685" y="262" class="s" text-anchor="middle">머리 4 KB + 이미지</text>
+
+  <rect x="560" y="294" width="250" height="106" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="826" y="314" class="m">0x9021_0000</text>
+  <text x="685" y="344" class="b" text-anchor="middle" fill="#0369a1">앱 데이터  ~13.9 MB</text>
+  <text x="826" y="420" class="m">0x9100_0000</text>
+
+  <path d="M560,160 C500,170 500,280 452,290" fill="none" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="462" y="318" class="s">부트로더가 옮긴다</text>
+
+  <line x1="20" y1="476" x2="940" y2="476" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="20" y="498" class="s">주 경로(46): 앱이 슬롯에 받고 리셋 → 부트로더가 슬롯 이미지를 TAG + 앱으로 옮긴다</text>
+  <text x="20" y="514" class="s">UF2 · 직접 받기(43): TAG + 앱에 바로 쓴다 · 부트로더가 쓸 수 있는 내장 범위는 TAG ~ 앱 끝뿐</text>
 </svg>

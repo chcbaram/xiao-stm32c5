@@ -5,6 +5,10 @@
 > 보드: 부트로더 **B261212R14** · 앱 **V261212R28** (2026-12-12~13)
 > 관련: [40](40-boot-architecture.md) 4 · 8절 · [46](46-stage-update.md) · [24](24-reset-fault.md)
 
+![확인과 되돌리기 — 슬롯이 어떻게 바뀌나](images/confirm-rollback.svg)
+
+![부트로더의 판정 — bootUp()](images/boot-decision.svg)
+
 ---
 
 ## 1. 만든 것

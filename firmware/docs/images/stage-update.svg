@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="600" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">주 경로 업데이트 — 앱이 슬롯에 받고, 부트로더가 옮긴다 (46)</text>
+  <text x="20" y="48" class="s">USB CDC 1 의 cmd 패킷 · download.py 의 기본 · 리셋은 한 번뿐</text>
+
+  <rect x="40" y="66" width="180" height="44" rx="6" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="130" y="86" class="b" text-anchor="middle" fill="#374151">PC</text>
+  <text x="130" y="102" class="m" text-anchor="middle">download.py</text>
+
+  <rect x="330" y="66" width="180" height="44" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="420" y="86" class="b" text-anchor="middle" fill="#15803d">앱</text>
+  <text x="420" y="102" class="m" text-anchor="middle">stm32c5-fw</text>
+
+  <rect x="680" y="66" width="180" height="44" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="770" y="86" class="b" text-anchor="middle" fill="#5b21b6">부트로더</text>
+  <text x="770" y="102" class="m" text-anchor="middle">stm32c5-boot</text>
+
+  <line x1="130" y1="110" x2="130" y2="530" stroke="#d1d5db" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="420" y1="110" x2="420" y2="530" stroke="#d1d5db" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="770" y1="110" x2="770" y2="530" stroke="#d1d5db" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+  <line x1="130" y1="146" x2="418" y2="146" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="145" y="140" class="m">FW_BEGIN  크기 · 판</text>
+  <text x="432" y="150" class="s">받을 슬롯 고르기 (bootGetWriteSlot)</text>
+
+  <line x1="130" y1="186" x2="418" y2="186" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="145" y="180" class="m">FW_ERASE</text>
+  <text x="432" y="190" class="s">슬롯 머리 + 크기만큼 지우기</text>
+
+  <line x1="130" y1="226" x2="418" y2="226" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="145" y="220" class="m">FW_WRITE × N</text>
+  <text x="432" y="230" class="s">슬롯 +0x1000 부터 · 앱은 계속 돈다</text>
+
+  <line x1="130" y1="266" x2="418" y2="266" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="145" y="260" class="m">FW_END</text>
+  <text x="432" y="270" class="s">이미지 CRC → 메타 (seq) → TAG</text>
+
+  <line x1="130" y1="306" x2="418" y2="306" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="145" y="300" class="m">RESET</text>
+  <text x="432" y="310" class="s">MODE_BIT_UPDATE 를 남기고 리셋</text>
+
+  <line x1="420" y1="346" x2="768" y2="346" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="440" y="340" class="s">리셋 → TinyUF2 를 지나</text>
+
+  <rect x="560" y="364" width="380" height="58" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="576" y="386" class="m">bootUpdateFirm()</text>
+  <text x="576" y="408" class="s">내장 TAG 지우기 → 이미지 → 메타 → TAG → 판정</text>
+
+  <line x1="768" y1="446" x2="422" y2="446" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="600" y="440" class="s">점프 (USB 를 열지 않는다)</text>
+
+  <line x1="420" y1="486" x2="132" y2="486" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="145" y="480" class="s">다시 연결 · 새 판 확인</text>
+  <text x="432" y="490" class="s">USB 연결 + 10 s → 슬롯에 CNFM (47)</text>
+
+  <line x1="20" y1="546" x2="940" y2="546" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="20" y="568" class="s">받다 끊기면: 슬롯에 TAG 가 없어 아무도 쓰지 않는다. 지금 앱은 그대로</text>
+  <text x="20" y="586" class="s">옮기다 꺼지면: 내장 TAG 가 없어 앱이 무효 → 다음 부팅에 가장 새 슬롯을 다시 옮긴다 (bootRestoreFirm)</text>
+</svg>

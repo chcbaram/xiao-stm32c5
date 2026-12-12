@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+  </style>
+  <rect x="0" y="0" width="960" height="470" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">무엇이 깨졌을 때 어떻게 살아나나 — 위에서 아래로 갈수록 사람이 할 일이 는다</text>
+  <text x="20" y="48" class="s">초록 = 보드가 스스로 · 보라 = 부트로더가 머문다 · 회색 = TinyUF2 · ROM. 디버거 없이 USB-C 하나로</text>
+
+  <text x="40" y="76" class="h">깨진 것</text>
+  <text x="270" y="76" class="h">보드가 하는 일</text>
+  <text x="660" y="76" class="h">사람이 할 일</text>
+
+  <rect x="30" y="86" width="230" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="40" y="111" class="b" fill="#15803d">받다 끊김 (USB · 전원)</text>
+  <rect x="260" y="86" width="390" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="270" y="111" class="s">슬롯에 TAG 가 없어 쓰지 않는다. 지금 앱 그대로</text>
+  <rect x="650" y="86" width="280" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="660" y="111" class="s">다시 받기 (46)</text>
+
+  <rect x="30" y="130" width="230" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="40" y="155" class="b" fill="#15803d">옮기다 전원 꺼짐</text>
+  <rect x="260" y="130" width="390" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="270" y="155" class="s">내장 TAG 가 없다 → 가장 새 슬롯을 다시 옮긴다</text>
+  <rect x="650" y="130" width="280" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="660" y="155" class="s">없음 (46)</text>
+
+  <rect x="30" y="174" width="230" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="40" y="199" class="b" fill="#15803d">새 앱이 확인 전 리셋 반복</text>
+  <rect x="260" y="174" width="390" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="270" y="199" class="s">4 번째 부팅에 오래된 슬롯으로 되돌리고 실패 슬롯에 INVL</text>
+  <rect x="650" y="174" width="280" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="660" y="199" class="s">없음 (47)</text>
+
+  <rect x="30" y="226" width="230" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="40" y="251" class="b" fill="#5b21b6">확인된 앱이 폴트 반복</text>
+  <rect x="260" y="226" width="390" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="270" y="251" class="s">3 번째 폴트 뒤 부트로더에 머문다 (USB CDC)</text>
+  <rect x="650" y="226" width="280" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="660" y="251" class="s">download.py 로 고친 판 (47)</text>
+
+  <rect x="30" y="270" width="230" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="40" y="295" class="b" fill="#5b21b6">앱도 슬롯도 맞지 않음</text>
+  <rect x="260" y="270" width="390" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="270" y="295" class="s">부트로더에 머문다 (no valid app)</text>
+  <rect x="650" y="270" width="280" height="40" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="660" y="295" class="s">download.py (43 직접 받기)</text>
+
+  <rect x="30" y="322" width="230" height="40" rx="4" fill="#f3f4f6" stroke="#6b7280" stroke-width="1"/>
+  <text x="40" y="347" class="b" fill="#374151">부트로더가 깨짐</text>
+  <rect x="260" y="322" width="390" height="40" rx="4" fill="#f3f4f6" stroke="#6b7280" stroke-width="1"/>
+  <text x="270" y="347" class="s">USB 에 아무것도 안 보이거나 리셋이 끝없이 돈다</text>
+  <rect x="650" y="322" width="280" height="40" rx="4" fill="#f3f4f6" stroke="#6b7280" stroke-width="1"/>
+  <text x="660" y="347" class="s">리셋 두 번 → XIAOC5BOOT → UF2 (45)</text>
+
+  <rect x="30" y="366" width="230" height="40" rx="4" fill="#e5e7eb" stroke="#6b7280" stroke-width="1"/>
+  <text x="40" y="391" class="b" fill="#374151">TinyUF2 가 깨짐</text>
+  <rect x="260" y="366" width="390" height="40" rx="4" fill="#e5e7eb" stroke="#6b7280" stroke-width="1"/>
+  <text x="270" y="391" class="s">— (그래서 TinyUF2 영역은 절대 쓰지 않는다)</text>
+  <rect x="650" y="366" width="280" height="40" rx="4" fill="#e5e7eb" stroke="#6b7280" stroke-width="1"/>
+  <text x="660" y="391" class="s">BOOT 누른 채 리셋 → ROM DFU</text>
+
+  <line x1="20" y1="426" x2="940" y2="426" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="20" y="448" class="s">앱이 깨졌는데 TAG 가 맞고 확인된 앱이면 47 전에는 리셋이 끝없이 돌았다 (45). 지금은 폴트 3 번에 머문다</text>
+  <text x="20" y="464" class="s">ROM DFU 는 아직 해 보지 않았다 (03 4절 · 45 확인 필요)</text>
+</svg>

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="640" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">부트로더의 판정 — ap.c bootUp()</text>
+  <text x="20" y="48" class="s">USB 를 열기 전에 끝낸다. 앱으로 갈 때는 USB 가 한 번도 열리지 않는다</text>
+
+  <rect x="140" y="64" width="320" height="36" rx="18" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="87" class="s" text-anchor="middle">리셋 → TinyUF2 → 부트로더</text>
+
+  <rect x="140" y="124" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="151" class="m" text-anchor="middle">MODE_BIT_BOOT ?</text>
+  <rect x="560" y="124" width="370" height="44" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="576" y="151" class="b" fill="#5b21b6">머물기로 한다 (reset boot · FW_UPDATE)</text>
+
+  <rect x="140" y="192" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="219" class="m" text-anchor="middle">MODE_BIT_UPDATE ?</text>
+  <rect x="560" y="192" width="370" height="44" rx="6" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="576" y="210" class="b" fill="#c2410c">앱보다 새 슬롯을 옮긴다</text>
+  <text x="576" y="228" class="s">bootUpdateFirm() · 옮긴 뒤 아래로 계속</text>
+
+  <rect x="140" y="260" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="287" class="s" text-anchor="middle">앱이 든 슬롯에 CNFM 이 없나 ?</text>
+  <rect x="560" y="260" width="370" height="44" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="576" y="278" class="b" fill="#b45309">BOOT_TRY + 1, 3 을 넘으면 오래된 슬롯으로</text>
+  <text x="576" y="296" class="s">실패 슬롯에 INVL · 아래로 계속 (47)</text>
+
+  <rect x="140" y="328" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="355" class="m" text-anchor="middle">FAULT_CNT &gt;= 3 ?</text>
+  <rect x="560" y="328" width="370" height="44" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="576" y="346" class="b" fill="#5b21b6">머문다 (fault loop)</text>
+  <text x="576" y="364" class="s">확인된 앱의 폴트 반복은 되돌리지 않는다 (47)</text>
+
+  <rect x="140" y="396" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="423" class="s" text-anchor="middle">앱 판정: TAG · CRC · firm_ver_t</text>
+  <rect x="560" y="396" width="370" height="44" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="576" y="414" class="b" fill="#15803d">점프 → 앱</text>
+  <text x="576" y="432" class="s">bspDeInit() → bspJumpToAddr(0x0801_A000)</text>
+
+  <rect x="140" y="464" width="320" height="44" rx="6" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="300" y="482" class="s" text-anchor="middle">가장 새 슬롯을 옮기고 다시 판정</text>
+  <text x="300" y="499" class="m" text-anchor="middle">bootRestoreFirm()</text>
+
+  <rect x="140" y="540" width="320" height="56" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="300" y="562" class="b" text-anchor="middle" fill="#5b21b6">머문다 (no valid app)</text>
+  <text x="300" y="582" class="s" text-anchor="middle">횟수 지우기 · USB CDC 열기 · LED 100 ms</text>
+
+  <line x1="300" y1="100" x2="300" y2="122" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="168" x2="300" y2="190" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="236" x2="300" y2="258" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="304" x2="300" y2="326" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="372" x2="300" y2="394" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="440" x2="300" y2="462" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="508" x2="300" y2="538" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="310" y="184" class="s">아니오</text>
+  <text x="310" y="320" class="s">아니오</text>
+  <text x="310" y="388" class="s">아니오</text>
+  <text x="310" y="456" class="s">틀림</text>
+  <text x="310" y="528" class="s">틀림</text>
+
+  <line x1="460" y1="146" x2="558" y2="146" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="460" y1="214" x2="558" y2="214" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="460" y1="282" x2="558" y2="282" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="460" y1="350" x2="558" y2="350" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="460" y1="418" x2="558" y2="418" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M460,486 L520,486 L520,428 L558,428" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="476" y="140" class="s">예</text>
+  <text x="476" y="208" class="s">예</text>
+  <text x="476" y="276" class="s">예</text>
+  <text x="476" y="344" class="s">예</text>
+  <text x="476" y="412" class="s">맞음</text>
+  <text x="476" y="480" class="s">맞음</text>
+
+  <text x="560" y="562" class="s">머물기로 한 경우 · 되돌릴 곳이 없을 때도</text>
+  <text x="560" y="580" class="s">마지막 상자로 간다 (USB 로 download.py)</text>
+</svg>

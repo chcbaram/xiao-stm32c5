@@ -4,6 +4,8 @@
 > **2026-12-12 바꿈 (B261212R13 · V261212R26)**: 처음에는 QSPI 4 KB 두 칸의 상태 기록(`upd`, NONE/RECEIVING/READY/COPYING)과 새 이미지 · 백업 슬롯으로 만들었다(B261212R8 · V261212R21). 사용자의 예전 프로젝트(stm32h5-w6300) 방식 — 대칭 슬롯 + 슬롯마다 `seq` + rtc 요청 — 으로 바꿨다. 따로 떨어진 기록이 없어지고, 백업 복사가 없어지고, 47 의 되돌리기가 그대로 얹힌다 ([40](40-boot-architecture.md) 4 · 8절).
 > 관련: [40](40-boot-architecture.md) 2 · 4 · 5 · 6절 설계 · [43](43-usb-download.md) 예비 경로 · [45](45-recovery.md)
 
+![주 경로 업데이트 순서](images/stage-update.svg)
+
 ---
 
 ## 1. 만든 것
@@ -21,12 +23,9 @@
 
 ## 2. 슬롯
 
-```
-슬롯 +0x0000  firm_tag_t   magic "TAG " · fw_addr 0x0801_A000 · fw_size · fw_crc · tag_crc   ← 맨 마지막에 쓴다
-     +0x0020  boot_slot_t  magic "SLOT" · seq · flags 0xFFFFFFFF · crc                      ← TAG 바로 앞에 쓴다
-     +0x1000  이미지 (0x0801_A000 에 놓일 그대로)
-내장 0x0801_8000 TAG 페이지도 같은 자리에 firm_tag_t · boot_slot_t (옮길 때 슬롯에서 복사)
-```
+![슬롯 하나의 모양과 쓰는 순서](images/slot-structure.svg)
+
+`+0x30` 확인 · `+0x40` 무효 표시는 47 에서 더했다 ([47](47-confirm-rollback.md)).
 
 - 슬롯이 맞다 = 메타(`magic` · `crc` · `seq != 0`) + TAG(`magic` · `tag_crc` · 범위) + `firm_ver_t`(`firm_size == fw_size`, `firm_addr`) + 이미지 CRC.
 - `seq` 비교는 차이로(`(int32_t)(a - b) > 0`), 0 은 "모름" 으로 예약 — 넘침과 깨진 메타를 막는다 ([40](40-boot-architecture.md) 8절 검토 1).

@@ -124,7 +124,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 그림 | 문서 |
 |---|---|
 | ![](images/boot-chain.svg) | [03](03-boot-chain.md) 부팅 체인과 복구 경로 |
-| ![](images/flash-partition.svg) | [02](02-memory-map.md) 내장 플래시 파티션 |
+| ![](images/flash-partition.svg) | [02](02-memory-map.md) · [40](40-boot-architecture.md) 내장 플래시와 QSPI 슬롯 배치 |
+| ![](images/slot-structure.svg) | [40](40-boot-architecture.md) · [46](46-stage-update.md) 슬롯 하나의 모양과 쓰는 순서 |
+| ![](images/stage-update.svg) | [40](40-boot-architecture.md) · [46](46-stage-update.md) 주 경로 업데이트 순서 (PC · 앱 · 부트로더) |
+| ![](images/boot-decision.svg) | [40](40-boot-architecture.md) · [47](47-confirm-rollback.md) 부트로더의 판정 흐름 |
+| ![](images/confirm-rollback.svg) | [47](47-confirm-rollback.md) 확인과 되돌리기 — 슬롯 상태 변화 |
+| ![](images/recovery.svg) | [03](03-boot-chain.md) · [45](45-recovery.md) 무엇이 깨졌을 때 어떻게 살아나나 |
 | ![](images/gui-extension.svg) | [60](60-gui-architecture.md) GUI 확장 세 단계 |
 
 그림은 전부 손으로 쓴 SVG 다. 코드블록 ASCII 아트는 한글이 2칸 폭이라 정렬이 깨진다. 아래 두 스크립트로 검사한다.

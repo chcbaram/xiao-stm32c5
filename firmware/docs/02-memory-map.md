@@ -1,11 +1,11 @@
 # 02. 메모리 맵 — 플래시 파티션과 RAM
 
-> 내장 플래시를 TinyUF2 · 우리 부트로더 · TAG · 앱 · 저장 영역으로 나눈다. RAM 에서 리셋을 넘어 살아남아야 하는 영역을 정한다. **이 문서의 파티션은 계획이다.** 40 에서 확정하고 41~43 에서 구현하며 확인한다.
+> 내장 플래시를 TinyUF2 · 우리 부트로더 · TAG · 앱 · 저장 영역으로 나눈다. RAM 에서 리셋을 넘어 살아남아야 하는 영역을 정한다. 파티션은 40 에서 정하고 42 부터 이대로 쓴다. 외부 QSPI 슬롯은 40 2 · 4절.
 > 관련: [03-boot-chain.md](03-boot-chain.md) · [40-boot-architecture.md](40-boot-architecture.md)
 >
 > 출처: NUCLEO-C5A3ZG `stm32c5-ai/src/hw/driver/flash.c` 머리 주석(뱅크 · 페이지 · 쓰기 단위), `STM32C5A3xx_FLASH.ld`, Seeed `xiao_stm32c5.dts` (TinyUF2 32 KB), Seeed `seeed-xiao-stm32c5.json` (앱 시작 `0x0800_8000`, UF2 family).
 
-![내장 플래시 파티션](images/flash-partition.svg)
+![플래시 배치 — 내장 1 MB 와 외부 QSPI 16 MB](images/flash-partition.svg)
 
 ---
 
@@ -20,7 +20,7 @@
 
 이 값은 NUCLEO-C5A3ZG(같은 STM32C5A3, 1 MB)의 플래시 드라이버에서 가져왔다. 이 보드에서도 25 에서 지우고 써서 확인했다 (지우기 2.2 ms, 8 KB 쓰기 12.5 ms).
 
-## 2. 파티션 (계획)
+## 2. 파티션
 
 | 주소 | 크기 | 페이지 | 내용 | 누가 쓰나 |
 |---|---|---|---|---|

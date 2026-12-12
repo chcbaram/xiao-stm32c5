@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .n   { font-size: 12px; font-weight: 700; fill: #ffffff; }
+  </style>
+  <rect x="0" y="0" width="960" height="480" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">슬롯 하나의 모양과 쓰는 순서</text>
+  <text x="20" y="48" class="s">슬롯 0 (0x9001_0000) · 슬롯 1 (0x9011_0000) 모두 같다. 머리는 QSPI 섹터 하나 (4 KB)</text>
+
+  <rect x="30" y="70" width="440" height="36" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="42" y="93" class="m">+0x00</text>
+  <text x="100" y="93" class="b" fill="#b45309">firm_tag_t</text>
+  <text x="230" y="93" class="s">TAG — 다 받았다는 표시</text>
+
+  <rect x="30" y="106" width="440" height="36" rx="4" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="42" y="129" class="m">+0x20</text>
+  <text x="100" y="129" class="b" fill="#c2410c">boot_slot_t</text>
+  <text x="230" y="129" class="s">메타 — magic "SLOT" · seq · crc</text>
+
+  <rect x="30" y="142" width="440" height="36" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="42" y="165" class="m">+0x30</text>
+  <text x="100" y="165" class="b" fill="#15803d">"CNFM"</text>
+  <text x="230" y="165" class="s">확인 표시 — 새 앱이 정상으로 떴다 (47)</text>
+
+  <rect x="30" y="178" width="440" height="36" rx="4" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="42" y="201" class="m">+0x40</text>
+  <text x="100" y="201" class="b" fill="#b91c1c">"INVL"</text>
+  <text x="230" y="201" class="s">무효 표시 — 되돌릴 때 버린 이미지 (47)</text>
+
+  <rect x="30" y="214" width="440" height="30" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="42" y="234" class="m">+0x50</text>
+  <text x="230" y="234" class="s">~ 0xFFF 비움 (0xFF)</text>
+
+  <rect x="30" y="244" width="440" height="110" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="42" y="266" class="m">+0x1000</text>
+  <text x="250" y="294" class="b" text-anchor="middle" fill="#15803d">이미지 (최대 904 KB)</text>
+  <text x="250" y="314" class="s" text-anchor="middle">내장 0x0801_A000 에 그대로 옮길 내용</text>
+  <text x="250" y="332" class="s" text-anchor="middle">벡터 · +0x400 firm_ver_t · 코드</text>
+
+  <text x="520" y="80" class="b" fill="#374151">쓰는 순서</text>
+
+  <circle cx="532" cy="104" r="10" fill="#6b7280"/>
+  <text x="532" y="108" class="n" text-anchor="middle">1</text>
+  <text x="552" y="108" class="b" fill="#374151">FW_ERASE</text>
+  <text x="552" y="126" class="s">머리 + 이미지 크기만큼 지운다. TAG 가 먼저 없어진다</text>
+
+  <circle cx="532" cy="152" r="10" fill="#6b7280"/>
+  <text x="532" y="156" class="n" text-anchor="middle">2</text>
+  <text x="552" y="156" class="b" fill="#374151">FW_WRITE</text>
+  <text x="552" y="174" class="s">이미지를 +0x1000 부터. 앱은 계속 돈다</text>
+
+  <circle cx="532" cy="200" r="10" fill="#6b7280"/>
+  <text x="532" y="204" class="n" text-anchor="middle">3</text>
+  <text x="552" y="204" class="b" fill="#374151">FW_END</text>
+  <text x="552" y="222" class="s">이미지 CRC → 메타 (seq = 다음) → TAG 를 맨 마지막에</text>
+
+  <circle cx="532" cy="248" r="10" fill="#16a34a"/>
+  <text x="532" y="252" class="n" text-anchor="middle">4</text>
+  <text x="552" y="252" class="b" fill="#15803d">확인</text>
+  <text x="552" y="270" class="s">옮긴 새 앱이 USB 연결 + 10 s 살면 CNFM</text>
+
+  <circle cx="532" cy="296" r="10" fill="#dc2626"/>
+  <text x="532" y="300" class="n" text-anchor="middle">5</text>
+  <text x="552" y="300" class="b" fill="#b91c1c">되돌리기</text>
+  <text x="552" y="318" class="s">확인 없이 리셋이 3 번을 넘으면 그 슬롯에 INVL</text>
+
+  <text x="520" y="350" class="s">4 · 5 는 슬롯을 지우지 않고 0xFF 칸에 한 번 쓴다 (NOR 는 1 → 0 만)</text>
+
+  <line x1="20" y1="376" x2="940" y2="376" stroke="#e5e7eb" stroke-width="1"/>
+
+  <text x="30" y="402" class="b" fill="#374151">내장 TAG 페이지 0x0801_8000 도 같은 자리를 쓴다</text>
+  <rect x="30" y="414" width="440" height="34" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="42" y="436" class="m">+0x00</text>
+  <text x="100" y="436" class="b" fill="#b45309">firm_tag_t</text>
+  <text x="230" y="436" class="m">+0x20</text>
+  <text x="280" y="436" class="b" fill="#c2410c">boot_slot_t</text>
+  <text x="520" y="428" class="s">부트로더가 옮길 때 슬롯에서 복사한다 → 앱도 seq 를 안다</text>
+  <text x="520" y="446" class="s">UF2 · 직접 받기로 쓴 앱은 메타가 없다 (seq 0 = 모름)</text>
+</svg>
