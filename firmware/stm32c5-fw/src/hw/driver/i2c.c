@@ -12,6 +12,10 @@
  *
  *   HAL2 폴링. TIMINGR 은 ST 의 stm32_utils_i2c 로 커널 클럭(PCLK1)에서 구한다.
  *   채널마다 잠금 하나 — IMU 를 CLI 와 스레드가 같이 읽는다.
+ *
+ *   HW_I2C_DMA 1 (64-3): 스케줄러가 돈 뒤의 읽기는 MemRead_DMA 로 보내고 끝 콜백이 줄 세마포어를 기다린다 —
+ *   전송 동안 CPU 를 놓아준다. 쓰기와 스케줄러 전(초기화)의 읽기는 그대로 폴링. LPDMA1 채널 0 = I2C2_RX.
+ *   I2C 이벤트 · 오류 · DMA 인터럽트 우선순위 6 (FreeRTOS MAX_SYSCALL 5 아래).
  */
 #ifdef _USE_HW_RTOS
 #define lock(x)   xSemaphoreTake(mutex_lock[x], portMAX_DELAY)
@@ -43,6 +47,11 @@ static void cliCmd(cli_args_t *args);
 static void i2cGpioInit(uint8_t ch);
 static void i2cClockEnable(uint8_t ch);
 static bool i2cCheckRet(uint8_t ch, hal_status_t hal_ret);
+#if HW_I2C_DMA
+static bool i2cDmaInit(uint8_t ch);
+static bool i2cDmaRead(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_data, uint32_t length, uint32_t timeout);
+static void i2cDmaDone(hal_i2c_handle_t *hi2c, bool is_ok);
+#endif
 
 static bool     is_init = false;
 static bool     is_begin[I2C_MAX_CH];
@@ -54,6 +63,13 @@ static SemaphoreHandle_t mutex_lock[I2C_MAX_CH];
 #endif
 
 static hal_i2c_handle_t hi2c2;
+#if HW_I2C_DMA
+static hal_dma_handle_t  hdma_i2c2_rx;
+static SemaphoreHandle_t sem_done[I2C_MAX_CH];
+static volatile bool     is_done_ok[I2C_MAX_CH];
+static uint32_t          dma_cnt[I2C_MAX_CH];
+static uint32_t          dma_timeout_cnt[I2C_MAX_CH];
+#endif
 
 // XIAO STM32C5 : IMU 는 I2C2, PB3 SCL · PB4 SDA (AF9), 보드에 4.7 kΩ 풀업 (01-board.md 2절)
 //
@@ -135,6 +151,9 @@ bool i2cBegin(uint8_t ch, uint32_t freq_khz)
         HAL_I2C_EnableAnalogFilter(p_hi2c);
         HAL_I2C_SetDigitalFilter(p_hi2c, 0);
         ret = true;
+#if HW_I2C_DMA
+        ret = i2cDmaInit(ch);
+#endif
       }
     }
   }
@@ -233,6 +252,11 @@ bool i2cReadBytes(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_d
   if (ch >= I2C_MAX_CH || !is_begin[ch])
     return false;
 
+#if HW_I2C_DMA
+  if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
+    return i2cDmaRead(ch, dev_addr, reg_addr, p_data, length, timeout);
+#endif
+
   lock(ch);
   hal_ret = HAL_I2C_MASTER_MemRead(i2c_tbl[ch].p_hi2c,
                                    (uint32_t)dev_addr << 1,
@@ -295,6 +319,129 @@ bool i2cCheckRet(uint8_t ch, hal_status_t hal_ret)
   return false;
 }
 
+#if HW_I2C_DMA
+// i2cBegin 마다 부른다 (I2C 를 다시 Init 하면 DMA 연결이 풀린다). DMA 채널 · 세마포어는 한 번만
+//
+bool i2cDmaInit(uint8_t ch)
+{
+  static bool                  is_dma_init = false;
+  hal_dma_direct_xfer_config_t xfer;
+
+
+  if (!is_dma_init)
+  {
+    HAL_RCC_LPDMA1_EnableClock();
+    if (HAL_DMA_Init(&hdma_i2c2_rx, HAL_LPDMA1_CH0) != HAL_OK)
+      return false;
+
+    xfer.request         = HAL_LPDMA1_REQUEST_I2C2_RX;
+    xfer.direction       = HAL_DMA_DIRECTION_PERIPH_TO_MEMORY;
+    xfer.src_inc         = HAL_DMA_SRC_ADDR_FIXED;
+    xfer.dest_inc        = HAL_DMA_DEST_ADDR_INCREMENTED;
+    xfer.src_data_width  = HAL_DMA_SRC_DATA_WIDTH_BYTE;
+    xfer.dest_data_width = HAL_DMA_DEST_DATA_WIDTH_BYTE;
+    xfer.priority        = HAL_DMA_PRIORITY_LOW_WEIGHT_LOW;
+    if (HAL_DMA_SetConfigDirectXfer(&hdma_i2c2_rx, &xfer) != HAL_OK)
+      return false;
+
+    sem_done[ch] = xSemaphoreCreateBinary();
+    if (sem_done[ch] == NULL)
+      return false;
+
+    HAL_CORTEX_NVIC_SetPriority(LPDMA1_CH0_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_6, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
+    HAL_CORTEX_NVIC_EnableIRQ(LPDMA1_CH0_IRQn);
+    HAL_CORTEX_NVIC_SetPriority(I2C2_EV_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_6, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
+    HAL_CORTEX_NVIC_EnableIRQ(I2C2_EV_IRQn);
+    HAL_CORTEX_NVIC_SetPriority(I2C2_ERR_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_6, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
+    HAL_CORTEX_NVIC_EnableIRQ(I2C2_ERR_IRQn);
+    is_dma_init = true;
+  }
+
+  return HAL_I2C_SetRxDMA(i2c_tbl[ch].p_hi2c, &hdma_i2c2_rx) == HAL_OK;
+}
+
+bool i2cDmaRead(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_data, uint32_t length, uint32_t timeout)
+{
+  hal_status_t hal_ret;
+  bool         ret = false;
+
+
+  lock(ch);
+  xSemaphoreTake(sem_done[ch], 0);
+  hal_ret = HAL_I2C_MASTER_MemRead_DMA(i2c_tbl[ch].p_hi2c,
+                                       (uint32_t)dev_addr << 1,
+                                       reg_addr,
+                                       HAL_I2C_MEM_ADDR_8BIT,
+                                       p_data,
+                                       length);
+  if (hal_ret == HAL_OK)
+  {
+    if (xSemaphoreTake(sem_done[ch], pdMS_TO_TICKS(timeout)) == pdTRUE)
+    {
+      ret = is_done_ok[ch];
+    }
+    else
+    {
+      dma_timeout_cnt[ch]++;
+      HAL_I2C_MASTER_Abort_IT(i2c_tbl[ch].p_hi2c, (uint32_t)dev_addr << 1);
+      xSemaphoreTake(sem_done[ch], pdMS_TO_TICKS(2));
+    }
+  }
+  dma_cnt[ch]++;
+  unLock(ch);
+
+  if (!ret)
+    i2c_errcount[ch]++;
+  return ret;
+}
+
+void i2cDmaDone(hal_i2c_handle_t *hi2c, bool is_ok)
+{
+  BaseType_t woken = pdFALSE;
+
+
+  for (int i = 0; i < I2C_MAX_CH; i++)
+  {
+    if (i2c_tbl[i].p_hi2c == hi2c)
+    {
+      is_done_ok[i] = is_ok;
+      xSemaphoreGiveFromISR(sem_done[i], &woken);
+    }
+  }
+  portYIELD_FROM_ISR(woken);
+}
+
+void HAL_I2C_MASTER_MemRxCpltCallback(hal_i2c_handle_t *hi2c)
+{
+  i2cDmaDone(hi2c, true);
+}
+
+void HAL_I2C_ErrorCallback(hal_i2c_handle_t *hi2c)
+{
+  i2cDmaDone(hi2c, false);
+}
+
+void HAL_I2C_AbortCpltCallback(hal_i2c_handle_t *hi2c)
+{
+  i2cDmaDone(hi2c, false);
+}
+
+void I2C2_EV_IRQHandler(void)
+{
+  HAL_I2C_EV_IRQHandler(&hi2c2);
+}
+
+void I2C2_ERR_IRQHandler(void)
+{
+  HAL_I2C_ERR_IRQHandler(&hi2c2);
+}
+
+void LPDMA1_CH0_IRQHandler(void)
+{
+  HAL_DMA_IRQHandler(&hdma_i2c2_rx);
+}
+#endif
+
 void i2cGpioInit(uint8_t ch)
 {
   const i2c_tbl_t  *p_tbl = &i2c_tbl[ch];
@@ -347,6 +494,9 @@ void cliCmd(cli_args_t *args)
                 (int)i2c_timing[i],
                 is_begin[i] ? (int)HAL_I2C_GetClockFreq(i2c_tbl[i].p_hi2c) : 0,
                 (int)i2c_errcount[i]);
+#if HW_I2C_DMA
+      cliPrintf("   dma read %d, timeout %d\n", (int)dma_cnt[i], (int)dma_timeout_cnt[i]);
+#endif
     }
     ret = true;
   }

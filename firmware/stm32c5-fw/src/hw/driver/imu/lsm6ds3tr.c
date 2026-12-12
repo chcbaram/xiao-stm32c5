@@ -23,6 +23,12 @@
  *
  *   INT1 = PC13 (01-board.md 2절): 가속도 데이터 준비를 펄스 모드(75 us)로 낸다. 래치 모드는 읽기를
  *   놓치면 다음 에지가 오지 않는다. EXTI13 상승 에지에서 imu.c 가 건 콜백을 부른다.
+ *
+ *   FIFO (64-3): setFifo(N) 이면 자이로 · 가속도를 ODR 그대로 FIFO 에 쌓고(스트림 모드), 표본 N 개(6N 워드)가
+ *   되면 INT1 을 올린다. FTH 는 레벨 신호라 수위가 N 아래로 내려가야 다음 상승 에지가 온다 — 읽는 쪽이
+ *   다 비워야 한다. 온도는 FIFO 에 넣지 않고 읽을 때 따로 한 번 읽는다 (온도 갱신은 52 Hz 뿐).
+ *   FIFO_DATA_OUT 은 연속으로 읽으면 0x3F 다음에 0x3E 로 돌아온다 (ST fifo_raw_data_get · Linux st_lsm6dsx 와 같다).
+ *   ODR 을 바꾸면 FIFO ODR 도 같이 바꾸고 FIFO 를 비운다.
  */
 #define I2C_TIMEOUT_MS 10
 #define ODR_DEF        LSM6DS3TR_ODR_208Hz // 64 의 raw 스트림. I2C 폴링 읽기라 833 Hz 면 CPU 35 % (64 2절)
@@ -33,6 +39,7 @@
 
 #define CTRL1_XL_MASK  0xFC // ODR_XL · FS_XL (LPF1_BW_SEL · BW0_XL 은 남긴다)
 #define CTRL2_G_MASK   0xFE // ODR_G · FS_G · FS_125
+#define FIFO_READ_MAX  16   // 한 번에 읽는 표본 (192 B)
 
 
 typedef struct
@@ -62,6 +69,10 @@ static bool             lsm6ds3trSetAccRange(uint16_t fs_g);
 static bool             lsm6ds3trSetGyroRange(uint16_t fs_dps);
 static bool             lsm6ds3trGetConfig(imu_config_t *p_config);
 static bool             lsm6ds3trRead(int16_t *p_temp, int16_t *p_gyro, int16_t *p_acc);
+static bool             lsm6ds3trSetFifo(uint16_t watermark);
+static bool             lsm6ds3trReadFifo(imu_sample_t *p_buf, uint16_t max, uint16_t *p_count, uint16_t *p_level, bool *p_overrun);
+static bool             lsm6ds3trReadTemp(int16_t *p_temp);
+static bool             lsm6ds3trWriteFifo(void);
 static bool             lsm6ds3trReadReg(uint8_t reg, uint8_t *p_data, uint32_t length);
 static bool             lsm6ds3trWriteReg(uint8_t reg, uint8_t data);
 static bool             lsm6ds3trUpdateReg(uint8_t reg, uint8_t mask, uint8_t data);
@@ -77,6 +88,7 @@ static const lsm_tbl_t *p_odr  = NULL;
 static const lsm_tbl_t *p_acc  = NULL;
 static const lsm_tbl_t *p_gyro = NULL;
 static void (*drdy_cb)(void)   = NULL;
+static uint16_t fifo_wtm       = 0; // 표본 수. 0 = FIFO 끔
 
 static const lsm_tbl_t odr_tbl[] =
 {
@@ -171,6 +183,9 @@ bool lsm6ds3trInitDriver(imu_driver_t *p_driver)
   p_driver->getConfig    = lsm6ds3trGetConfig;
   p_driver->read         = lsm6ds3trRead;
   p_driver->setCallBack  = lsm6ds3trSetCallBack;
+  p_driver->setFifo      = lsm6ds3trSetFifo;
+  p_driver->readFifo     = lsm6ds3trReadFifo;
+  p_driver->readTemp     = lsm6ds3trReadTemp;
   return true;
 }
 
@@ -242,6 +257,117 @@ bool lsm6ds3trRead(int16_t *p_temp, int16_t *p_gyro, int16_t *p_acc)
   return true;
 }
 
+bool lsm6ds3trSetFifo(uint16_t watermark)
+{
+  if (watermark * LSM6DS3TR_FIFO_SAMPLE_WORDS >= LSM6DS3TR_FIFO_WORDS)
+    return false;
+
+  fifo_wtm = watermark;
+  return lsm6ds3trWriteFifo();
+}
+
+// 앞 표본이 덜 읽혔으면(패턴 ≠ 0) 그 나머지를 버려 표본 경계에 맞춘 뒤, 다 찬 표본만 max 개까지 읽는다
+//
+bool lsm6ds3trReadFifo(imu_sample_t *p_buf, uint16_t max, uint16_t *p_count, uint16_t *p_level, bool *p_overrun)
+{
+  uint8_t  status[4];
+  uint8_t  buf[FIFO_READ_MAX * LSM6DS3TR_FIFO_SAMPLE_WORDS * 2];
+  uint16_t words;
+  uint16_t pattern;
+  uint16_t count;
+  uint16_t done = 0;
+
+
+  *p_count   = 0;
+  *p_level   = 0;
+  *p_overrun = false;
+
+  if (!lsm6ds3trReadReg(LSM6DS3TR_FIFO_STATUS1, status, sizeof(status)))
+    return false;
+
+  if (status[1] & LSM6DS3TR_FIFO_OVER_RUN)
+  {
+    *p_overrun = true;
+    return lsm6ds3trWriteFifo();
+  }
+
+  words   = status[0] | ((status[1] & 0x07) << 8);
+  pattern = status[2] | ((status[3] & 0x03) << 8);
+  if (pattern != 0)
+  {
+    uint16_t skip = LSM6DS3TR_FIFO_SAMPLE_WORDS - pattern;
+
+    if (words < skip)
+      return true;
+    if (!lsm6ds3trReadReg(LSM6DS3TR_FIFO_DATA_OUT_L, buf, skip * 2))
+      return false;
+    words -= skip;
+  }
+
+  *p_level = words / LSM6DS3TR_FIFO_SAMPLE_WORDS;
+  count    = cmin(*p_level, max);
+
+  while (done < count)
+  {
+    uint16_t n = cmin(count - done, FIFO_READ_MAX);
+
+    if (!lsm6ds3trReadReg(LSM6DS3TR_FIFO_DATA_OUT_L, buf, n * LSM6DS3TR_FIFO_SAMPLE_WORDS * 2))
+      return false;
+
+    for (uint16_t i = 0; i < n; i++)
+    {
+      const uint8_t *p = &buf[i * LSM6DS3TR_FIFO_SAMPLE_WORDS * 2];
+
+      for (int j = 0; j < 3; j++)
+      {
+        p_buf[done + i].gyro[j] = (int16_t)(p[j * 2] | (p[j * 2 + 1] << 8));
+        p_buf[done + i].acc[j]  = (int16_t)(p[6 + j * 2] | (p[7 + j * 2] << 8));
+      }
+    }
+    done     += n;
+    *p_count  = done;
+  }
+  return true;
+}
+
+bool lsm6ds3trReadTemp(int16_t *p_temp)
+{
+  uint8_t buf[2];
+
+
+  if (!lsm6ds3trReadReg(LSM6DS3TR_OUT_TEMP_L, buf, sizeof(buf)))
+    return false;
+
+  *p_temp = (int16_t)(buf[0] | (buf[1] << 8));
+  return true;
+}
+
+// 바이패스로 한 번 두어 FIFO 를 비운 뒤 다시 켠다. INT1 도 FTH · 데이터 준비 중 하나로 바꾼다
+//
+bool lsm6ds3trWriteFifo(void)
+{
+  uint16_t fth = fifo_wtm * LSM6DS3TR_FIFO_SAMPLE_WORDS;
+
+
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL5, LSM6DS3TR_FIFO_MODE_BYPASS))
+    return false;
+
+  if (fifo_wtm == 0 || p_odr == NULL)
+    return lsm6ds3trWriteReg(LSM6DS3TR_INT1_CTRL, LSM6DS3TR_INT1_DRDY_XL);
+
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL1, fth & 0xFF))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL2, (fth >> 8) & 0x07))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL3, (LSM6DS3TR_FIFO_DEC_1 << 3) | LSM6DS3TR_FIFO_DEC_1))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL4, 0))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_INT1_CTRL, LSM6DS3TR_INT1_FTH))
+    return false;
+  return lsm6ds3trWriteReg(LSM6DS3TR_FIFO_CTRL5, (p_odr->code << 3) | LSM6DS3TR_FIFO_MODE_STREAM);
+}
+
 bool lsm6ds3trReadReg(uint8_t reg, uint8_t *p_data, uint32_t length)
 {
   return i2cReadBytes(i2c_ch, LSM6DS3TR_I2C_ADDR, reg, p_data, length, I2C_TIMEOUT_MS);
@@ -283,6 +409,9 @@ bool lsm6ds3trWriteCtrl(const lsm_tbl_t *p_odr_new, const lsm_tbl_t *p_acc_new, 
   p_odr  = p_odr_new;
   p_acc  = p_acc_new;
   p_gyro = p_gyro_new;
+
+  if (fifo_wtm != 0)
+    return lsm6ds3trWriteFifo();
   return true;
 }
 

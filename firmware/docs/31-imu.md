@@ -40,7 +40,7 @@
 | `hw/driver/i2c.c` · `common/hw/include/i2c.h` | stm32h5-bd `i2c.c` 와 같은 API (`i2cBegin` · `i2cReadBytes` · `i2cWriteBytes` · `i2cRecovery`). 채널 표 하나(`I2C2 IMU`), 채널마다 뮤텍스, 실패 횟수. 시작할 때 SCL 9 번 + STOP 으로 버스를 푼다 |
 | `hw/driver/imu.c` · `common/hw/include/imu.h` | 일반 IMU. `imu_driver_t`(함수 포인터)를 거쳐서만 칩을 부르고 칩 이름을 모른다. `imuRead` · `imuSetOdr` · `imuSetAccRange` · `imuSetGyroRange` · `imuGetConfig` · `imuGetIntCount`. 칩 드라이버가 건네는 데이터 준비 콜백에서 수를 센다. CLI `imu` |
 | `hw/driver/imu/lsm6ds3tr.c` · `common/hw/include/imu/lsm6ds3tr.h` | 칩. 공개는 `lsm6ds3trInit` · `lsm6ds3trInitDriver` 뿐이고 나머지는 static 이다. **INT1(PC13) EXTI 와 `EXTI13_IRQHandler`, 칩 설정 CLI `lsm6ds3tr` 도 여기**에 있다. `_USE_HW_LSM6DS3TR` 로 켠다 |
-| `common/hw/include/imu/lsm6ds3tr_regs.h` | 레지스터 번호 · 비트 |
+| `common/hw/include/imu/lsm6ds3tr_regs.h` | 레지스터 번호 · 비트 (FIFO 는 64-3) |
 
 - **lcd 와 같은 모양** (사용자 요청, 2026-12-13): apm32e103-kit 은 `lcd.c` 가 `lcd_driver_t` 를 갖고, 칩 파일 `lcd/ssd1306.c` 의 `ssd1306InitDriver(&lcd)` 가 함수를 채운다. 헤더는 `common/hw/include/lcd.h` 와 `common/hw/include/lcd/ssd1306.h` · `ssd1306_regs.h` 에 둔다. IMU 도 그대로 했다. 다른 칩(ICM42670 등)을 붙일 때는 `imu/xxx.c` 와 `xxxInitDriver` 를 더하고 `imuInit` 에 한 줄을 더한다.
 - `imu_raw_t` 는 원시 정수 + 읽은 시각(µs)이다. 설정과 배율(`odr_hz` · `acc_fs` · `gyro_fs` · `acc_scale` · `gyro_scale` · `temp_scale` · `temp_offset`)은 칩의 `getConfig(imu_config_t *)` 하나로 한 번에 받는다 — 낱개 getter 를 두지 않는다 (사용자 제안, 2026-12-13). `imu.c` 는 `init` 뒤와 설정을 바꾼 뒤에 다시 받는다. 61 의 스트림이 "원시 값 × scale" 이라 그대로 맞는다.
@@ -60,6 +60,7 @@ CLI:
 | `imu show` | 0.1 초마다 `imu read` 의 둘째 줄 (키를 누르면 멈춘다) |
 | `imu noise [n]` | 정지 상태 노이즈: 데이터 준비마다 n 개(기본 1000), 축마다 평균 · 표준편차 · 최소 · 최대와 µg · mdps · m°C |
 | `imu dump n` | 원시 표본 n 개(≤ 2048)를 힙에 모은 뒤 CSV(µs · acc · gyro · temp)로 — PC 에서 FFT. 모으는 동안 출력하지 않아 표본을 놓치지 않는다. 3330 Hz 이상은 읽기가 못 따라가 둘에 하나만 받는다(1663 Hz) |
+| `imu fifo [n]` | 칩 FIFO 켜기 (n 표본마다 INT1, 0 = 끔). 인자 없으면 1 초 동안 읽어 표본 수 · 첫 표본 — 스트림은 끈 채로 ([64-imu-fifo](64-imu-fifo.md)) |
 | `heater info` · `heater on\|off` · `heater float` | 히터 PA8 켜고 끄기, `float` 는 리셋 상태(아날로그)로 — 노이즈 비교 시험용 |
 | `imu rate` | 1 초 동안 데이터 준비 수(= 실제 ODR), 14 B 읽기 100 번 평균 시간 |
 | `imu odr N` · `imu acc N` · `imu gyro N` | 일반 설정 바꾸기. ODR 은 맞춘 값을 보인다(`odr 800 : OK, set 833 Hz`) |
@@ -147,6 +148,8 @@ lsm6ds3tr info    # 칩 고유 설정 13 개
   | 자이로 끔 (CTRL2_G = 0) | 2956 · 3668 · 5086 | — | 2.5 °C |
   | I2C 100 kHz | 3633 · 4465 · 6657 | 4582 · 8493 · 13002 | 2.3 °C |
 
+  **온도는 읽기 문제가 아니다** (2026-12-13, V261213R34, `imu dump 1000` @ 208 Hz 원시값): 온도는 4 표본마다(52 Hz, 데이터시트의 온도 갱신) 바뀌고, 바뀔 때마다 −940 ~ +2863 LSB 의 아무 값 (std 2.8 °C, 평균 25.45 °C 는 그럴듯). 256 의 배수 꼴(상 · 하위 바이트 어긋남)이 아니고, 갱신 사이에는 값이 그대로다 → 칩이 내는 온도 출력 자체가 잡음. 자이로를 꺼도 2.5 °C 로 같다 (위 표와 같음). 온도 · 자이로 · (조금) 가속도의 아날로그가 함께 흔들린다 — 칩 VDD 잡음이나 칩 자체. 펌웨어 설정으로는 더 못 가른다 (다른 보드 · 배터리 · 스코프)
+
   ODR 별 (`imu odr N` 뒤 `imu noise 1000`), 자이로 z: 52 Hz 1.0 · 104 Hz 1.7 · 208 Hz 3.7 · 416 Hz 6.7 · 833 Hz 15 · 1660 Hz 274 · 3330 Hz 623 dps. 온도 std 는 ODR 과 상관없이 2 ~ 3 °C.
 
   데이터시트 값(자이로 5 mdps/√Hz → 833 Hz 에서 약 0.1 dps)보다 50 ~ 150 배 크다. 백색 잡음이면 ODR 에 √ 로 늘어야 하는데 거의 비례로, 1.66 kHz 부터는 갑자기 커진다. 온도는 몇 초 사이 ±10 °C 로 움직일 수 없으니 실제 온도가 아니라 측정 잡음이다. 지운 것:
@@ -170,6 +173,13 @@ lsm6ds3tr info    # 칩 고유 설정 13 개
   **USB 포트를 바꿨다** (허브로 보이는 `usbmodem1412301` → PC 직결로 보이는 `usbmodem141101`): 104 Hz 자이로 z 1.8 dps, 833 Hz 14.7 dps, 3330 Hz 612 dps, 온도 std 2.3 ~ 2.6 °C. 앞과 같다. PC 포트의 전원 · 접지 차이는 원인이 아니다.
 
   레지스터 설정 차이로는 자이로 노이즈가 없어지지 않는다. ST 예제가 12.5 Hz 로 도는 것은 이 잡음이 잘 드러나지 않는 조건이다.
+
+  **회로도로 본 전원** (2026-12-13, 회로도 4 · 6쪽, 재 보지는 않음):
+  - IMU VDD · VDDIO 가 한 줄로 묶여 3.3 V → 페라이트 비드 FB3 (120 Ω) → **C49 100 nF 하나**. 큰 커패시터가 없다. 데이터시트 권장 구성과는 아직 대조하지 않았다
+  - 3.3 V 는 DC-DC TPS628438 (U1, 출력 4.7 µF × 2 + 100 nF). MODE 핀에 R3 249 kΩ — 절전(PFM) 모드라면 부하 따라 주파수가 바뀌는 리플이 비드 + 100 nF 를 지나간다. 넓게 퍼진 잡음 · 온도 · 자이로 · 가속도가 함께 흔들리는 것과 맞는다. R3 의 뜻은 TPS62843 데이터시트로 확인 필요
+  - ~~배터리 없는 충전칩(SGM40567, U2)의 충전 반복~~ — 약하다. 반복하면 충전 LED(빨강 D2)가 깜빡여야 하는데 꺼져 있다(사용자 확인). 히터(VSYS 116 mA)를 켜도 자이로 잡음이 늘지 않은 것과도 맞는다. 배터리를 단 채 `imu noise` 를 재면 완전히 지울 수 있다
+  - USB 를 꽂으면 TPS2116(U8)이 USB 쪽을 먼저 쓰므로 배터리를 달아도 IMU 전원 경로는 같다. 배터리만으로 재려면 USB 가 끊겨 데이터를 받을 길이 따로 있어야 한다
+  - 가를 방법: C49 에 10 µF 덧대기, 또는 스코프로 C49 리플
 
   **어느 정도 수준인가** (데이터시트 고성능 모드 잡음 밀도 자이로 약 5 mdps/√Hz · 가속도 약 90 µg/√Hz, 대역 = ODR/2 로 셈):
 

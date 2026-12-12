@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R34"
+#define _DEF_FIRMWATRE_VERSION    "V261213R36"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_BOARD_MODEL          "XIAO-STM32C5"   // DEV_INFO.model (61 4절)
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
@@ -25,7 +25,7 @@
 #define _HW_DEF_THREAD_BUTTON_STACK     (1*1024)
 #define _HW_DEF_THREAD_CMD_PRI          osPriorityNormal
 #define _HW_DEF_THREAD_CMD_STACK        (1536)
-#define _HW_DEF_THREAD_IMU_PRI          osPriorityAboveNormal   // INT1 마다 깨어 바로 읽는다 (64)
+#define _HW_DEF_THREAD_IMU_PRI          osPriorityAboveNormal   // INT1 마다 깨어 바로 읽는다 (64, FIFO 면 약 10 ms 마다)
 #define _HW_DEF_THREAD_IMU_STACK        (1*1024)
 
 
@@ -34,9 +34,6 @@
 #define _USE_HW_FAULT
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
-#define _USE_HW_IMU
-#define _USE_HW_LSM6DS3TR                             // IMU 칩 (I2C2 0x6A, INT1 PC13)
-#define _USE_HW_HEATER                                // IMU 히터 (PA8, 켜고 끄기만. PWM 은 34)
 
 #define _USE_HW_WDG
 #define      HW_WDG_TIMEOUT_MS      4000              // 최대 4095. 메인 루프가 QSPI 블록 지우기 하나(최대 2 s)를 기다릴 수 있다
@@ -68,6 +65,12 @@
 #define _USE_HW_I2C
 #define      HW_I2C_MAX_CH          1
 #define      HW_I2C_CH_IMU          _DEF_I2C1         // I2C2 주변장치 (PB3 SCL · PB4 SDA)
+#define      HW_I2C_DMA             1                 // 1: 스케줄러가 돈 뒤 읽기는 DMA, 끝날 때까지 스레드가 블록 (64-3). 0: 폴링
+
+#define _USE_HW_IMU
+#define      HW_IMU_FIFO            1                 // 1: 스트림을 칩 FIFO 로 묶어 읽는다 (64-3). 0: INT1 마다 14 B (64-1)
+#define _USE_HW_LSM6DS3TR                             // IMU 칩 (I2C2 0x6A, INT1 PC13)
+#define _USE_HW_HEATER                                // IMU 히터 (PA8, 켜고 끄기만. PWM 은 34)
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      8

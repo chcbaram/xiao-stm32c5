@@ -20,6 +20,8 @@
  *   raw 값과 배율만 낸다. 자세는 PC 에서 계산한다 (64 7절).
  *   데이터 준비 인터럽트는 칩 드라이버가 받아 setCallBack 으로 넘긴다 (lcd 의 setCallBack 과 같다).
  *   인터럽트에서 수를 세고 시각을 적은 뒤, 위에서 건 콜백(imuSetCallBack)을 부른다 — 64 의 IMU 모듈이 이걸로 읽기를 깨운다.
+ *   FIFO (64-3): imuSetFifo(N) 이면 INT1 은 데이터 준비가 아니라 "FIFO 에 N 개" 다. imuReadFifo 가 표본과 함께
+ *   마지막 INT1 시각 · 수를 돌려준다 — 표본 시각은 부르는 쪽이 정한다. noise · dump · rate 는 FIFO 를 끈 채로 쓴다.
  */
 
 
@@ -34,8 +36,12 @@ static void imuDrdyCallback(void);
 static bool              is_init = false;
 static imu_driver_t      imu;
 static imu_config_t      imu_config;
-static volatile uint32_t int_cnt      = 0;
-static volatile uint32_t drdy_us      = 0;
+static volatile uint32_t int_cnt  = 0;
+static volatile uint32_t drdy_us  = 0;
+static uint16_t          fifo_wtm = 0;
+static uint32_t          fifo_read_cnt;
+static uint32_t          fifo_sample_cnt;
+static uint32_t          fifo_overrun_cnt;
 static void (*volatile user_cb)(void) = NULL;
 
 
@@ -125,6 +131,41 @@ bool imuSetCallBack(void (*p_func)(void))
 {
   user_cb = p_func;
   return is_init;
+}
+
+bool imuSetFifo(uint16_t watermark)
+{
+  if (!is_init || imu.setFifo == NULL || !imu.setFifo(watermark))
+    return false;
+
+  fifo_wtm = watermark;
+  return true;
+}
+
+uint16_t imuGetFifo(void)
+{
+  return fifo_wtm;
+}
+
+// int_cnt 를 먼저 적어 둔다 — 읽는 동안 새 INT1 이 오면 다음 읽기에서 바뀐 것으로 보인다
+//
+bool imuReadFifo(imu_sample_t *p_buf, uint16_t max, imu_fifo_t *p_fifo)
+{
+  if (!is_init || imu.readFifo == NULL)
+    return false;
+
+  p_fifo->int_cnt = int_cnt;
+  p_fifo->int_us  = drdy_us;
+  if (!imu.readFifo(p_buf, max, &p_fifo->count, &p_fifo->level, &p_fifo->overrun))
+    return false;
+  if (p_fifo->count > 0 && !imu.readTemp(&p_fifo->temp))
+    return false;
+
+  fifo_read_cnt++;
+  fifo_sample_cnt += p_fifo->count;
+  if (p_fifo->overrun)
+    fifo_overrun_cnt++;
+  return true;
 }
 
 void imuDrdyCallback(void)
@@ -291,7 +332,9 @@ void cliCmd(cli_args_t *args)
     cliPrintf("odr       : %d Hz\n", imu_config.odr_hz);
     cliPrintf("acc       : +-%d g, %d ug/LSB\n", imu_config.acc_fs, (int)(imu_config.acc_scale * 1e6f));
     cliPrintf("gyro      : +-%d dps, %d udps/LSB\n", imu_config.gyro_fs, (int)(imu_config.gyro_scale * 1e6f));
-    cliPrintf("drdy      : %d\n", (int)int_cnt);
+    cliPrintf("int1      : %d\n", (int)int_cnt);
+    cliPrintf("fifo      : %d (0 = off), read %d, sample %d, overrun %d\n",
+              fifo_wtm, (int)fifo_read_cnt, (int)fifo_sample_cnt, (int)fifo_overrun_cnt);
     cliPrintf("i2c err   : %d\n", (int)i2cGetErrCount(HW_I2C_CH_IMU));
     ret = true;
   }
@@ -376,6 +419,54 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
+  if (args->argc == 2 && args->isStr(0, "fifo"))
+  {
+    uint16_t wtm = args->getData(1);
+
+    cliPrintf("fifo %d : %s\n", wtm, imuSetFifo(wtm) ? "OK" : "Fail");
+    ret = true;
+  }
+
+  // FIFO 를 1 초 동안 읽어 본다: 표본 수 · 첫 표본 값. 스트림을 끈 채로 (IMU 스레드도 FIFO 를 읽는다)
+  if (args->argc == 1 && args->isStr(0, "fifo"))
+  {
+    imu_sample_t buf[32];
+    imu_fifo_t   fifo;
+    uint32_t     total     = 0;
+    uint32_t     reads     = 0;
+    uint32_t     level_max = 0;
+    uint32_t     start_ms  = millis();
+
+    if (fifo_wtm == 0)
+    {
+      cliPrintf("fifo off (imu fifo n)\n");
+      return;
+    }
+    while (millis() - start_ms < 1000)
+    {
+      if (!imuReadFifo(buf, 32, &fifo))
+      {
+        cliPrintf("read fail\n");
+        break;
+      }
+      if (fifo.overrun)
+        cliPrintf("overrun\n");
+      if (fifo.count > 0)
+      {
+        if (total == 0)
+          cliPrintf("first     : acc %d %d %d, gyro %d %d %d, temp %d\n",
+                    buf[0].acc[0], buf[0].acc[1], buf[0].acc[2], buf[0].gyro[0], buf[0].gyro[1], buf[0].gyro[2], fifo.temp);
+        total += fifo.count;
+        reads++;
+      }
+      level_max = cmax(level_max, fifo.level);
+      delay(10);
+    }
+    cliPrintf("1 s       : %d samples in %d reads, level max %d, int1 %d\n",
+              (int)total, (int)reads, (int)level_max, (int)int_cnt);
+    ret = true;
+  }
+
   if (args->argc == 2 && args->isStr(0, "dump"))
   {
     cliDump(args->getData(1));
@@ -390,6 +481,7 @@ void cliCmd(cli_args_t *args)
     cliPrintf("imu rate\n");
     cliPrintf("imu noise [n]  (keep still, default 1000)\n");
     cliPrintf("imu dump n     (raw csv, n <= 2048)\n");
+    cliPrintf("imu fifo [n]   (n samples per INT1, 0 = off; no arg = read 1 s)\n");
     cliPrintf("imu odr  12|26|52|104|208|416|833|1660|3330|6660\n");
     cliPrintf("imu acc  2|4|8|16\n");
     cliPrintf("imu gyro 125|250|500|1000|2000\n");

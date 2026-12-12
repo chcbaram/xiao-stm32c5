@@ -19,6 +19,23 @@ typedef struct
   int16_t  temp;    // × temp_scale + temp_offset = °C
 } imu_raw_t;
 
+// FIFO 표본 하나 — 칩 FIFO 패턴 순서 그대로 (자이로 먼저)
+typedef struct
+{
+  int16_t gyro[3];
+  int16_t acc[3];
+} imu_sample_t;
+
+typedef struct
+{
+  uint16_t count;   // 읽은 표본 수
+  uint16_t level;   // 읽기 전 FIFO 안 표본 수. count 보다 크면 아직 남았다
+  bool     overrun; // 넘쳐 FIFO 를 비웠다 — 표본이 빠졌다
+  int16_t  temp;    // 읽을 때의 온도 하나 (FIFO 에 넣지 않는다)
+  uint32_t int_us;  // 마지막 INT1 시각 (micros) — FIFO 수위가 워터마크에 닿은 때
+  uint32_t int_cnt; // INT1 수. 바뀌었으면 int_us 가 새 값이다
+} imu_fifo_t;
+
 typedef struct
 {
   uint16_t odr_hz;
@@ -45,7 +62,10 @@ typedef struct imu_driver_t_
   bool  (*setGyroRange)(uint16_t fs_dps);
   bool  (*getConfig)(imu_config_t *p_config); // 지금 설정 · 배율을 일반 단위(Hz · g · dps · °C)로
   bool  (*read)(int16_t *p_temp, int16_t *p_gyro, int16_t *p_acc);
-  bool  (*setCallBack)(void (*p_func)(void)); // 데이터 준비 때 부른다 (인터럽트 문맥)
+  bool  (*setCallBack)(void (*p_func)(void)); // INT1 때 부른다 (인터럽트 문맥)
+  bool  (*setFifo)(uint16_t watermark);      // 0: FIFO 끔, INT1 = 데이터 준비. N: 표본 N 개 쌓이면 INT1
+  bool  (*readFifo)(imu_sample_t *p_buf, uint16_t max, uint16_t *p_count, uint16_t *p_level, bool *p_overrun);
+  bool  (*readTemp)(int16_t *p_temp);
 } imu_driver_t;
 // clang-format on
 
@@ -58,7 +78,10 @@ bool     imuSetAccRange(uint16_t fs_g);
 bool     imuSetGyroRange(uint16_t fs_dps);
 void     imuGetConfig(imu_config_t *p_config);
 uint32_t imuGetIntCount(void);                 // INT1 데이터 준비 펄스 수
-bool     imuSetCallBack(void (*p_func)(void)); // INT1 데이터 준비 때 부른다 (인터럽트 문맥, 64)
+bool     imuSetCallBack(void (*p_func)(void)); // INT1 때 부른다 (인터럽트 문맥, 64)
+bool     imuSetFifo(uint16_t watermark);       // 0 = 끔 (INT1 = 데이터 준비). N = 표본 N 개마다 INT1 (64-3)
+uint16_t imuGetFifo(void);
+bool     imuReadFifo(imu_sample_t *p_buf, uint16_t max, imu_fifo_t *p_fifo);
 
 
 #endif

@@ -2,6 +2,7 @@
 #include "common/dev/dev.h"
 #include "FreeRTOS.h"
 #include "semphr.h"
+#include <math.h>
 
 
 #ifdef _USE_HW_IMU
@@ -10,22 +11,66 @@
 /*
  * imu — 장치 모듈 IMU (61 9절, 64). hw imu (31) 의 raw 표본을 스트림 0 으로 낸다
  *
- *   INT1 데이터 준비 → hw imu 콜백 → 세마포어 → 이 스레드가 깨어 imuRead() 14 B.
- *   스트림이 켜져 있을 때만 읽는다. 채널 7 개 i16: acc x y z · gyro x y z · temp.
- *   표본 시각은 읽은 때가 아니라 INT1 시각(drdy_us) — 스레드가 늦게 깨도 표본 간격이 흔들리지 않는다.
- *   ODR · 범위는 CLI imu odr · acc · gyro 로 바꾸고(65 전까지), 바뀌면 다음 표본에서 scale · rate 를 고친다.
+ *   HW_IMU_FIFO 0 (64-1): INT1 데이터 준비 → 세마포어 → imuRead() 14 B, 표본 시각은 INT1 시각.
+ *
+ *   HW_IMU_FIFO 1 — 스트림을 켜면 칩 FIFO 를 켠다 (64-3): 표본 wtm 개(약 10 ms)마다 INT1 → 세마포어 → 이 스레드가 깨어
+ *   imuReadFifo() 로 쌓인 것을 다 읽는다. 끄면 FIFO 도 끈다 (CLI imu noise · dump 는 데이터 준비 INT1 을 쓴다).
+ *   채널 7 개 i16: acc x y z · gyro x y z · temp. 온도는 묶음마다 한 번 읽어 묶음 안 표본에 같이 넣는다.
+ *
+ *   표본 시각: FIFO 를 읽는 것은 이 스레드뿐이라 INT1 (수위가 wtm 에 닿은 때) 뒤 첫 읽기의 wtm-1 번째 표본이
+ *   INT1 시각에 만들어진 것이다. 그 표본을 기준으로 앞뒤를 주기만큼 띄운다. 주기는 기준점 사이의 시간 / 표본 수를
+ *   천천히 따라간다 (칩 ODR 은 공칭과 조금 다르다, 31). 읽는 도중 수위가 wtm 아래로 내려갔다 다시 닿으면
+ *   가짜 INT1 이 생기므로, 앞 읽기가 끝난 뒤의 INT1 만 기준으로 쓴다. 기준이 없으면 앞 시각에서 이어 붙인다.
+ *
+ *   ODR · 범위는 CLI imu odr · acc · gyro 로 바꾸고(65 전까지), 바뀌면 scale · rate · wtm 을 고치고 FIFO 를 다시 켠다.
  *   칩을 못 찾으면 ENABLED · 스트림 없이 목록에만 올린다.
  */
 #define IMU_CH_COUNT 7
+
+#if HW_IMU_FIFO
+#define IMU_BATCH_MS     10 // 묶음 하나의 길이 (INT1 간격)
+#define IMU_READ_MAX     32 // 한 번에 읽는 표본
+#define IMU_PERIOD_GAIN  0.05f
+#define IMU_PERIOD_RANGE 0.05f // 잰 주기가 공칭에서 이만큼 넘게 벗어나면 버린다
+
+typedef struct
+{
+  uint16_t wtm;        // 0 = FIFO 끔
+  float    period_us;  // 표본 간격 (잰 값)
+  bool     has_time;   // next_us 가 맞다
+  uint32_t next_us;    // 다음 표본 시각
+  uint32_t sample_idx; // FIFO 를 켠 뒤 읽은 표본 수
+  bool     has_anchor;
+  uint32_t anchor_idx; // 기준 표본 번호 · 시각
+  uint32_t anchor_us;
+  uint32_t int_cnt;     // 앞 읽기 때의 INT1 수
+  uint32_t read_end_us; // 앞 읽기가 끝난 시각
+  uint32_t anchor_cnt;  // 시험용 — 기준을 잡은 수
+  uint32_t skip_cnt;    // 가짜 INT1 로 본 수
+  uint32_t overrun_cnt;
+} imu_fifo_state_t;
+#endif
 
 
 static bool imuModuleInit(void);
 static void imuThread(void const *arg);
 static void imuDrdyIsr(void);
-static void imuUpdateDesc(void);
+static bool imuUpdateDesc(void);
+#if HW_IMU_FIFO
+static void imuFifoStart(void);
+static void imuFifoStop(void);
+static void imuFifoRead(void);
+static void cliCmd(cli_args_t *args);
+#else
+static void imuDrdyRead(void);
+#endif
 
 static SemaphoreHandle_t sem_drdy;
 static imu_config_t      config;
+#if HW_IMU_FIFO
+static imu_fifo_state_t fifo;
+static imu_sample_t     fifo_buf[IMU_READ_MAX];
+#endif
 
 static dev_ch_t imu_ch[IMU_CH_COUNT] =
 {
@@ -85,37 +130,41 @@ bool imuModuleInit(void)
     return false;
 
   imuSetCallBack(imuDrdyIsr);
+#if HW_IMU_FIFO
+  cliAdd("imu_mod", cliCmd);
+#endif
   return true;
 }
 
 void imuThread(void const *arg)
 {
-  imu_raw_t raw;
-  int16_t   sample[IMU_CH_COUNT];
-
   (void)arg;
 
   logPrintf("[OK] Thread Started : IMU\n");
 
   while (1)
   {
-    if (xSemaphoreTake(sem_drdy, pdMS_TO_TICKS(100)) != pdTRUE)
-      continue;
+    bool is_int = xSemaphoreTake(sem_drdy, pdMS_TO_TICKS(100)) == pdTRUE;
+
+#if HW_IMU_FIFO
     if (devStreamIsOn(imu_stream.id) != true)
+    {
+      if (fifo.wtm != 0)
+        imuFifoStop();
+      continue;
+    }
+
+    if (imuUpdateDesc() || fifo.wtm == 0)
+      imuFifoStart();
+    imuFifoRead();
+    (void)is_int;
+#else
+    if (is_int != true || devStreamIsOn(imu_stream.id) != true)
       continue;
 
     imuUpdateDesc();
-    if (imuRead(&raw) != true)
-      continue;
-
-    sample[0] = raw.acc[0];
-    sample[1] = raw.acc[1];
-    sample[2] = raw.acc[2];
-    sample[3] = raw.gyro[0];
-    sample[4] = raw.gyro[1];
-    sample[5] = raw.gyro[2];
-    sample[6] = raw.temp;
-    devStreamPush(&imu_stream, sample, raw.drdy_us);
+    imuDrdyRead();
+#endif
   }
 }
 
@@ -131,14 +180,14 @@ void imuDrdyIsr(void)
 
 // 설정이 바뀌었을 때만 채널 배율 · 주기를 고친다 (GUI 는 스트림을 켤 때 STREAM_DESC 를 다시 읽는다)
 //
-void imuUpdateDesc(void)
+bool imuUpdateDesc(void)
 {
   imu_config_t cur;
 
 
   imuGetConfig(&cur);
   if (imu_stream.rate_hz != 0 && cur.odr_hz == config.odr_hz && cur.acc_fs == config.acc_fs && cur.gyro_fs == config.gyro_fs)
-    return;
+    return false;
   config = cur;
 
   for (int i = 0; i < 3; i++)
@@ -149,6 +198,145 @@ void imuUpdateDesc(void)
   imu_ch[6].scale    = config.temp_scale;
   imu_ch[6].offset   = config.temp_offset / config.temp_scale;
   imu_stream.rate_hz = config.odr_hz;
+  return true;
 }
+
+#if HW_IMU_FIFO
+void imuFifoStart(void)
+{
+  uint16_t wtm = constrain(config.odr_hz * IMU_BATCH_MS / 1000, 1, IMU_READ_MAX);
+
+
+  memset(&fifo, 0, sizeof(fifo));
+  fifo.period_us = 1e6f / config.odr_hz;
+  fifo.int_cnt   = imuGetIntCount();
+  if (imuSetFifo(wtm))
+    fifo.wtm = wtm;
+  fifo.read_end_us = micros();
+}
+
+void imuFifoStop(void)
+{
+  imuSetFifo(0);
+  fifo.wtm = 0;
+}
+
+// 쌓인 것을 다 읽는다. 한 번에 IMU_READ_MAX 를 넘게 남았으면 이어서 (수위가 wtm 아래로 내려가야 다음 INT1 이 온다)
+//
+void imuFifoRead(void)
+{
+  imu_fifo_t fifo_info;
+  int16_t    sample[IMU_CH_COUNT];
+  uint32_t   base_us;
+
+
+  if (fifo.wtm == 0)
+    return;
+
+  do
+  {
+    if (!imuReadFifo(fifo_buf, IMU_READ_MAX, &fifo_info))
+      return;
+
+    if (fifo_info.overrun)
+    {
+      fifo.overrun_cnt++;
+      fifo.has_time    = false;
+      fifo.has_anchor  = false;
+      fifo.int_cnt     = fifo_info.int_cnt;
+      fifo.read_end_us = micros();
+      return;
+    }
+
+    if (fifo_info.int_cnt != fifo.int_cnt)
+    {
+      if ((int32_t)(fifo_info.int_us - fifo.read_end_us) > 0)
+      {
+        uint32_t idx = fifo.sample_idx + fifo.wtm - 1;
+
+        if (fifo.has_anchor && idx > fifo.anchor_idx)
+        {
+          float period  = (float)(fifo_info.int_us - fifo.anchor_us) / (idx - fifo.anchor_idx);
+          float nominal = 1e6f / config.odr_hz;
+
+          if (fabsf(period - nominal) < nominal * IMU_PERIOD_RANGE)
+            fifo.period_us += (period - fifo.period_us) * IMU_PERIOD_GAIN;
+        }
+        fifo.has_anchor = true;
+        fifo.anchor_idx = idx;
+        fifo.anchor_us  = fifo_info.int_us;
+        fifo.next_us    = fifo_info.int_us - (uint32_t)lroundf((fifo.wtm - 1) * fifo.period_us);
+        fifo.has_time   = true;
+        fifo.anchor_cnt++;
+      }
+      else
+      {
+        fifo.skip_cnt++;
+      }
+      fifo.int_cnt = fifo_info.int_cnt;
+    }
+
+    if (fifo_info.count > 0 && !fifo.has_time)
+    {
+      fifo.next_us  = micros() - (uint32_t)lroundf(fifo_info.count * fifo.period_us);
+      fifo.has_time = true;
+    }
+
+    base_us = fifo.next_us;
+    for (uint16_t i = 0; i < fifo_info.count; i++)
+    {
+      sample[0] = fifo_buf[i].acc[0];
+      sample[1] = fifo_buf[i].acc[1];
+      sample[2] = fifo_buf[i].acc[2];
+      sample[3] = fifo_buf[i].gyro[0];
+      sample[4] = fifo_buf[i].gyro[1];
+      sample[5] = fifo_buf[i].gyro[2];
+      sample[6] = fifo_info.temp;
+      devStreamPush(&imu_stream, sample, base_us + (uint32_t)lroundf(i * fifo.period_us));
+    }
+    fifo.next_us      = base_us + (uint32_t)lroundf(fifo_info.count * fifo.period_us);
+    fifo.sample_idx  += fifo_info.count;
+    fifo.read_end_us  = micros();
+  } while (fifo_info.level > fifo_info.count);
+}
+
+#else
+void imuDrdyRead(void)
+{
+  imu_raw_t raw;
+  int16_t   sample[IMU_CH_COUNT];
+
+
+  if (imuRead(&raw) != true)
+    return;
+
+  sample[0] = raw.acc[0];
+  sample[1] = raw.acc[1];
+  sample[2] = raw.acc[2];
+  sample[3] = raw.gyro[0];
+  sample[4] = raw.gyro[1];
+  sample[5] = raw.gyro[2];
+  sample[6] = raw.temp;
+  devStreamPush(&imu_stream, sample, raw.drdy_us);
+}
+#endif
+
+#if HW_IMU_FIFO
+
+void cliCmd(cli_args_t *args)
+{
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    cliPrintf("stream    : %s\n", devStreamIsOn(imu_stream.id) ? "on" : "off");
+    cliPrintf("wtm       : %d samples (%d Hz)\n", fifo.wtm, config.odr_hz);
+    cliPrintf("period    : %d.%03d us (nominal %d us)\n",
+              (int)fifo.period_us, (int)(fifo.period_us * 1000) % 1000, (int)(1e6f / config.odr_hz));
+    cliPrintf("samples   : %d\n", (int)fifo.sample_idx);
+    cliPrintf("anchor    : %d, skip %d, overrun %d\n", (int)fifo.anchor_cnt, (int)fifo.skip_cnt, (int)fifo.overrun_cnt);
+    return;
+  }
+  cliPrintf("imu_mod info\n");
+}
+#endif
 
 #endif
