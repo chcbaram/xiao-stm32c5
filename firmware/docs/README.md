@@ -35,8 +35,8 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
     - 2026-12-13 점검: 공용 헤더 · CLI 가 예전 프로젝트와 틀어진 곳이 여럿 → [14](14-common-api-review.md)
 12. ~~공용 API · CLI 정리~~ **끝 (2026-12-13, V261213R47 · B261213R17)** — [14](14-common-api-review.md) 정리 기록. 예전 판으로: qspi · flash · cmd(+STREAM) · rtc · hw_info · assert_def · uart(NUCLEO-C5 +Lock) · i2c · fault(h563). 이미 같아 유지: thread · button (NUCLEO-C5). 새 기준: cli (경고 없는 #ifdef 판) · imu (이 보드 판). 보류: reset · log · cdc · wdg · boot_cmd (예전 판 기능을 담았거나 이 보드에 없는 확장뿐). 규칙: 공용 API · CLI 는 MCU 가 바뀌어도 같게, 바꾸거나 여러 판이면 사용자에게 묻는다
 13. ~~66b GUI CAN-FD 탭~~ **끝 (2026-12-13, V261213R50, 실제 보드 내부 루프백 · 가상 장치)** — [66b](66b-can-fd-tab.md). 펌웨어 `CAN` 모듈(`board/can/can_m.c`, `0x0300` 대역) + GUI 탭(`baram-can-proto` · `baram-can-core` 를 git 의존성으로). 모듈 명령은 `dev_mod_t` 의 `process` · `update` 콜백. 모듈 파일 이름은 hw 와 겹치면 `_m` (사용자 결정). 실제 버스는 확인 필요
-14. **다음: CAN 모듈을 자기 스레드로** (사용자 의견, 2026-12-13) — 지금은 cmd 스레드의 update(1 ms 폴링). cmd 가 오래 막히면 RX 큐 32 개가 넘치고 주기 송신이 1 ms 단위로 흔들린다. `canThread` · 송신 `cmd_t` 따로 · CDC 1 쓰기는 `uartLock` · 명령은 큐로. 먼저 지금 판에서 재고(주기 송신 + `flash-cdc` 동안 `canbus info` 놓침 · 슬롯 dt), 바꾼 뒤 다시 잰다 ([66b](66b-can-fd-tab.md) 3절)
-15. **그다음: 64b-2 기록 · 재생** — 실제 보드 스트림을 파일로, 같은 데이터를 필터 넷에 일괄로 다시 돌려 지표 비교 → 64b-3 보정(Allan 분산 · 6 면). 이후는 아래 로드맵 순서대로
+14. ~~CAN 모듈을 자기 스레드로~~ **보드 확인 (2026-12-13, V261213R52, 내부 루프백)** — [66b-can-thread](66b-can-thread.md). `canThread`(수신 인터럽트 · 1 ms), `dev_mod_t` 에 `attach` 콜백(사용자 결정), cmd 는 한 바퀴에 패킷 최대 32 개. 0.5 ms 슬롯 수가 맞고(1 ms 로 떨어지던 것), 1 ms 슬롯 p99 1002 µs, PC 몰아 보내기 1000 → 3560 fps(이제 USB 받기 한계), 놓침 0. 1 ms 보다 짧은 주기의 간격 · 꽉 찬 FD 버스는 확인 필요
+15. **다음: 64b-2 기록 · 재생** — 실제 보드 스트림을 파일로, 같은 데이터를 필터 넷에 일괄로 다시 돌려 지표 비교 → 64b-3 보정(Allan 분산 · 6 면). 이후는 아래 로드맵 순서대로
     - 시작점 (2026-12-13 인계): 설계는 [64-imu-attitude](64-imu-attitude.md) 3절(기록 형식 · 재생 · 구간 표시). 지표 함수는 `core::sim::score` (지금은 정답이 있을 때만) — 정답 없는 실제 기록용으로 정지 구간 yaw 흐름 · 잡음만 재는 판을 더한다. 필터는 `ImuPanel` 이 넷을 늘 돌리므로 재생도 같은 `sample()` 길로 넣으면 된다
     - 보드는 V261213R37 그대로 (64b-1 은 GUI 만). 화면 손 확인 거리는 [64b-imu-filters](64b-imu-filters.md) "확인 필요"
 
@@ -120,7 +120,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 64c | **(필요할 때) 필터를 펌웨어로** — 보드가 자세를 직접 써야 할 때만. 보드 `PARAM` 으로 조정, raw · 쿼터니언 함께 보내 PC 결과와 비교 | 보류 |
 | 65 | **범용 패널 · 파라미터 칸** — 확장 1 · 2 단계. 배터리 전압을 GUI 코드 없이 띄워 확인. **65-1 파라미터 프로토콜 · IMU 칸은 끝** ([65-param](65-param.md), 2026-12-13) | 일부 |
 | 66 | **확장 핀 모듈** — GPIO · ADC · PWM · I2C 스캔 (D0~D10) + 핀 배치도 | 예정 |
-| 66b | **GUI CAN-FD 탭** — baram-can-studio 의 간소판: 포트 설정(모드 · 비트레이트 · FD/BRS) · 버스 상태 · 트레이스 · 송신(한 번 · 주기) · CSV. 명령 페이로드를 baram-can-studio 와 같게 두고(번호만 `0x0300` 대역) `baram-can-proto` · `baram-can-core` 를 그대로 쓴다 ([66b](66b-can-fd-tab.md)) | ✅ 2026-12-13 |
+| 66b | **GUI CAN-FD 탭** — baram-can-studio 의 간소판: 포트 설정(모드 · 비트레이트 · FD/BRS) · 버스 상태 · 트레이스 · 송신(한 번 · 주기) · CSV. 명령 페이로드를 baram-can-studio 와 같게 두고(번호만 `0x0300` 대역) `baram-can-proto` · `baram-can-core` 를 그대로 쓴다 ([66b](66b-can-fd-tab.md)). CAN 모듈은 자기 스레드 ([66b-can-thread](66b-can-thread.md)) | ✅ 2026-12-13 |
 | 67 | **GUI 펌웨어 업데이트** — 46 의 주 경로(앱에 보내기), 진행 표시, 다시 붙은 판 확인 · 되돌림 알림. 앱이 없으면 43 예비 경로 | 예정 |
 | 68 | **외부 제어 `ctl`** — 떠 있는 GUI 를 스크립트 · Claude 가 다룬다 (보드 시험 자동화), `ctl cli` | 예정 |
 | [69](69-gui-terminal.md) | **GUI CLI 터미널** — CDC 0 을 GUI 안에서. `vte` + 우리 화면 모델(`core::term`, 스크롤백 10,000 줄), 60 7절 키 매핑 + 한글 → 영문 키, 선택 · 복사 · 붙여넣기(나눠 보냄), `[OK]` 등 강조, 다시 연결 표시, 포트를 다른 프로그램이 쥐면 `BUSY`. 아래 패널 TERMINAL · LOG 탭. 가상 장치에 가짜 CLI | ✅ 2026-12-13 |

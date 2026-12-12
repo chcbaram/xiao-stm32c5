@@ -17,6 +17,7 @@
  *              없는 id ERR_PARAM_ID, 읽기 전용 ERR_PARAM_RO, set 이 거절하면 ERR_PARAM_RANGE
  *   그 밖      모듈 process 콜백 (HAS_CMD, 66b — CAN 0x03xx). 아무도 맡지 않으면 false — cmd_boot 이 받아
  *              ERR_CMD_NO_CMD (download.py 의 옛 앱 판별이 그대로)
+ *   cmdDevAttach  채널을 연 뒤 한 번 모듈 attach 콜백 (자기 스레드에서 보내는 모듈, CAN)
  *   cmdDevUpdate  매 바퀴 모듈 update 콜백, 그다음 찬 스트림 묶음
  */
 #define CMD_DEV_MOD_ENTRY_SIZE 26
@@ -86,6 +87,17 @@ bool cmdDevProcess(cmd_t *p_cmd)
       return true;
   }
   return false;
+}
+
+void cmdDevAttach(cmd_driver_t *p_driver)
+{
+  for (uint8_t i = 0; i < devGetModCount(); i++)
+  {
+    const dev_mod_t *p_mod = devGetMod(i);
+
+    if (p_mod->attach != NULL)
+      p_mod->attach(p_driver);
+  }
 }
 
 void cmdDevUpdate(cmd_t *p_cmd, bool is_connected)

@@ -13,8 +13,12 @@
  *
  *   stm32g4-fdcan 의 ap/thread/manage/can.cpp 를 옮겼다. 페이로드는 baram-can-studio(판 2)와 같고
  *   번호만 0x0300 대역 (GUI 가 baram-can-proto · baram-can-core 를 그대로 쓴다).
- *   update 는 cmd 스레드가 매 바퀴: bus-off 복구 · 버스 상태 EVENT · 주기 송신 · 받은 프레임.
  *   USB 송신 자리가 없으면 기다리지 않고 버리고 lost_usb 로 센다 (CAN 수신이 막히지 않게).
+ *
+ *   자기 스레드 canThread 가 받으면(수신 인터럽트) 또는 1 ms 마다 깨어: bus-off 복구 · 버스 상태 EVENT ·
+ *   주기 송신 · 받은 프레임 (README 14). cmd 스레드의 update 는 USB 연결만 넘긴다.
+ *   CAN 스레드는 attach 로 받은 cmd 의 드라이버에 꽂은 자기 cmd_t 로 보낸다 (쓰기는 드라이버가 uartLock 으로 나눈다).
+ *   명령 처리(cmd 스레드)와 스레드 한 바퀴는 모듈 잠금으로 나눈다.
  */
 #define CMD_CAN_OPEN          0x0300
 #define CMD_CAN_CLOSE         0x0301
@@ -35,6 +39,11 @@
 #define RX2_BATCH_US          1000 // 첫 레코드를 넣은 뒤 이만큼 지나면 보낸다
 #define PERIODIC_SLOTS        8    // 보드 주기 송신 슬롯
 #define PERIODIC_MIN_US       100
+#define PERIODIC_BURST_MAX    8 // 밀렸을 때 한 바퀴에 슬롯 하나가 이어 보내는 최대 수
+#define CAN_DATA_WAIT_MS      2 // CAN_DATA: 송신 FIFO 자리를 기다리는 최대 시간
+
+#define lock()                xSemaphoreTake(mutex_lock, portMAX_DELAY)
+#define unLock()              xSemaphoreGive(mutex_lock)
 
 
 // 보드 주기 송신 슬롯 하나. canMicros 시계로 때가 되면 송신 FIFO 에 넣는다
@@ -52,8 +61,13 @@ typedef struct
 
 
 static bool     canModuleInit(void);
+static void     canThread(void const *arg);
 static bool     canCmdProcess(cmd_t *p_cmd);
+static bool     canCmdProcessLocked(cmd_t *p_cmd);
 static void     canCmdUpdate(cmd_t *p_cmd, bool is_connected);
+static void     canCmdAttach(cmd_driver_t *p_driver);
+static void     canCmdThreadUpdate(cmd_t *p_tx);
+static bool     canRxIsr(uint8_t ch, CanEvent_t evt, can_msg_t *p_msg);
 static void     canCmdOpen(cmd_t *p_cmd);
 static void     canCmdClose(cmd_t *p_cmd);
 static void     canCmdData(cmd_t *p_cmd);
@@ -80,6 +94,11 @@ static uint32_t canCmdBusStatusEncode(const can_bus_status_t *p_status, uint8_t 
 static void     cliCmd(cli_args_t *args);
 
 
+static SemaphoreHandle_t mutex_lock;
+static SemaphoreHandle_t sem_wake;
+static cmd_t             can_tx;                // CAN 스레드가 보내는 cmd_t (attach 로 cmd 의 드라이버에 꽂는다)
+static volatile bool     usb_connected = false; // update 가 넘겨 준 CDC 1 연결
+
 static bool            is_open            = false;
 static uint8_t         can_ch             = _DEF_CAN1;
 static CanFilterType_t can_filter_type    = CAN_ID_MASK;
@@ -101,6 +120,7 @@ static can_msg_t rx2_pend;
 static bool      rx2_pend_valid = false;
 
 static periodic_t periodic[PERIODIC_SLOTS];
+static TickType_t periodic_tick    = 0;
 static uint32_t   periodic_stat_ms = 0;
 
 // 비트 타이밍: CAN_TIMING_SET 으로 맡아 둔 것. 열 때 옵션 bit3 이면 쓴다
@@ -128,6 +148,7 @@ static const dev_mod_t can_dev =
   .pins    = {DEV_NO_PIN, DEV_NO_PIN, DEV_NO_PIN, DEV_NO_PIN}, // PB5 · PB13 은 XIAO D 핀이 아니다 (트랜시버 채널)
   .process = canCmdProcess,
   .update  = canCmdUpdate,
+  .attach  = canCmdAttach,
 };
 
 
@@ -143,15 +164,57 @@ MODULE_DEF(can)
 
 bool canModuleInit(void)
 {
+  mutex_lock = xSemaphoreCreateMutex();
+  sem_wake   = xSemaphoreCreateBinary();
+  if (mutex_lock == NULL || sem_wake == NULL)
+    return false;
+  if (threadCreate("can", canThread, NULL, _HW_DEF_THREAD_CAN_PRI, _HW_DEF_THREAD_CAN_STACK) != true)
+    return false;
+
+  canAttachRxInterrupt(can_ch, canRxIsr);
   cliAdd("canbus", cliCmd);
   return devAdd(&can_dev);
 }
 
+void canThread(void const *arg)
+{
+  (void)arg;
+
+  logPrintf("[OK] Thread Started : CAN\n");
+
+  while (1)
+  {
+    xSemaphoreTake(sem_wake, 1); // 받으면 바로, 아니면 다음 틱
+
+    lock();
+    canCmdThreadUpdate(&can_tx);
+    unLock();
+  }
+}
+
 bool canCmdProcess(cmd_t *p_cmd)
 {
+  bool ret;
+
+
   if (p_cmd->packet.err_code != OK)
     return false;
 
+  // CAN_DATA 는 송신 FIFO 에 넣는 동안만 잠근다 (확인은 잠그지 않고)
+  if (p_cmd->packet.cmd == CMD_CAN_DATA)
+  {
+    canCmdData(p_cmd);
+    return true;
+  }
+
+  lock();
+  ret = canCmdProcessLocked(p_cmd);
+  unLock();
+  return ret;
+}
+
+bool canCmdProcessLocked(cmd_t *p_cmd)
+{
   switch (p_cmd->packet.cmd)
   {
     case CMD_CAN_OPEN:
@@ -159,9 +222,6 @@ bool canCmdProcess(cmd_t *p_cmd)
       return true;
     case CMD_CAN_CLOSE:
       canCmdClose(p_cmd);
-      return true;
-    case CMD_CAN_DATA:
-      canCmdData(p_cmd);
       return true;
     case CMD_CAN_ERR_INFO:
       canCmdBusStatus(p_cmd);
@@ -191,8 +251,26 @@ bool canCmdProcess(cmd_t *p_cmd)
   return false;
 }
 
+// cmd 가 CDC 1 을 연 뒤 한 번: CAN 스레드가 보낼 cmd_t 를 같은 드라이버에 꽂는다
+void canCmdAttach(cmd_driver_t *p_driver)
+{
+  cmdInit(&can_tx, p_driver);
+  cmdOpen(&can_tx);
+}
+
+// cmd 스레드: USB 연결만 넘긴다. 일은 CAN 스레드가 한다
 void canCmdUpdate(cmd_t *p_cmd, bool is_connected)
 {
+  (void)p_cmd;
+  usb_connected = is_connected;
+}
+
+void canCmdThreadUpdate(cmd_t *p_tx)
+{
+  bool       is_connected = usb_connected;
+  TickType_t tick         = xTaskGetTickCount();
+
+
   canUpdate();
 
   // USB 가 끊기면(DTR 꺼짐) 버스도 닫는다
@@ -207,17 +285,39 @@ void canCmdUpdate(cmd_t *p_cmd, bool is_connected)
   if (is_open != true)
     return;
 
-  canCmdBusStatusUpdate(p_cmd);
-  canCmdPeriodicUpdate(p_cmd);
+  if (p_tx->is_open != true)
+    return;
+
+  canCmdBusStatusUpdate(p_tx);
+  // 주기 송신은 틱마다 한 번. 받아서 깬 바퀴(틱 중간)에도 보내면 보내는 시각이 들쭉날쭉하다
+  if (tick != periodic_tick)
+  {
+    periodic_tick = tick;
+    canCmdPeriodicUpdate(p_tx);
+  }
   if (rx2 == true)
   {
-    canCmdRx2Update(p_cmd);
-    canCmdStatUpdate(p_cmd);
+    canCmdRx2Update(p_tx);
+    canCmdStatUpdate(p_tx);
   }
   else
   {
-    canCmdRx1Update(p_cmd);
+    canCmdRx1Update(p_tx);
   }
+}
+
+// 수신 인터럽트: 큐에서 꺼내지 않고(false) 스레드만 깨운다
+bool canRxIsr(uint8_t ch, CanEvent_t evt, can_msg_t *p_msg)
+{
+  BaseType_t woken = pdFALSE;
+
+  (void)ch;
+  (void)evt;
+  (void)p_msg;
+
+  xSemaphoreGiveFromISR(sem_wake, &woken);
+  portYIELD_FROM_ISR(woken);
+  return false;
 }
 
 
@@ -343,10 +443,13 @@ void canCmdData(cmd_t *p_cmd)
   msg.tx_tag = 1;
 
   // PASSIVE · BUS-OFF 면(ACK 없음 등) 송신 FIFO 가 비지 않으므로 기다리지 않고 버린다.
-  // 기다리면 그동안 USB 를 읽지 못해 PC 의 쓰기가 막힌다. 정상일 때만 잠깐(2 ms) 자리를 기다린다.
-  tx_wait = (canGetError(can_ch) & (CAN_ERR_PASSIVE | CAN_ERR_BUS_OFF)) ? 0 : 2;
-  if (canMsgWrite(can_ch, &msg, tx_wait) == true)
+  // 기다리면 그동안 USB 를 읽지 못해 PC 의 쓰기가 막힌다. 정상일 때만 잠깐 자리를 기다린다.
+  // 잠금은 넣는 동안만. 뮤텍스라 CAN 스레드가 기다리면 이 스레드가 우선순위를 물려받는다
+  tx_wait = (canGetError(can_ch) & (CAN_ERR_PASSIVE | CAN_ERR_BUS_OFF)) ? 0 : CAN_DATA_WAIT_MS;
+  lock();
+  if (is_open && canMsgWrite(can_ch, &msg, tx_wait) == true)
     tx_frame_cnt++;
+  unLock();
 }
 
 // CAN_SET_FILTER: type u8, id_type u8, id1 u32, id2 u32
@@ -724,7 +827,7 @@ void canCmdStatUpdate(cmd_t *p_tx)
   stat_lost = lost;
 }
 
-// 때가 된 슬롯을 보낸다. 밀렸으면 몰아서 보내지 않고 다음 주기부터. 슬롯 상태는 1 초마다 · 멈추면 바로 알린다
+// 때가 된 슬롯을 보낸다. 밀린 것은 PERIODIC_BURST_MAX 까지 이어서. 슬롯 상태는 1 초마다 · 멈추면 바로 알린다
 void canCmdPeriodicUpdate(cmd_t *p_tx)
 {
   uint32_t    now    = canMicros();
@@ -745,25 +848,27 @@ void canCmdPeriodicUpdate(cmd_t *p_tx)
       continue;
     }
     any = true;
-    if ((int32_t)(now - p_slot->next_us) < 0)
-      continue;
-
-    // 못 넣으면 드라이버가 tx_drop 으로 센다. 송신 확인(RX2)이면 나간 수는 TX 레코드로 센다
-    if (canMsgWrite(can_ch, &p_slot->msg, 0) == true)
+    // 밀린 만큼 이어서 보낸다 (주기가 스레드 틱보다 짧아도 수가 맞게). 못 넣으면 드라이버가 tx_drop 으로 센다.
+    // 송신 확인(RX2)이면 나간 수는 TX 레코드로 센다
+    for (int k = 0; k < PERIODIC_BURST_MAX && (int32_t)(now - p_slot->next_us) >= 0; k++)
     {
+      p_slot->next_us += p_slot->period_us;
+      if (canMsgWrite(can_ch, &p_slot->msg, 0) != true)
+        break;
       p_slot->queued++;
       if (rx2 != true)
         p_slot->sent++;
+      if (p_slot->count != 0 && p_slot->queued >= p_slot->count)
+      {
+        p_slot->active = false;
+        p_slot->report = true;
+        report         = true;
+        break;
+      }
     }
-    p_slot->next_us += p_slot->period_us;
+    // 그래도 밀렸으면(FIFO 가 찼거나 한참 늦음) 몰아 보내지 않고 다음 주기부터
     if ((int32_t)(now - p_slot->next_us) >= 0)
       p_slot->next_us = now + p_slot->period_us;
-    if (p_slot->count != 0 && p_slot->queued >= p_slot->count)
-    {
-      p_slot->active = false;
-      p_slot->report = true;
-      report         = true;
-    }
   }
 
   if (report || (any && now_ms - periodic_stat_ms >= 1000))

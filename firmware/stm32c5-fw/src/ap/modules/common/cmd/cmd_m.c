@@ -7,6 +7,8 @@
 #include "common/cmd/process/cmd_dev.h"
 
 
+#define CMD_RX_PER_LOOP_MAX 32
+
 /*
  * cmd — CDC 1 으로 온 cmd 패킷을 받아 처리하는 스레드 (앱, 43)
  *
@@ -71,6 +73,8 @@ bool cmdModuleInit(void)
     cmdInit(&cmd_tx[i], &cmd_driver[i]);
     cmdOpen(&cmd_tx[i]);
   }
+  // 자기 스레드에서 보내는 모듈(CAN)은 CDC 1 드라이버에 자기 cmd_t 를 꽂는다
+  cmdDevAttach(&cmd_driver[CMD_CH_CDC]);
 
   if (threadCreate("cmd", cmdThread, NULL, _HW_DEF_THREAD_CMD_PRI, _HW_DEF_THREAD_CMD_STACK) != true)
     return false;
@@ -92,8 +96,12 @@ void cmdThread(void const *arg)
   {
     for (uint32_t i = 0; i < CMD_CH_MAX; i++)
     {
-      if (cmdReceivePacket(&cmd[i]) == true)
+      // 쌓인 패킷을 한 바퀴에 처리한다. 상한은 update(주기 송신 · 스트림)가 밀리지 않게
+      for (uint32_t n = 0; n < CMD_RX_PER_LOOP_MAX; n++)
       {
+        if (cmdReceivePacket(&cmd[i]) != true)
+          break;
+
         rx_cnt++;
         rx_last = cmd[i].packet.cmd;
         if (cmd[i].packet.err_code != OK)

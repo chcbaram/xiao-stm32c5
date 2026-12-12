@@ -50,6 +50,7 @@
 - **모듈 명령 (66b, 2026-12-13)**: 기능 모듈이 자기 명령을 받으려면 `dev_mod_t` 에 콜백 두 개를 걸어 `devAdd` 한다.
   - `bool (*process)(cmd_t *p_cmd)` — 장치 공통 명령이 아니면 `cmdDevProcess` 가 등록 순서대로 불러 본다. 맡는 명령이면 응답하고 true. 아무도 맡지 않으면 `cmdBootProcess` (없으면 `ERR_CMD_NO_CMD`).
   - `void (*update)(cmd_t *p_tx, bool is_connected)` — `cmdDevUpdate` 가 매 바퀴(1 ms) 부른다. 모듈이 먼저 보내는 패킷(EVENT · 데이터)은 받은 `p_tx` 로. CDC 1 이 끊기면 `is_connected` false.
+  - `void (*attach)(cmd_driver_t *p_driver)` — cmd 가 채널을 연 뒤 `cmdDevAttach` 로 한 번. 자기 스레드에서 보내는 모듈(CAN)이 같은 드라이버에 자기 `cmd_t` 를 꽂는다 ([66b-can-thread](66b-can-thread.md)).
   - 둘 다 cmd 스레드 문맥. 방향은 cmd → dev → (콜백) 모듈 — 모듈은 cmd 를, cmd 는 모듈을 이름으로 부르지 않는다. 기능 하나가 모듈 파일 하나에 다 있게 된다 (stm32g4-fdcan 의 `.cmd_process` 섹션 표와 같은 생각).
   - 첫 사용처는 CAN 모듈 `board/can/can_m.c` (0x0300 대역). `cmd/process/` 에는 cmd 를 다른 계층으로 옮기는 것(`cmd_dev` · `cmd_boot`)만 둔다.
 

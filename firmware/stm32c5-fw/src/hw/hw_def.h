@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R50"
+#define _DEF_FIRMWATRE_VERSION    "V261213R52"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_BOARD_MODEL          "XIAO-STM32C5"   // DEV_INFO.model (61 4절)
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
@@ -27,6 +27,8 @@
 #define _HW_DEF_THREAD_CMD_STACK        (1536)
 #define _HW_DEF_THREAD_IMU_PRI          osPriorityAboveNormal   // INT1 마다 깨어 바로 읽는다 (64, FIFO 면 약 10 ms 마다)
 #define _HW_DEF_THREAD_IMU_STACK        (1*1024)
+#define _HW_DEF_THREAD_CAN_PRI          osPriorityAboveNormal   // 받으면(수신 인터럽트) 또는 1 ms 마다 (README 14)
+#define _HW_DEF_THREAD_CAN_STACK        (1536)
 
 
 #define _USE_HW_RTOS
