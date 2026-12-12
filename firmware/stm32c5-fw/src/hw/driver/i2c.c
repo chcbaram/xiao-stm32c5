@@ -58,6 +58,7 @@ static bool     is_begin[I2C_MAX_CH];
 static uint32_t i2c_freq[I2C_MAX_CH];
 static uint32_t i2c_timing[I2C_MAX_CH];
 static uint32_t i2c_errcount[I2C_MAX_CH];
+static uint32_t i2c_timeout[I2C_MAX_CH];
 #ifdef _USE_HW_RTOS
 static SemaphoreHandle_t mutex_lock[I2C_MAX_CH];
 #endif
@@ -92,6 +93,7 @@ bool i2cInit(void)
     is_begin[i]     = false;
     i2c_freq[i]     = 0;
     i2c_errcount[i] = 0;
+    i2c_timeout[i]  = 10;
   }
 
 #if CLI_USE(HW_I2C)
@@ -270,6 +272,27 @@ bool i2cReadBytes(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_d
   return i2cCheckRet(ch, hal_ret);
 }
 
+bool i2cReadA16Bytes(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_data, uint32_t length, uint32_t timeout)
+{
+  hal_status_t hal_ret;
+
+
+  if (ch >= I2C_MAX_CH || !is_begin[ch])
+    return false;
+
+  lock(ch);
+  hal_ret = HAL_I2C_MASTER_MemRead(i2c_tbl[ch].p_hi2c,
+                                   (uint32_t)dev_addr << 1,
+                                   reg_addr,
+                                   HAL_I2C_MEM_ADDR_16BIT,
+                                   p_data,
+                                   length,
+                                   timeout);
+  unLock(ch);
+
+  return i2cCheckRet(ch, hal_ret);
+}
+
 bool i2cWriteByte(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t data, uint32_t timeout)
 {
   return i2cWriteBytes(ch, dev_addr, reg_addr, &data, 1, timeout);
@@ -296,11 +319,69 @@ bool i2cWriteBytes(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_
   return i2cCheckRet(ch, hal_ret);
 }
 
-uint32_t i2cGetErrCount(uint8_t ch)
+bool i2cWriteA16Bytes(uint8_t ch, uint16_t dev_addr, uint16_t reg_addr, uint8_t *p_data, uint32_t length, uint32_t timeout)
+{
+  hal_status_t hal_ret;
+
+
+  if (ch >= I2C_MAX_CH || !is_begin[ch])
+    return false;
+
+  lock(ch);
+  hal_ret = HAL_I2C_MASTER_MemWrite(i2c_tbl[ch].p_hi2c,
+                                    (uint32_t)dev_addr << 1,
+                                    reg_addr,
+                                    HAL_I2C_MEM_ADDR_16BIT,
+                                    p_data,
+                                    length,
+                                    timeout);
+  unLock(ch);
+
+  return i2cCheckRet(ch, hal_ret);
+}
+
+bool i2cReadData(uint8_t ch, uint16_t dev_addr, uint8_t *p_data, uint32_t length, uint32_t timeout)
+{
+  hal_status_t hal_ret;
+
+
+  if (ch >= I2C_MAX_CH || !is_begin[ch])
+    return false;
+
+  lock(ch);
+  hal_ret = HAL_I2C_MASTER_Receive(i2c_tbl[ch].p_hi2c, (uint32_t)dev_addr << 1, p_data, length, timeout);
+  unLock(ch);
+
+  return i2cCheckRet(ch, hal_ret);
+}
+
+bool i2cWriteData(uint8_t ch, uint16_t dev_addr, uint8_t *p_data, uint32_t length, uint32_t timeout)
+{
+  hal_status_t hal_ret;
+
+
+  if (ch >= I2C_MAX_CH || !is_begin[ch])
+    return false;
+
+  lock(ch);
+  hal_ret = HAL_I2C_MASTER_Transmit(i2c_tbl[ch].p_hi2c, (uint32_t)dev_addr << 1, p_data, length, timeout);
+  unLock(ch);
+
+  return i2cCheckRet(ch, hal_ret);
+}
+
+void i2cSetTimeout(uint8_t ch, uint32_t timeout)
+{
+  if (ch >= I2C_MAX_CH)
+    return;
+  i2c_timeout[ch] = timeout;
+}
+
+uint32_t i2cGetTimeout(uint8_t ch)
 {
   if (ch >= I2C_MAX_CH)
     return 0;
-  return i2c_errcount[ch];
+  return i2c_timeout[ch];
 }
 
 void i2cClearErrCount(uint8_t ch)
@@ -308,6 +389,13 @@ void i2cClearErrCount(uint8_t ch)
   if (ch >= I2C_MAX_CH)
     return;
   i2c_errcount[ch] = 0;
+}
+
+uint32_t i2cGetErrCount(uint8_t ch)
+{
+  if (ch >= I2C_MAX_CH)
+    return 0;
+  return i2c_errcount[ch];
 }
 
 bool i2cCheckRet(uint8_t ch, hal_status_t hal_ret)
@@ -520,11 +608,13 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
-  if (args->argc == 3 && args->isStr(0, "begin"))
+  if ((args->argc == 2 || args->argc == 3) && args->isStr(0, "begin"))
   {
+    uint32_t freq_khz = args->argc == 3 ? args->getData(2) : 400;
+
     ch = constrain(args->getData(1), 1, I2C_MAX_CH) - 1;
 
-    if (i2cBegin(ch, args->getData(2)))
+    if (i2cBegin(ch, freq_khz))
       cliPrintf("I2C CH%d Begin OK, TIMINGR 0x%08X\n", ch + 1, (int)i2c_timing[ch]);
     else
       cliPrintf("I2C CH%d Begin Fail\n", ch + 1);
@@ -576,14 +666,39 @@ void cliCmd(cli_args_t *args)
     ret = true;
   }
 
+  if (args->argc == 5 && args->isStr(0, "data"))
+  {
+    uint16_t dev_addr = args->getData(2);
+    uint8_t  reg_addr = args->getData(3);
+    uint32_t length   = constrain(args->getData(4), 1, 16);
+    uint8_t  buf_data[16];
+    uint8_t  buf_mem[16];
+    bool     ok;
+
+    ch = constrain(args->getData(1), 1, I2C_MAX_CH) - 1;
+
+    ok = i2cWriteData(ch, dev_addr, &reg_addr, 1, i2cGetTimeout(ch)) && i2cReadData(ch, dev_addr, buf_data, length, i2cGetTimeout(ch)) && i2cReadBytes(ch, dev_addr, reg_addr, buf_mem, length, i2cGetTimeout(ch));
+    if (ok)
+    {
+      for (uint32_t i = 0; i < length; i++)
+        cliPrintf("I2C CH%d - 0x%02X : data 0x%02X, mem 0x%02X %s\n", ch + 1, reg_addr + i, buf_data[i], buf_mem[i], buf_data[i] == buf_mem[i] ? "" : "DIFF");
+    }
+    else
+    {
+      cliPrintf("I2C CH%d - Fail\n", ch + 1);
+    }
+    ret = true;
+  }
+
   if (!ret)
   {
     cliPrintf("i2c info\n");
     cliPrintf("i2c scan     ch[1~%d]\n", I2C_MAX_CH);
-    cliPrintf("i2c begin    ch[1~%d] freq_khz\n", I2C_MAX_CH);
+    cliPrintf("i2c begin    ch[1~%d] [freq_khz]\n", I2C_MAX_CH);
     cliPrintf("i2c recovery ch[1~%d]\n", I2C_MAX_CH);
     cliPrintf("i2c read     ch dev_addr reg_addr length\n");
     cliPrintf("i2c write    ch dev_addr reg_addr data\n");
+    cliPrintf("i2c data     ch dev_addr reg_addr length\n");
   }
 }
 #endif

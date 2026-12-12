@@ -134,6 +134,8 @@ lsm6ds3tr info    # 칩 고유 설정 13 개
 - 고를 수 있는 값 목록 (Linux IIO `*_available`) — GUI 가 칩을 모르고 고르기 칸을 그린다.
 - 실제 표본 간격 (ArduPilot · Betaflight) — 833 Hz 설정에 실제 831 Hz. 스트림 · PC 필터는 `time_us` 로 잰 간격을 쓴다.
 
+> 2026-12-13 (V261213R46): `i2c.h` 를 예전 판(nu40dk-kit · NUCLEO-C5 · STM32 프로젝트들 공통)으로 되돌리고 빠졌던 A16 · Data · Timeout 함수를 넣었다. CLI `i2c begin ch` 는 400 kHz, `i2c data` 로 `i2cWriteData` + `i2cReadData` 확인 ([14](14-common-api-review.md)).
+
 ## 확인 필요
 
 - [ ] **FIFO** — 1.66 kHz 이상 스트림을 놓치지 않는지 (64)
