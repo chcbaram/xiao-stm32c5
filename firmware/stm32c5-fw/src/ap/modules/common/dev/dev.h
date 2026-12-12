@@ -1,0 +1,84 @@
+#ifndef DEV_H_
+#define DEV_H_
+
+
+#include "ap_def.h"
+
+
+/*
+ * dev — 장치 모듈 표. 보드가 GUI 에 자기를 설명하는 창구 (63, 61 4 · 5 · 9절)
+ *
+ *   기능 모듈이 init 에서 devAdd() 로 장치 모듈 설명을 등록한다. idx = 등록 순서.
+ *   cmd (process/cmd_dev.c) 가 DEV_INFO · MOD_LIST 를 받으면 여기서 읽는다.
+ *   dev 는 기능 모듈도 cmd 도 부르지 않는다 (63 3절).
+ */
+#define DEV_PROTO_VER       1
+#define DEV_MOD_MAX         16
+
+#define DEV_CMD_INFO        0x0100
+#define DEV_CMD_MOD_LIST    0x0101
+
+// DEV_INFO.flags
+#define DEV_FLAG_BOOTLOADER (1 << 0)
+#define DEV_FLAG_FW_UPDATE  (1 << 1)
+#define DEV_FLAG_STREAM     (1 << 2)
+#define DEV_FLAG_PARAM      (1 << 3)
+#define DEV_FLAG_FW_STAGE   (1 << 4)
+
+// dev_mod_t.flags
+#define DEV_MOD_HAS_STREAM  (1 << 0)
+#define DEV_MOD_HAS_PARAM   (1 << 1)
+#define DEV_MOD_HAS_EVENT   (1 << 2)
+#define DEV_MOD_HAS_CMD     (1 << 3)
+#define DEV_MOD_ENABLED     (1 << 4)
+
+#define DEV_NO_PIN          0xFF
+
+// 모듈 종류 (61 9절). GUI proto 의 dev::kind 와 같은 번호
+#define DEV_KIND_SYSTEM     0x0001
+#define DEV_KIND_LED        0x0002
+#define DEV_KIND_BUTTON     0x0003
+#define DEV_KIND_IMU        0x0010
+#define DEV_KIND_BATTERY    0x0011
+#define DEV_KIND_QSPI_FLASH 0x0012
+#define DEV_KIND_GPIO       0x0020
+#define DEV_KIND_ADC        0x0021
+#define DEV_KIND_PWM        0x0022
+#define DEV_KIND_I2C_BUS    0x0023
+#define DEV_KIND_CAN        0x0030
+#define DEV_KIND_GENERIC    0xFFFF
+
+#define DEV_MOD_NAME_LEN    16
+#define DEV_MOD_PIN_MAX     4
+
+typedef struct
+{
+  uint16_t kind;
+  uint8_t  inst;
+  uint8_t  ver;
+  uint8_t  flags;
+  char     name[DEV_MOD_NAME_LEN];
+  uint8_t  pins[DEV_MOD_PIN_MAX]; // XIAO D 번호, 없으면 DEV_NO_PIN
+} dev_mod_t;
+
+// DEV_INFO 응답 그대로 (61 4절, 88 B)
+typedef struct __attribute__((packed))
+{
+  uint16_t proto;
+  uint16_t flags;
+  uint8_t  uid[12];
+  char     model[32];
+  char     version[32];
+  uint8_t  mod_count;
+  uint8_t  stream_count;
+  uint16_t param_count;
+  uint32_t stream_bw;
+} dev_info_t;
+
+bool             devAdd(const dev_mod_t *p_mod); // 표가 차면 false
+void             devGetInfo(dev_info_t *p_info);
+uint8_t          devGetModCount(void);
+const dev_mod_t *devGetMod(uint8_t idx); // 없으면 NULL
+
+
+#endif

@@ -4,14 +4,15 @@
 #ifdef _USE_HW_CMD
 #include "common/cmd/driver/drv_uart.h"
 #include "common/cmd/process/cmd_boot.h"
+#include "common/cmd/process/cmd_dev.h"
 
 
 /*
  * cmd — CDC 1 으로 온 cmd 패킷을 받아 처리하는 스레드 (앱, 43)
  *
  * CDC 1 은 log 모듈의 LOG 패킷과 같이 쓴다. 받기는 여기서만, 보내기는 uartLock() 으로 나눈다.
- * 명령 처리는 process/cmd_boot.c 가 한다 (cmd → boot 한 방향).
- * usb(cdcInit) · log(logOpen) 뒤에 연다. 63 에서 DEV_INFO 등 장치 공통 명령이 더해진다.
+ * 명령 처리는 process/ 가 한다: 장치 공통(0x01xx)은 cmd_dev (cmd → dev, 63), 나머지는 cmd_boot (cmd → boot).
+ * usb(cdcInit) · log(logOpen) 뒤에 연다.
  * 부트로더의 cmd 모듈과 같고, update 대신 스레드로 돈다.
  */
 
@@ -89,10 +90,11 @@ void cmdThread(void const *arg)
         if (cmd[i].packet.err_code != OK)
           rx_err_cnt++;
 
-        cmdBootProcess(&cmd[i]);
+        if (cmdDevProcess(&cmd[i]) != true)
+          cmdBootProcess(&cmd[i]);
       }
     }
-    delay(1);         // CDC 받기는 폴링 (cmd 응답은 1 ms 늦어도 된다)
+    delay(1); // CDC 받기는 폴링 (cmd 응답은 1 ms 늦어도 된다)
   }
 }
 

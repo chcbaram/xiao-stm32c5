@@ -32,5 +32,13 @@
 
 #define ERR_CMD_AUDIO_RATE            0x0030
 
+// 장치 공통 명령 (61 10절)
+#define ERR_MOD_INDEX                 0x0050
+#define ERR_PARAM_ID                  0x0051
+#define ERR_PARAM_RANGE               0x0052
+#define ERR_PARAM_RO                  0x0053
+#define ERR_STREAM_ID                 0x0054
+#define ERR_STREAM_BW                 0x0055
+
 
 #endif 
