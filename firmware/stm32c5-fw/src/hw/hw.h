@@ -12,6 +12,7 @@ extern "C" {
 #include "button.h"
 #include "reset.h"
 #include "fault.h"
+#include "flash.h"
 #include "swtimer.h"
 #include "osal/thread.h"
 #include "uart.h"

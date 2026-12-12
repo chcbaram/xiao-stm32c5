@@ -7,7 +7,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R10"
+#define _DEF_FIRMWATRE_VERSION    "V261212R12"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 
 
@@ -48,6 +48,10 @@
 #define      HW_RESET_BKP_COUNT     31    // 전원 인가 뒤 부팅 횟수
 
 #define _USE_HW_FAULT
+
+//-- 내장 플래시 (25)
+//
+#define _USE_HW_FLASH
 
 //-- 버튼 · swtimer (23)
 //
@@ -105,6 +109,7 @@ typedef enum
 #define _USE_CLI_HW_BUTTON          1
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_FAULT           1
+#define _USE_CLI_HW_FLASH           1
 
 
 #endif

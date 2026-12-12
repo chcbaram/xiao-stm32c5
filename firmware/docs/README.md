@@ -9,12 +9,12 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | 보드 | XIAO STM32C5 (회로도 v1.0) · MCU `STM32C5A3CGU6` (UFQFPN48) · USB-C 는 MCU 의 USB FS(PA11/PA12)에 바로 붙어 있다 |
 | 디버거 | 없음. SWD 는 테스트 패드(TP1 SWCLK · TP11 SWDIO)로만 나와 있다 ([01](01-board.md)) |
 | 부팅 | ROM → **TinyUF2** `0x0800_0000` (32 KB, 공장 기록) → 앱 자리 `0x0800_8000`. 이 자리에 우리 부트로더를 둔다 ([03](03-boot-chain.md)) |
-| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault`)로 본다 |
+| 펌웨어 | `stm32c5-fw` — `0x0800_8000` 에 UF2 로 올린다. LED (20), HSE · LSE (21), FreeRTOS (26), **USB 컴포짓 CDC × 2 — CDC 0 CLI · CDC 1 로그** (22), 버튼 · swtimer (23), **리셋 원인 · 폴트 기록** (24), **내장 플래시** (25, 2026-12-12). 이제 디버거 대신 CLI(`hwinfo` · `handoff` · `clock` · `thread` · `module` · `usb` · `log` · `md` · `ram` · `swtimer` · `button` · `reset` · `fault` · `flash`)로 본다 |
 | 확인한 것 | 공장 앱은 `XIAO STM32C5`(VID `0x2886`, PID `0x00C5`)로 잡혔다. 우리 펌웨어는 `CAFE:40C5`(개발용), `/dev/cu.usbmodem1412301`(CLI) · `…3`(DATA). CK48 = HSE 로 USB 가 붙는다. CDC 1 처리량 935 KB/s. **TinyUF2 는 RAM 맨 앞(`.data` · `.bss`)과 맨 끝 4 B 를 쓴다** → NO_INIT 을 `0x2003_E000` 으로 옮겨 리셋을 넘는 것을 확인. TinyUF2 는 RSR 을 지우고, 백업 레지스터는 쓰지 않는다 (22 · 24, 2026-12-12) |
 
 ### 다음 작업
 
-1. **25 내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, **TinyUF2 영역(`0x0800_0000` ~ `0x0800_7FFF`) 거부**, 같은 뱅크에서 실행하며 쓰는 시간 실측
+1. **30 QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측 (업데이트 46 의 전제)
 2. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제
@@ -27,7 +27,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | ROM USB DFU 로 들어가지는지 | BOOT 버튼 + 리셋이 유일한 최후 복구 길이다. 옵션 바이트(nSWBOOT0)에 따라 핀을 안 볼 수도 있다 | 45 (일찍 확인해도 된다) |
 | 부트로더 크기 | TinyUSB(CDC 두 채널) · QSPI · 플래시 · cmd 가 64 KB 에 드는지 | 41 · 46 |
 | 워치독과 TinyUF2 | IWDG 는 리셋으로 꺼지지 않는다. TinyUF2 가 갱신하지 않으면 UF2 복구가 막힌다 | 47 |
-| 같은 뱅크에서 실행하며 플래시 쓰기 | 부트로더(뱅크 1)가 뱅크 1 의 앱 페이지를 지우는 동안 CPU 가 멈춘다. USB 가 견디는지 잰다 | 25 · 43 |
+| 같은 뱅크에서 실행하며 플래시 쓰기 | **25 에서 잼**: 뱅크 1 페이지 지우기 동안 인터럽트가 2.1 ms 멈춘다(뱅크 2 는 안 멈춤). 부트로더가 USB 로 받으며 지울 때 견디는지는 43 | 43 |
 
 ## 문서 번호 규칙
 
@@ -70,9 +70,9 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 | [22](22-usb-cli-log.md) | **USB 컴포짓 CDC × 2 · CLI · 로그** — TinyUSB 0.21 (stm32_fsdev). **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**, 일련번호 = 칩 UID. usb · log · cli 스레드, 확인용 CLI(`hw_info.c`), `tools/cdc_log.py`. `handoff` 읽기, **TinyUF2 RAM 사용 측정**, 처리량 935 KB/s. 모듈 파일 이름 `_task` → `_thread` | ✅ 2026-12-12 |
 | [23](23-button-swtimer.md) | **버튼 · swtimer** — BOOT 버튼(PH2, 누르면 High)을 사용자 버튼으로, 1 ms swtimer(FreeRTOS 틱 훅). CLI `button` · `swtimer` | ✅ 2026-12-12 |
 | [24](24-reset-fault.md) | **reset · 폴트 기록** — NO_INIT 을 RAM 위(`0x2003_E000`)로, 리셋 원인은 TAMP 백업 레지스터(POWER · PIN · SOFT · FAULT), HardFault · `rtosFatal` 기록 → 다음 부팅에 출력, CLI `reset` · `fault`. TinyUF2 더블탭 표시 위치(`0x2003_FFFC`) 발견 | ✅ 2026-12-12 |
-| 25 | **내장 플래시** — 8 KB 페이지 지우기 · 16 B 쓰기, TinyUF2 영역 거부, 같은 뱅크 실행 중 쓰기 시간 실측 | 다음 |
+| [25](25-flash.md) | **내장 플래시** — NUCLEO 드라이버 + **TinyUF2 · 돌고 있는 이미지 거부(페이지 · 16 B 마다 다시 검사)**, `flash allow` 로 검사만. 지우기 2.2 ms · 8 KB 쓰기 12.5 ms, 같은 뱅크 지우기 때 인터럽트 2.1 ms 멈춤 | ✅ 2026-12-12 |
 | [26](26-freertos.md) | **FreeRTOS** — NUCLEO 와 같은 구성(V10.3.1, CMSIS-RTOS v2, `ARM_CM33_NTZ`, heap_4 64 KB, SysTick 공유). `main` 스레드에서 `hwInit → apInit → apMain`, `thread` 모듈, 치명 오류는 LED 10 Hz. **앱에만**. 두 스레드 신호로 LED 확인 | ✅ 2026-12-12 |
-| 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 예정 |
+| 30 | **QSPI NOR 16 MB** — XSPI1, PY25Q128HA. 지우기 · 쓰기 · 읽기 시간 실측. **업데이트(46)의 전제라 앞으로 당겼다** | 다음 |
 | [40](40-boot-architecture.md) | **부트 구조 (설계)** — 파티션(내장 · 외부), TAG, **상태 기록**, 머무는 조건, 점프 절차, 외부 플래시 업데이트 · 되돌리기 | 설계 |
 | 41 | **부트로더 골격** — `stm32c5-boot` 를 `0x0800_8000` 에 UF2 로 설치 (VSCode `down-uf2` 태스크). LED · USB CDC · CLI | 예정 |
 | 42 | **TAG 검증과 앱 점프** — 앱을 `0x0801_A000` 으로 옮김, `mkfwtag.py`, `firm_tag_t` · `firm_ver_t` | 예정 |
