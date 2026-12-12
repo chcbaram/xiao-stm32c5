@@ -20,6 +20,7 @@
 
 - 가져온 범위: 커널 `.c`(croutine 제외) · `include` · CM33 NTZ 포트 · heap_4 · CMSIS_RTOS_V2. 다른 힙 · CMSIS-RTOS v1 은 뺐다 (`src/lib/SOURCES.md`).
 - `main` → `bspInit` → `osKernelInitialize` → **`main` 스레드**(2 KB)에서 `hwInit → apInit → apMain`. NUCLEO 와 같다.
+- **`ap/modules`**: 기능 묶음마다 폴더 하나, `MODULE_DEF` 로 자기 등록, 스레드는 `init` 에서 `threadCreate`. 확인용 `beat` 스레드도 `modules/test/beat/beat.c` 로 두었다. 이름 규칙은 [12](12-project-skeleton.md) 2절.
 - `thread` 모듈(`hw/osal/thread.c`): 모듈이 `apInit` 에서 `threadCreate` 로 등록만 하고, `apMain` 첫머리의 `threadBegin` 이 한꺼번에 만든다. CLI `thread info` · `thread task` 는 22 에서 CLI 가 생기면 붙는다(코드는 `_USE_HW_CLI` 로 막아 두었다).
 - `delay()` 는 스케줄러가 돌면 `osDelay`, 아니면 `HAL_Delay`.
 - `logPrintf` 는 22 의 log 모듈이 생길 때까지 **아무것도 하지 않는 약한 함수**다 (`bsp.c`).
@@ -35,7 +36,7 @@
 | 아주 빠르게(약 10 Hz) 계속 | RTOS 치명 오류 (`rtosFatal`) |
 | 50 ms 두 번 + 500 ms 쉼 되풀이 | `main` 스레드를 만들지 못했다 |
 
-결과: **빠르게 3 번 → 긴 점멸 1 번 → 1 초 주기**가 계속된다. 사용자가 눈으로 확인 (2026-12-12).
+결과: **빠르게 3 번 → 긴 점멸 1 번 → 1 초 주기**가 계속된다. 사용자가 눈으로 확인 (2026-12-12). `ap/modules` 구조로 옮긴 뒤에도 같은 무늬를 다시 확인했다.
 
 ## 3. 막혔던 지점
 

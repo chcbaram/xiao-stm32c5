@@ -5,4 +5,10 @@
 #include "hw.h"
 
 
+// 공통으로 필요한 모듈
+//
+#include "module.h"
+#include "test/beat/beat.h"
+
+
 #endif

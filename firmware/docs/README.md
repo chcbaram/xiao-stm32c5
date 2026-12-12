@@ -14,7 +14,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz, 플래시 1 MB, SRAM 
 
 ### 다음 작업
 
-1. **22 USB 컴포짓 CDC 두 채널 (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
+1. **22 USB 컴포짓 CDC 두 채널** (CDC 0 CLI · CDC 1 로그 · 데이터). 22 에서 20 의 `handoff` 기록과 RAM 무늬 시험을 읽는다. 여기까지 오면 디버거 대신 쓸 창이 생긴다
 3. 이후는 아래 로드맵 순서대로
 
 ### 미해결 과제

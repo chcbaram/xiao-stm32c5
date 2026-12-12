@@ -3,18 +3,16 @@
 
 static void ledBlinkCount(uint32_t count, uint32_t on_ms, uint32_t off_ms);
 static uint32_t clockCode(void);
-static void beatThread(void const *arg);
-
-static osSemaphoreId_t beat_sem;
 
 
 
 
 void apInit(void)
 {
-  // 모듈은 여기서 threadCreate 로 스레드를 등록한다 (만드는 것은 apMain 의 threadBegin)
-  beat_sem = osSemaphoreNew(1, 0, NULL);
-  threadCreate("beat", beatThread, NULL, osPriorityAboveNormal, 512);
+  // 각 모듈의 init() 이 우선순위 순서로 돈다 (MODULE_DEF 로 자기 등록).
+  // 스레드가 필요한 모듈은 init 에서 threadCreate 로 등록하고, 여기서 한꺼번에 만든다.
+  moduleInit();
+  threadBegin();
 }
 
 /*
@@ -29,8 +27,6 @@ void apInit(void)
  */
 void apMain(void)
 {
-  threadBegin();
-
   ledBlinkCount(3, 100, 100);
 
   // LSE 는 처음 켤 때 1~2 초 걸린다. 최대 3 초 기다린다
@@ -44,11 +40,11 @@ void apMain(void)
   ledBlinkCount(clockCode(), 600, 400);
   delay(1000);
 
-  osSemaphoreAcquire(beat_sem, 0);   // 앞에서 쌓인 신호는 버린다
+  beatWait(0);   // 앞에서 쌓인 신호는 버린다
   while (1)
   {
-    // beat 스레드가 신호를 주지 않으면 LED 는 멈춘다
-    if (osSemaphoreAcquire(beat_sem, 2000) == osOK)
+    // beat 모듈(스레드)이 신호를 주지 않으면 LED 는 멈춘다
+    if (beatWait(2000))
     {
       ledToggle(_DEF_LED1);
     }
@@ -56,19 +52,7 @@ void apMain(void)
     {
       ledBlinkCount(5, 50, 50);   // 신호가 2 초 넘게 안 왔다
     }
-  }
-}
-
-static void beatThread(void const *arg)
-{
-  (void)arg;
-
-  uint32_t next = osKernelGetTickCount();
-  while (1)
-  {
-    next += 500;
-    osDelayUntil(next);
-    osSemaphoreRelease(beat_sem);
+    moduleUpdate();
   }
 }
 

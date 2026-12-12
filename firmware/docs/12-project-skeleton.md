@@ -62,6 +62,21 @@ NUCLEO 와 같다.
 
 `ap` 에서 `stm32c5xx_hal_*.h` 를 include 하지 않는다.
 
+### `ap/modules` — 기능 묶음 (스레드 단위)
+
+stm32h7-gfx · NUCLEO-C5A3ZG 와 같은 방식이다. 묶음 하나가 폴더 하나이고, 파일 안에서 `MODULE_DEF` 로 자기를 등록한다(`.module` 섹션). `init` 은 우선순위 순서로 한 번 돈다. 스레드가 필요한 묶음은 `init` 에서 `threadCreate` 로 등록한다. `apInit` 은 `moduleInit()` 다음 `threadBegin()` 으로 한꺼번에 만든다. 가벼운 일은 `update` 로 두고 `apMain` 의 `moduleUpdate()` 가 부른다.
+
+**파일 이름** — 내 git 프로젝트 98 개의 `ap/modules` 를 세어 다수 규칙을 따른다 (2026-12-12 정함).
+
+| 규칙 | 예 | 근거 (프로젝트 수) |
+|---|---|---|
+| 기본: 폴더 이름 = 파일 이름 | `imu/imu.c`, `boot/boot.c`, `system/system.c`, `test/beat/beat.c` | `boot/boot.c` 16, `system/system.c` 15, `power/power.c` … |
+| 같은 이름의 hw 드라이버를 감싸는 스레드는 `_task` | `common/usb/usb_task.c` (hw `usb.c`), `cmd/cmd_task.c` (hw `cmd.c`), `can/can_task.c` (hw `can.c`) | `cmd/cmd_task.c` 15, `common/usb/usb_task.c` 3 |
+| CLI | `common/cli/cli.c` | `cli.c` 36 · `cli_mgr.c` 18 · `cli_thread.c` 4 |
+| cmd 하위 | `cmd/process/cmd_boot.c` · `cmd_dev.c`, `cmd/driver/drv_usb.c` | `cmd_boot.c` 14, `drv_usb.c` 6 |
+
+이 저장소에 생길 묶음: `common/cli/cli.c` · `common/usb/usb_task.c` (22), `cmd/cmd_task.c` + `process/` · `driver/` (63), `imu/imu.c` (64), `can/can_task.c` (32), `boot/boot.c` (부트로더 41).
+
 ## 3. 빌드 타깃
 
 ```bash
