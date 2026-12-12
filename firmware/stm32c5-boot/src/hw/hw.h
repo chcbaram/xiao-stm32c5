@@ -20,6 +20,7 @@ extern "C" {
 #include "cdc.h"
 #include "hw_info.h"
 #include "qbuffer.h"
+#include "cmd.h"
 
 
 bool hwInit(void);

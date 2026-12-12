@@ -3,6 +3,9 @@
 #include "util_core.h"
 
 
+#ifdef _USE_HW_CMD
+
+
 /*
  * 앱의 부트 · 업데이트 cmd (43) — 번호와 응답은 부트로더와 같다 (common/hw/include/boot_cmd.h).
  *
@@ -330,3 +333,5 @@ uint8_t cmdBootImgType(firm_tag_t *p_tag)
     return CMD_BOOT_IMG_VER;
   return CMD_BOOT_IMG_TAG;
 }
+
+#endif

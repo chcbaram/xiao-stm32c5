@@ -141,6 +141,8 @@ bool bootJumpFirm(void)
   if (is_stay)
     resetMarkReason(RESET_BIT_JUMP);
 
+  // 앱이 USB 를 처음부터 연다. 열린 채 넘기지 않는다 (40 7절). 켜기 전(바로 점프)이면 블록 리셋만 한다
+  usbDeInit();
   bspJumpToApp(ver.firm_addr);
   return false;
 }
@@ -386,8 +388,7 @@ void cliCmd(cli_args_t *args)
   {
     cliPrintf("jump...\n");
     delay(50);              // 위 글자가 PC 로 나가게
-    usbDeInit();            // 앱이 USB 를 처음부터 연다. 열린 채 넘기지 않는다 (40 7절)
-    bootJumpFirm();         // 성공하면 돌아오지 않는다
+    bootJumpFirm();         // 성공하면 돌아오지 않는다 (USB 는 bootJumpFirm 이 닫는다)
     cliPrintf("jump failed\n");
     ret = true;
   }

@@ -2,7 +2,6 @@
 
 
 #ifdef _USE_HW_CMD
-#include "cmd.h"
 #include "cmd/driver/drv_uart.h"
 #include "cmd/process/cmd_boot.h"
 
@@ -25,14 +24,17 @@ static void cmdModuleUpdate(void const *arg);
 MODULE_DEF(cmd)
 {
   .name     = "cmd",
-  .priority = MODULE_PRI_3,
+  .priority = MODULE_PRI_LOWEST,
   .init     = cmdModuleInit,
   .update   = cmdModuleUpdate,
 };
 
 
-static cmd_t        cmd;
-static cmd_driver_t cmd_driver;
+// 채널마다 cmd_t 와 cmd_driver_t 를 하나씩 둔다 (FRDM 과 같다). 지금은 CDC 1 하나, 63 에서 UART 가 더해진다
+#define CMD_DRIVER_MAX_CH   1
+
+static cmd_t        cmd[CMD_DRIVER_MAX_CH];
+static cmd_driver_t cmd_driver[CMD_DRIVER_MAX_CH];
 
 static uint32_t rx_cnt     = 0;     // 받은 패킷
 static uint32_t rx_err_cnt = 0;     // 체크섬 · 길이 오류
@@ -43,9 +45,13 @@ static uint16_t rx_last    = 0xFFFF;
 
 bool cmdModuleInit(void)
 {
-  drvUartInit(&cmd_driver, HW_CMD_UART_CH, 115200);
-  cmdInit(&cmd, &cmd_driver);
-  cmdOpen(&cmd);
+  drvUartInit(&cmd_driver[0], HW_CMD_UART_CH, 115200);
+
+  for (uint32_t i = 0; i < CMD_DRIVER_MAX_CH; i++)
+  {
+    cmdInit(&cmd[i], &cmd_driver[i]);
+    cmdOpen(&cmd[i]);
+  }
 
 #if CLI_USE(HW_CMD)
   cliAdd("cmd", cliCmd);
@@ -57,16 +63,18 @@ void cmdModuleUpdate(void const *arg)
 {
   (void)arg;
 
-  if (cmdReceivePacket(&cmd) != true)
-    return;
+  for (uint32_t i = 0; i < CMD_DRIVER_MAX_CH; i++)
+  {
+    if (cmdReceivePacket(&cmd[i]) == true)
+    {
+      rx_cnt++;
+      rx_last = cmd[i].packet.cmd;
+      if (cmd[i].packet.err_code != OK)
+        rx_err_cnt++;
 
-  rx_cnt++;
-  rx_last = cmd.packet.cmd;
-
-  if (cmd.packet.err_code != OK)
-    rx_err_cnt++;
-
-  cmdBootProcess(&cmd);
+      cmdBootProcess(&cmd[i]);
+    }
+  }
 }
 
 

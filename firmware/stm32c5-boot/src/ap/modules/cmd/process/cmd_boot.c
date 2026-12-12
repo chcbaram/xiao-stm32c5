@@ -1,8 +1,10 @@
 #include "cmd/process/cmd_boot.h"
 #include "boot/boot.h"
 #include "boot_cmd.h"
-#include "usb/usb.h"
 #include "util_core.h"
+
+
+#ifdef _USE_HW_CMD
 
 
 /*
@@ -353,8 +355,7 @@ void cmdBootFwJump(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, NULL, 0);
   logPrintf("[  ] cmd : jump\n");
   delay(50);              // 응답이 PC 로 나갈 시간
-  usbDeInit();            // 앱이 USB 를 처음부터 연다 (42)
-  bootJumpFirm();
+  bootJumpFirm();         // USB 는 bootJumpFirm 이 닫는다
 }
 
 void cmdBootReset(cmd_t *p_cmd)
@@ -363,3 +364,5 @@ void cmdBootReset(cmd_t *p_cmd)
   delay(50);
   resetToReset();
 }
+
+#endif

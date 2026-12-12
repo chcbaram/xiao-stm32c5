@@ -1,6 +1,9 @@
 #include "cmd/driver/drv_uart.h"
 
 
+#ifdef _USE_HW_CMD
+
+
 /*
  * cmd 전송 계층 — uart 채널 (43)
  *
@@ -8,6 +11,13 @@
  * 한 채널을 다른 곳(CDC 1 은 log)도 쓸 수 있으니 패킷을 쓰는 동안 uartLock(ch) 을 잡는다.
  * FRDM-IMXRT1186 drv_uart.c 를 가져왔다 (보율 바꾸기 · RX 필터는 뺐다).
  */
+
+
+typedef struct
+{
+  uint8_t  ch;
+  uint32_t baud;
+} drv_uart_args_t;
 
 
 static bool     drvUartOpen(void *args);
@@ -22,8 +32,11 @@ static uint32_t drvUartWrite(void *args, uint8_t *p_data, uint32_t length);
 
 bool drvUartInit(cmd_driver_t *p_driver, uint8_t ch, uint32_t baud)
 {
-  p_driver->args[0]   = ch;
-  p_driver->args[1]   = baud;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)p_driver->args;
+
+
+  p_args->ch   = ch;
+  p_args->baud = baud;
 
   p_driver->open      = drvUartOpen;
   p_driver->close     = drvUartClose;
@@ -36,10 +49,10 @@ bool drvUartInit(cmd_driver_t *p_driver, uint8_t ch, uint32_t baud)
 
 bool drvUartOpen(void *args)
 {
-  uint32_t *p_args = (uint32_t *)args;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)args;
 
   // log 가 같은 채널을 이미 열었다. 다시 열어도 CDC 채널은 그대로다
-  return uartOpen((uint8_t)p_args[0], p_args[1]);
+  return uartOpen(p_args->ch, p_args->baud);
 }
 
 bool drvUartClose(void *args)
@@ -50,32 +63,34 @@ bool drvUartClose(void *args)
 
 uint32_t drvUartAvailable(void *args)
 {
-  uint32_t *p_args = (uint32_t *)args;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)args;
 
-  return uartAvailable((uint8_t)p_args[0]);
+  return uartAvailable(p_args->ch);
 }
 
 bool drvUartFlush(void *args)
 {
-  uint32_t *p_args = (uint32_t *)args;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)args;
 
-  return uartFlush((uint8_t)p_args[0]);
+  return uartFlush(p_args->ch);
 }
 
 uint8_t drvUartRead(void *args)
 {
-  uint32_t *p_args = (uint32_t *)args;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)args;
 
-  return uartRead((uint8_t)p_args[0]);
+  return uartRead(p_args->ch);
 }
 
 uint32_t drvUartWrite(void *args, uint8_t *p_data, uint32_t length)
 {
-  uint32_t *p_args = (uint32_t *)args;
+  drv_uart_args_t *p_args = (drv_uart_args_t *)args;
   uint32_t  ret;
 
-  uartLock((uint8_t)p_args[0]);
-  ret = uartWrite((uint8_t)p_args[0], p_data, length);
-  uartUnLock((uint8_t)p_args[0]);
+  uartLock(p_args->ch);
+  ret = uartWrite(p_args->ch, p_data, length);
+  uartUnLock(p_args->ch);
   return ret;
 }
+
+#endif
