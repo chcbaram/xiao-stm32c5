@@ -38,9 +38,10 @@
 
 | 규칙 | 예 |
 |---|---|
-| 묶음 하나 = 폴더 하나, **폴더 이름 = 파일 이름** | `common/log/log.c` · `common/cli/cli.c` · `boot/boot.c` · `cmd/cmd.c` |
+| 묶음 하나 = 폴더 하나, **폴더 이름 = 파일 이름** | `common/log/log.c` · `common/cli/cli.c` · `boot/boot.c` · `common/cmd/cmd.c` |
 | 스레드인지 update 인지는 파일 이름에 넣지 않는다 | `log_thread.c` ✗ · `log_update.c` ✗ |
-| 큰 묶음의 하위 파일은 역할 접두어 | `cmd/process/cmd_boot.c` · `cmd/driver/drv_usb.c` |
+| 큰 묶음의 하위 파일은 역할 접두어 | `common/cmd/process/cmd_boot.c` · `common/cmd/driver/drv_uart.c` |
+| **hw 드라이버와 같은 이름의 모듈은 `common/` 에** — 드라이버를 앱 · 부트로더에서 돌리는 기반 모듈. 그 밖의 기능 모듈은 `ap/modules` 바로 아래 (사용자 결정, 2026-12-13, FRDM 앱 `99ca188` 과 같다) | `common/cli` · `common/log` · `common/usb` · `common/cmd` ↔ `boot` · `imu` |
 | 모듈 이름은 `ap/modules` 전체에서 하나뿐 | `ap/modules/event` 와 `ap/modules/common/event` 를 같이 두지 않는다 |
 
 파일 안 배치: static 프로토타입 → `MODULE_DEF` → **`ModuleInit` · `ModuleUpdate` · `Thread`** (static 이어도 공개 함수보다 먼저 — 모듈이 어떻게 시작해 도는지 먼저 보이게, 사용자 요청 2026-12-12) → 공개 함수 → static 내부 함수 → CLI.

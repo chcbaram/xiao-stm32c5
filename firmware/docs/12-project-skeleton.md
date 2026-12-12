@@ -65,7 +65,7 @@ NUCLEO 와 같다.
 
 stm32h7-gfx · NUCLEO-C5A3ZG 와 같은 방식이다. 묶음 하나가 폴더 하나이고, 파일 안에서 `MODULE_DEF` 로 자기를 등록한다(`.module` 섹션). `init` 은 우선순위 순서로 한 번 돈다. 스레드가 필요한 묶음은 `init` 에서 `threadCreate` 로 등록한다. `apInit` 은 `moduleInit()` 다음 `threadBegin()` 으로 한꺼번에 만든다. 가벼운 일은 `update` 로 두고 `apMain` 의 `moduleUpdate()` 가 부른다.
 
-이 저장소에 생길 묶음: `common/cli/cli.c` · `common/usb/usb.c` · `common/log/log.c` (22), `cmd/cmd.c` + `process/` · `driver/` (63), `imu/imu.c` (64), `can/can.c` (32), `boot/boot.c` (부트로더 42).
+이 저장소에 생길 묶음: `common/cli/cli.c` · `common/usb/usb.c` · `common/log/log.c` (22), `common/cmd/cmd.c` + `process/` · `driver/` (43), `imu/imu.c` (64), `can/can.c` (32), `boot/boot.c` (부트로더 42).
 
 **이름 · 배치 · include 규칙은 [13](13-coding-rules.md) 에 모았다** (파일 = 폴더 이름, `xxxModuleInit` · `xxxModuleUpdate` · `xxxThread`, 공개 헤더 `boot/boot.h`, 함수 포인터 구조체를 쓰는 조건).
 

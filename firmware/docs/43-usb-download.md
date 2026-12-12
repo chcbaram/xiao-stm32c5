@@ -36,9 +36,9 @@ PC (download.py)                      앱 V…R18                    부트로�
 |---|---|---|
 | 공통(두 프로젝트에 같은 파일) | `common/hw/include/cmd.h` · `common/hw/src/cmd.c` | 패킷 받기 상태 기계 · 보내기 (FRDM, 보율 함수 뺌) |
 | | `common/hw/include/boot_cmd.h` | 명령 번호 · `boot_info_t`(124 B) · `boot_version_t`(76 B) |
-| 부트로더 | `ap/modules/cmd/cmd.c` | 모듈 `cmd` (PRI_3, update). 패킷 받기 → `cmdBootProcess`. CLI `cmd info` |
-| | `ap/modules/cmd/process/cmd_boot.c` | 위 흐름. `cmd` → `boot` 한 방향 (`bootVerifyFirm` · `bootGetTag` · `bootJumpFirm`) |
-| | `ap/modules/cmd/driver/drv_uart.c` | 전송 계층 `cmd_driver_t` — uart 가상 채널 1(= CDC 1) |
+| 부트로더 | `ap/modules/common/cmd/cmd.c` | 모듈 `cmd` (PRI_3, update). 패킷 받기 → `cmdBootProcess`. CLI `cmd info` |
+| | `ap/modules/common/cmd/process/cmd_boot.c` | 위 흐름. `cmd` → `boot` 한 방향 (`bootVerifyFirm` · `bootGetTag` · `bootJumpFirm`) |
+| | `ap/modules/common/cmd/driver/drv_uart.c` | 전송 계층 `cmd_driver_t` — uart 가상 채널 1(= CDC 1) |
 | 앱 | 위와 같은 구성, `cmd` 는 스레드 (`cmdThread`, 1 ms 폴링, 스택 1536) | `INFO` · `VERSION` · `FW_UPDATE` · `RESET`. 그 밖은 `ERR_CMD_NO_CMD` (63 · 46 에서 더한다) |
 | PC | `tools/cmdproto.py` · `tools/download.py` | 패킷을 하나씩 풀어 LOG 는 건너뛰고(`-v` 면 찍고) RESP 만 기다린다 |
 | 빌드 | `cmake --build build --target flash-cdc` · VSCode `down-cdc` | 빌드 → `download.py build/stm32c5-fw.bin` |

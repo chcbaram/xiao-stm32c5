@@ -2,8 +2,8 @@
 
 
 #ifdef _USE_HW_CMD
-#include "cmd/driver/drv_uart.h"
-#include "cmd/process/cmd_boot.h"
+#include "common/cmd/driver/drv_uart.h"
+#include "common/cmd/process/cmd_boot.h"
 
 
 /*

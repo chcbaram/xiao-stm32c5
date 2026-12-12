@@ -1,4 +1,4 @@
-#include "cmd/process/cmd_boot.h"
+#include "common/cmd/process/cmd_boot.h"
 #include "boot/boot.h"
 #include "boot_cmd.h"
 #include "util_core.h"
@@ -31,13 +31,13 @@
 
 static void cmdBootInfo(cmd_t *p_cmd);
 static void cmdBootVersion(cmd_t *p_cmd);
-static void cmdBootFwBegin(cmd_t *p_cmd);
-static void cmdBootFwErase(cmd_t *p_cmd);
-static void cmdBootFwWrite(cmd_t *p_cmd);
-static void cmdBootFwRead(cmd_t *p_cmd);
-static void cmdBootFwEnd(cmd_t *p_cmd);
-static void cmdBootFwVerify(cmd_t *p_cmd);
-static void cmdBootFwJump(cmd_t *p_cmd);
+static void cmdBootFirmBegin(cmd_t *p_cmd);
+static void cmdBootFirmErase(cmd_t *p_cmd);
+static void cmdBootFirmWrite(cmd_t *p_cmd);
+static void cmdBootFirmRead(cmd_t *p_cmd);
+static void cmdBootFirmEnd(cmd_t *p_cmd);
+static void cmdBootFirmVerify(cmd_t *p_cmd);
+static void cmdBootFirmJump(cmd_t *p_cmd);
 static void cmdBootReset(cmd_t *p_cmd);
 
 //-- FW_BEGIN ~ FW_END 사이의 전송 상태
@@ -72,32 +72,32 @@ bool cmdBootProcess(cmd_t *p_cmd)
       break;
 
     case BOOT_CMD_FW_BEGIN:
-      cmdBootFwBegin(p_cmd);
+      cmdBootFirmBegin(p_cmd);
       break;
 
     case BOOT_CMD_FW_ERASE:
-      cmdBootFwErase(p_cmd);
+      cmdBootFirmErase(p_cmd);
       break;
 
     case BOOT_CMD_FW_WRITE:
-      cmdBootFwWrite(p_cmd);
+      cmdBootFirmWrite(p_cmd);
       break;
 
     case BOOT_CMD_FW_READ:
-      cmdBootFwRead(p_cmd);
+      cmdBootFirmRead(p_cmd);
       break;
 
     case BOOT_CMD_FW_END:
-      cmdBootFwEnd(p_cmd);
+      cmdBootFirmEnd(p_cmd);
       break;
 
     case BOOT_CMD_FW_VERIFY:
-      cmdBootFwVerify(p_cmd);
+      cmdBootFirmVerify(p_cmd);
       break;
 
     case BOOT_CMD_FW_UPDATE:
     case BOOT_CMD_FW_JUMP:
-      cmdBootFwJump(p_cmd);
+      cmdBootFirmJump(p_cmd);
       break;
 
     case BOOT_CMD_RESET:
@@ -160,7 +160,7 @@ void cmdBootVersion(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, (uint8_t *)&ver, sizeof(ver));
 }
 
-void cmdBootFwBegin(cmd_t *p_cmd)
+void cmdBootFirmBegin(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
@@ -199,7 +199,7 @@ void cmdBootFwBegin(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwErase(cmd_t *p_cmd)
+void cmdBootFirmErase(cmd_t *p_cmd)
 {
   uint16_t err_code = OK;
   uint32_t pre_time;
@@ -220,7 +220,7 @@ void cmdBootFwErase(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwWrite(cmd_t *p_cmd)
+void cmdBootFirmWrite(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
@@ -251,7 +251,7 @@ void cmdBootFwWrite(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwRead(cmd_t *p_cmd)
+void cmdBootFirmRead(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
@@ -286,7 +286,7 @@ void cmdBootFwRead(cmd_t *p_cmd)
     cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwEnd(cmd_t *p_cmd)
+void cmdBootFirmEnd(cmd_t *p_cmd)
 {
   /*
    * TAG 를 마지막에 쓴다. 이게 커밋 마커다.
@@ -324,7 +324,7 @@ void cmdBootFwEnd(cmd_t *p_cmd)
   wr_length = -1;
 }
 
-void cmdBootFwVerify(cmd_t *p_cmd)
+void cmdBootFirmVerify(cmd_t *p_cmd)
 {
   uint16_t err_code = OK;
   uint8_t  img      = (uint8_t)bootVerifyFirm();
@@ -337,7 +337,7 @@ void cmdBootFwVerify(cmd_t *p_cmd)
 }
 
 // FW_UPDATE · FW_JUMP : 부트로더에서는 앱으로 점프한다. 앱이 없으면 점프하지 않고 오류를 돌려준다
-void cmdBootFwJump(cmd_t *p_cmd)
+void cmdBootFirmJump(cmd_t *p_cmd)
 {
   if (bootVerifyFirm() != BOOT_IMG_TAG)
   {

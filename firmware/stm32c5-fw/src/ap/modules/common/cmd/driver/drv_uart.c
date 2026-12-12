@@ -1,4 +1,4 @@
-#include "cmd/driver/drv_uart.h"
+#include "common/cmd/driver/drv_uart.h"
 
 
 #ifdef _USE_HW_CMD

@@ -1,4 +1,4 @@
-#include "cmd/process/cmd_boot.h"
+#include "common/cmd/process/cmd_boot.h"
 #include "boot/boot.h"
 #include "boot_cmd.h"
 #include "util_core.h"
@@ -31,12 +31,12 @@
 
 static void    cmdBootInfo(cmd_t *p_cmd);
 static void    cmdBootVersion(cmd_t *p_cmd);
-static void    cmdBootFwBegin(cmd_t *p_cmd);
-static void    cmdBootFwErase(cmd_t *p_cmd);
-static void    cmdBootFwWrite(cmd_t *p_cmd);
-static void    cmdBootFwEnd(cmd_t *p_cmd);
-static void    cmdBootFwVerify(cmd_t *p_cmd);
-static void    cmdBootFwUpdate(cmd_t *p_cmd);
+static void    cmdBootFirmBegin(cmd_t *p_cmd);
+static void    cmdBootFirmErase(cmd_t *p_cmd);
+static void    cmdBootFirmWrite(cmd_t *p_cmd);
+static void    cmdBootFirmEnd(cmd_t *p_cmd);
+static void    cmdBootFirmVerify(cmd_t *p_cmd);
+static void    cmdBootFirmUpdate(cmd_t *p_cmd);
 static void    cmdBootReset(cmd_t *p_cmd);
 static uint8_t cmdBootImgType(firm_tag_t *p_tag);
 
@@ -72,27 +72,27 @@ bool cmdBootProcess(cmd_t *p_cmd)
       break;
 
     case BOOT_CMD_FW_BEGIN:
-      cmdBootFwBegin(p_cmd);
+      cmdBootFirmBegin(p_cmd);
       break;
 
     case BOOT_CMD_FW_ERASE:
-      cmdBootFwErase(p_cmd);
+      cmdBootFirmErase(p_cmd);
       break;
 
     case BOOT_CMD_FW_WRITE:
-      cmdBootFwWrite(p_cmd);
+      cmdBootFirmWrite(p_cmd);
       break;
 
     case BOOT_CMD_FW_END:
-      cmdBootFwEnd(p_cmd);
+      cmdBootFirmEnd(p_cmd);
       break;
 
     case BOOT_CMD_FW_VERIFY:
-      cmdBootFwVerify(p_cmd);
+      cmdBootFirmVerify(p_cmd);
       break;
 
     case BOOT_CMD_FW_UPDATE:
-      cmdBootFwUpdate(p_cmd);
+      cmdBootFirmUpdate(p_cmd);
       break;
 
     case BOOT_CMD_RESET:
@@ -152,7 +152,7 @@ void cmdBootVersion(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, (uint8_t *)&ver, sizeof(ver));
 }
 
-void cmdBootFwBegin(cmd_t *p_cmd)
+void cmdBootFirmBegin(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
@@ -192,7 +192,7 @@ void cmdBootFwBegin(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwErase(cmd_t *p_cmd)
+void cmdBootFirmErase(cmd_t *p_cmd)
 {
   uint16_t err_code = OK;
   uint32_t pre_time;
@@ -214,7 +214,7 @@ void cmdBootFwErase(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwWrite(cmd_t *p_cmd)
+void cmdBootFirmWrite(cmd_t *p_cmd)
 {
   cmd_packet_t *p_packet = &p_cmd->packet;
   uint16_t      err_code = OK;
@@ -244,7 +244,7 @@ void cmdBootFwWrite(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwEnd(cmd_t *p_cmd)
+void cmdBootFirmEnd(cmd_t *p_cmd)
 {
   uint16_t   err_code = OK;
   uint32_t   resp[2]  = {0, 0};
@@ -281,7 +281,7 @@ void cmdBootFwEnd(cmd_t *p_cmd)
   wr_length = -1;
 }
 
-void cmdBootFwVerify(cmd_t *p_cmd)
+void cmdBootFirmVerify(cmd_t *p_cmd)
 {
   uint16_t         err_code = OK;
   boot_slot_info_t info;
@@ -295,7 +295,7 @@ void cmdBootFwVerify(cmd_t *p_cmd)
   cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
 }
 
-void cmdBootFwUpdate(cmd_t *p_cmd)
+void cmdBootFirmUpdate(cmd_t *p_cmd)
 {
   cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, NULL, 0);
   logPrintf("[  ] cmd : fw update -> bootloader\n");
