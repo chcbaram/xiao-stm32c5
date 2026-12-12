@@ -20,7 +20,7 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz) 보드의 베어메�
 
 ## 시험 GUI
 
-`software/baram-xiao-c5` — 실제 보드의 IMU 탭 (로드맵 64-2 · 65-1, 2026-12-13). 208 Hz 가속도 · 자이로로 PC 에서 자세(Mahony)를 계산해 3D 상자로 그리고, 보완 필터를 유령 상자(노란 선)로 겹친다. 아래는 같은 스트림의 그래프. ODR · 가속도 · 자이로 범위는 오른쪽 조작 칸 맨 아래 접힌 "Board settings" 를 펴서 GUI 에서 바로 바꾼다. 모듈 목록에서 모듈을 누르면 탭으로 열리고, 탭은 별도 창으로 뗄 수 있다.
+`software/baram-xiao-c5` — 실제 보드의 IMU 탭 (로드맵 64-2 · 65-1 · 64b-1, 2026-12-13). 208 Hz 가속도 · 자이로로 PC 에서 필터 넷(보완 · Mahony · Madgwick · ESKF)을 함께 돌려, 고른 주 필터는 3D 상자로, 비교할 필터는 유령 상자(노란 선)로 겹친다. 아래는 같은 스트림의 그래프. ODR · 가속도 · 자이로 범위는 오른쪽 조작 칸 맨 아래 접힌 "Board settings" 를 펴서 GUI 에서 바로 바꾼다. 모듈 목록에서 모듈을 누르면 탭으로 열리고, 탭은 별도 창으로 뗄 수 있다.
 
 ![baram-xiao-c5, 실제 보드, IMU 3D 자세 상자](software/baram-xiao-c5/docs/images/64-board-imu-panel-dark.png)
 

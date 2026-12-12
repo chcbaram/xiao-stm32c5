@@ -3,6 +3,7 @@
 //! 스트림 하나 = `ModulePanel` 하나. 종류(kind)로 전용 패널을 고르고, 없으면 범용 `StreamPanel` (60 4절).
 
 pub mod attitude_box;
+pub mod form;
 pub mod imu;
 pub mod info;
 pub mod param;

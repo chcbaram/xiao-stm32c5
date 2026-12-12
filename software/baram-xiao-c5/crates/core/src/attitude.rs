@@ -2,7 +2,8 @@
 //!
 //! - 좌표: 몸체(보드) 축 = IMU 축. 세계 축은 Z 위(중력 반대). 쿼터니언 `q` 는 몸체 → 세계 회전.
 //! - 입력: 가속도 g, 자이로 dps, 간격 s (보드 시각으로 잰 값, 61 7절).
-//! - 필터: 보완(기준선, 오일러각) · Mahony(쿼터니언, PI 되먹임). 같은 틀 `Filter` 로 바꿔 끼운다.
+//! - 필터: 보완(기준선, 오일러각) · Mahony(쿼터니언, PI 되먹임) · Madgwick(경사 하강) · ESKF(오차 상태 칼만, 64b-1).
+//!   같은 틀 `Filter` 로 바꿔 끼운다. 정답이 있는 가상 IMU 와 지표는 [`crate::sim`].
 //! - 가속도 거르기: `| |a| − 1 g |` 가 문턱보다 크면 가속도 보정을 건너뛴다 (움직이는 중).
 //! - 6 축이라 yaw 는 자이로 적분뿐이다 — 천천히 흐른다. [`YawDrift`] 로 흐름을 잰다.
 
@@ -207,8 +208,7 @@ impl Filter for Mahony {
             let n = norm(acc);
             let a = [acc[0] / n, acc[1] / n, acc[2] / n];
             // 추정한 "위" 방향을 몸체 축으로: q* · (0,0,1) · q
-            let Quat { w: qw, x, y, z } = self.q;
-            let v = [2.0 * (x * z - qw * y), 2.0 * (qw * x + y * z), qw * qw - x * x - y * y + z * z];
+            let v = up_body(self.q);
             let e = [a[1] * v[2] - a[2] * v[1], a[2] * v[0] - a[0] * v[2], a[0] * v[1] - a[1] * v[0]];
             for i in 0..3 {
                 if self.ki > 0.0 {
@@ -222,15 +222,7 @@ impl Filter for Mahony {
                 w[i] += self.integral[i];
             }
         }
-        let dq = Quat { w: 0.0, x: w[0], y: w[1], z: w[2] };
-        let d = self.q.mul(&dq);
-        self.q = Quat {
-            w: self.q.w + 0.5 * d.w * dt,
-            x: self.q.x + 0.5 * d.x * dt,
-            y: self.q.y + 0.5 * d.y * dt,
-            z: self.q.z + 0.5 * d.z * dt,
-        }
-        .normalized();
+        self.q = integrate(self.q, w, dt);
     }
 
     fn quat(&self) -> Quat {
@@ -244,6 +236,327 @@ impl Filter for Mahony {
     fn acc_skipped(&self) -> u64 {
         self.skipped
     }
+}
+
+/// 쿼터니언을 `w` (rad/s) 로 `dt` 만큼 굴린다 (1 차, 정규화).
+fn integrate(q: Quat, w: [f32; 3], dt: f32) -> Quat {
+    let d = q.mul(&Quat { w: 0.0, x: w[0], y: w[1], z: w[2] });
+    Quat { w: q.w + 0.5 * d.w * dt, x: q.x + 0.5 * d.x * dt, y: q.y + 0.5 * d.y * dt, z: q.z + 0.5 * d.z * dt }
+        .normalized()
+}
+
+/// 추정한 "위" 방향(세계 Z)을 몸체 축으로: q* · (0,0,1) · q. 가만히 있을 때 가속도(g)와 같아야 한다.
+fn up_body(q: Quat) -> [f32; 3] {
+    let Quat { w, x, y, z } = q;
+    [2.0 * (x * z - w * y), 2.0 * (w * x + y * z), w * w - x * x - y * y + z * z]
+}
+
+/// Madgwick (IMU 판): 가속도 오차 함수의 경사 방향으로 쿼터니언을 β 만큼 민다.
+/// ζ 가 0 보다 크면 경사 방향에서 자이로 오프셋을 배운다 (Madgwick 2010, 7절).
+pub struct Madgwick {
+    /// 경사 하강 세기 (rad/s). 자이로 잡음이 클수록 크게.
+    pub beta: f32,
+    /// 오프셋 학습 세기 (1/s). 0 이면 끈다.
+    pub zeta: f32,
+    pub gate: f32,
+    q: Quat,
+    /// 자이로 오프셋 (rad/s).
+    bias: [f32; 3],
+    skipped: u64,
+}
+
+impl Madgwick {
+    pub fn new(beta: f32, zeta: f32) -> Self {
+        Self { beta, zeta, gate: 0.2, q: Quat::IDENTITY, bias: [0.0; 3], skipped: 0 }
+    }
+}
+
+impl Filter for Madgwick {
+    fn name(&self) -> &'static str {
+        "Madgwick"
+    }
+
+    fn reset(&mut self, acc: [f32; 3]) {
+        let (r, p) = tilt(acc);
+        self.q = Quat::from_euler(r, p, 0.0);
+        self.bias = [0.0; 3];
+        self.skipped = 0;
+    }
+
+    fn update(&mut self, acc: [f32; 3], gyro: [f32; 3], dt: f32) {
+        let w = [gyro[0] * D2R, gyro[1] * D2R, gyro[2] * D2R];
+        let Quat { w: q0, x: q1, y: q2, z: q3 } = self.q;
+        let mut step = Quat { w: 0.0, x: 0.0, y: 0.0, z: 0.0 };
+        if acc_ok(acc, self.gate) {
+            let n = norm(acc);
+            let v = up_body(self.q);
+            let f = [v[0] - acc[0] / n, v[1] - acc[1] / n, v[2] - acc[2] / n];
+            // 경사 = Jᵀ f
+            let s = Quat {
+                w: -2.0 * q2 * f[0] + 2.0 * q1 * f[1],
+                x: 2.0 * q3 * f[0] + 2.0 * q0 * f[1] - 4.0 * q1 * f[2],
+                y: -2.0 * q0 * f[0] + 2.0 * q3 * f[1] - 4.0 * q2 * f[2],
+                z: 2.0 * q1 * f[0] + 2.0 * q2 * f[1],
+            };
+            let sn = sqrtf(s.w * s.w + s.x * s.x + s.y * s.y + s.z * s.z);
+            if sn > 0.0 {
+                step = Quat { w: s.w / sn, x: s.x / sn, y: s.y / sn, z: s.z / sn };
+                if self.zeta > 0.0 {
+                    // 경사 방향을 몸체 각속도 오차로: 2 q* ⊗ ṡ
+                    let e = self.q.conj().mul(&step);
+                    self.bias[0] += self.zeta * 2.0 * e.x * dt;
+                    self.bias[1] += self.zeta * 2.0 * e.y * dt;
+                    self.bias[2] += self.zeta * 2.0 * e.z * dt;
+                }
+            }
+        } else {
+            self.skipped += 1;
+        }
+        let w = [w[0] - self.bias[0], w[1] - self.bias[1], w[2] - self.bias[2]];
+        let d = self.q.mul(&Quat { w: 0.0, x: w[0], y: w[1], z: w[2] });
+        let b = self.beta;
+        self.q = Quat {
+            w: q0 + (0.5 * d.w - b * step.w) * dt,
+            x: q1 + (0.5 * d.x - b * step.x) * dt,
+            y: q2 + (0.5 * d.y - b * step.y) * dt,
+            z: q3 + (0.5 * d.z - b * step.z) * dt,
+        }
+        .normalized();
+    }
+
+    fn quat(&self) -> Quat {
+        self.q
+    }
+
+    fn bias(&self) -> [f32; 3] {
+        [self.bias[0] / D2R, self.bias[1] / D2R, self.bias[2] / D2R]
+    }
+
+    fn acc_skipped(&self) -> u64 {
+        self.skipped
+    }
+}
+
+type M6 = [[f32; 6]; 6];
+
+/// 오차 상태 칼만 필터 (64-imu-attitude 2절).
+///
+/// - 명목 상태: 자세 `q` · 자이로 오프셋 `b`. 자이로에서 `b` 를 빼고 굴린다.
+/// - 오차 상태 6 개: 몸체 축 작은 각도 δθ (3) · 오프셋 오차 δb (3). 공분산 `P` 6×6.
+/// - 측정: 가속도 방향 = 추정한 "위" 방향. H = [ [v]× | 0 ]. 선가속도가 크면 측정 잡음을 키운다.
+/// - 고친 오차를 명목 상태에 넣고 오차는 0 으로 (리셋 자코비안은 I 로 본다).
+/// - 6 축이라 세계 Z 축 둘레(yaw)와 그 축 쪽 오프셋은 보이지 않는다 — 그 공분산은 계속 커진다.
+pub struct Eskf {
+    /// 자이로 잡음 밀도 (dps/√Hz).
+    pub gyro_nd: f32,
+    /// 오프셋 흐름, random walk (dps/√s).
+    pub bias_rw: f32,
+    /// 가속도 방향 측정 잡음 (g, 정규화한 벡터 기준).
+    pub acc_std: f32,
+    /// 선가속도 몫: `| |a| − 1 g |` 에 곱해 측정 잡음에 더한다.
+    pub acc_adapt: f32,
+    pub gate: f32,
+    /// 시작 불확실성: 각도 (°) · 오프셋 (dps).
+    pub p0_angle: f32,
+    pub p0_bias: f32,
+    q: Quat,
+    /// 자이로 오프셋 (rad/s).
+    b: [f32; 3],
+    p: M6,
+    skipped: u64,
+}
+
+impl Eskf {
+    pub fn new() -> Self {
+        let mut f = Self {
+            gyro_nd: 0.3,
+            bias_rw: 0.005,
+            acc_std: 0.05,
+            acc_adapt: 10.0,
+            gate: 0.2,
+            p0_angle: 5.0,
+            p0_bias: 1.0,
+            q: Quat::IDENTITY,
+            b: [0.0; 3],
+            p: [[0.0; 6]; 6],
+            skipped: 0,
+        };
+        f.reset_p();
+        f
+    }
+
+    fn reset_p(&mut self) {
+        self.p = [[0.0; 6]; 6];
+        let (a, b) = (self.p0_angle * D2R, self.p0_bias * D2R);
+        for i in 0..3 {
+            self.p[i][i] = a * a;
+            self.p[3 + i][3 + i] = b * b;
+        }
+    }
+
+    /// ±1σ: 각도 (°, 몸체 축) · 오프셋 (dps).
+    pub fn sigma(&self) -> ([f32; 3], [f32; 3]) {
+        let s = |i: usize| sqrtf(self.p[i][i].max(0.0)) / D2R;
+        ([s(0), s(1), s(2)], [s(3), s(4), s(5)])
+    }
+
+    fn predict(&mut self, w: [f32; 3], dt: f32) {
+        // Φ = [[I − [w dt]×, −I dt], [0, I]]
+        let mut f: M6 = [[0.0; 6]; 6];
+        for (i, row) in f.iter_mut().enumerate() {
+            row[i] = 1.0;
+        }
+        let r = [w[0] * dt, w[1] * dt, w[2] * dt];
+        f[0][1] = r[2];
+        f[0][2] = -r[1];
+        f[1][0] = -r[2];
+        f[1][2] = r[0];
+        f[2][0] = r[1];
+        f[2][1] = -r[0];
+        for i in 0..3 {
+            f[i][3 + i] = -dt;
+        }
+        let fp = mul6(&f, &self.p);
+        let mut p = [[0.0; 6]; 6];
+        for (i, row) in p.iter_mut().enumerate() {
+            for (j, v) in row.iter_mut().enumerate() {
+                *v = (0..6).map(|k| fp[i][k] * f[j][k]).sum();
+            }
+        }
+        let (g, b) = (self.gyro_nd * D2R, self.bias_rw * D2R);
+        for i in 0..3 {
+            p[i][i] += g * g * dt;
+            p[3 + i][3 + i] += b * b * dt;
+        }
+        self.p = p;
+    }
+
+    fn correct(&mut self, acc: [f32; 3]) {
+        let n = norm(acc);
+        let a = [acc[0] / n, acc[1] / n, acc[2] / n];
+        let v = up_body(self.q);
+        let y = [a[0] - v[0], a[1] - v[1], a[2] - v[2]];
+        // H_θ = [v]×, H_b = 0
+        let h = [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]];
+        // PHᵀ (6×3): 각도 열만 쓴다
+        let mut pht = [[0.0f32; 3]; 6];
+        for (i, row) in pht.iter_mut().enumerate() {
+            for (j, o) in row.iter_mut().enumerate() {
+                *o = (0..3).map(|k| self.p[i][k] * h[j][k]).sum();
+            }
+        }
+        let r = self.acc_std + self.acc_adapt * (n - 1.0).abs();
+        let mut s = [[0.0f32; 3]; 3];
+        for i in 0..3 {
+            for j in 0..3 {
+                s[i][j] = (0..3).map(|k| h[i][k] * pht[k][j]).sum();
+            }
+            s[i][i] += r * r;
+        }
+        let Some(si) = inv3(&s) else { return };
+        let mut k = [[0.0f32; 3]; 6];
+        for (i, row) in k.iter_mut().enumerate() {
+            for (j, o) in row.iter_mut().enumerate() {
+                *o = (0..3).map(|m| pht[i][m] * si[m][j]).sum();
+            }
+        }
+        let mut dx: [f32; 6] = core::array::from_fn(|i| (0..3).map(|j| k[i][j] * y[j]).sum());
+        // 가속도로는 "위" 방향(v) 둘레 회전 · 그 축 오프셋이 보이지 않는다. 그 성분을 고치지 않는다
+        // (선형화 오차로 yaw · z 오프셋이 흘러가는 것을 막는다)
+        for o in [0, 3] {
+            let d = dx[o] * v[0] + dx[o + 1] * v[1] + dx[o + 2] * v[2];
+            for i in 0..3 {
+                dx[o + i] -= d * v[i];
+            }
+        }
+        // P = P − K (H P),  H P = (P Hᵀ)ᵀ
+        let mut p = self.p;
+        for (i, row) in p.iter_mut().enumerate() {
+            for (j, o) in row.iter_mut().enumerate() {
+                *o -= (0..3).map(|m| k[i][m] * pht[j][m]).sum::<f32>();
+            }
+        }
+        for i in 0..6 {
+            for j in 0..i {
+                let m = 0.5 * (p[i][j] + p[j][i]);
+                p[i][j] = m;
+                p[j][i] = m;
+            }
+        }
+        self.p = p;
+        let dq = Quat { w: 1.0, x: 0.5 * dx[0], y: 0.5 * dx[1], z: 0.5 * dx[2] };
+        self.q = self.q.mul(&dq).normalized();
+        for i in 0..3 {
+            self.b[i] += dx[3 + i];
+        }
+    }
+}
+
+impl Default for Eskf {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Filter for Eskf {
+    fn name(&self) -> &'static str {
+        "ESKF"
+    }
+
+    fn reset(&mut self, acc: [f32; 3]) {
+        let (r, p) = tilt(acc);
+        self.q = Quat::from_euler(r, p, 0.0);
+        self.b = [0.0; 3];
+        self.skipped = 0;
+        self.reset_p();
+    }
+
+    fn update(&mut self, acc: [f32; 3], gyro: [f32; 3], dt: f32) {
+        let w = [gyro[0] * D2R - self.b[0], gyro[1] * D2R - self.b[1], gyro[2] * D2R - self.b[2]];
+        self.q = integrate(self.q, w, dt);
+        self.predict(w, dt);
+        if acc_ok(acc, self.gate) {
+            self.correct(acc);
+        } else {
+            self.skipped += 1;
+        }
+    }
+
+    fn quat(&self) -> Quat {
+        self.q
+    }
+
+    fn bias(&self) -> [f32; 3] {
+        [self.b[0] / D2R, self.b[1] / D2R, self.b[2] / D2R]
+    }
+
+    fn acc_skipped(&self) -> u64 {
+        self.skipped
+    }
+}
+
+fn mul6(a: &M6, b: &M6) -> M6 {
+    let mut o = [[0.0; 6]; 6];
+    for (i, row) in o.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = (0..6).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    o
+}
+
+fn inv3(m: &[[f32; 3]; 3]) -> Option<[[f32; 3]; 3]> {
+    let c = |i: usize, j: usize| {
+        let (i1, i2) = ((i + 1) % 3, (i + 2) % 3);
+        let (j1, j2) = ((j + 1) % 3, (j + 2) % 3);
+        m[i1][j1] * m[i2][j2] - m[i1][j2] * m[i2][j1]
+    };
+    let det = m[0][0] * c(0, 0) + m[0][1] * c(0, 1) + m[0][2] * c(0, 2);
+    if det.abs() < 1e-20 {
+        return None;
+    }
+    // 역행렬 = 여인수 행렬의 전치 / det
+    Some(core::array::from_fn(|i| core::array::from_fn(|j| c(j, i) / det)))
 }
 
 /// 각을 −π ~ π 로.

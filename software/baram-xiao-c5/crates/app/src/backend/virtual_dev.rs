@@ -14,6 +14,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use baram_xiao_c5_core::sim::{Motion, Sensor, Sim};
 use baram_xiao_c5_proto::boot::{BootInfo, Version, MODE_APP};
 use baram_xiao_c5_proto::dev::{self, kind, DevInfo, ModEntry, ModList};
 use baram_xiao_c5_proto::param::{ParamDesc, ParamIdValue, ParamType, ParamValue};
@@ -158,11 +159,13 @@ struct Board {
     rng: u32,
     /// 파라미터 값 (선택지 번호): ODR · 가속도 · 자이로.
     param: [i32; 3],
+    /// 정답이 있는 가상 IMU (64b-1): 표준 시나리오를 되풀이. ODR 이 바뀌면 새로 만든다.
+    sim: Option<Sim>,
 }
 
 impl Board {
     fn new() -> Self {
-        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678, param: [4, 1, 4] }
+        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678, param: [4, 1, 4], sim: None }
     }
 
     fn rate_hz(&self) -> f32 {
@@ -220,21 +223,21 @@ impl Board {
         (self.rng as f32 / u32::MAX as f32) * 2.0 - 1.0
     }
 
-    /// 시각 t (s) 의 표본: roll · pitch 가 천천히 흔들리고 yaw 가 돈다.
+    /// 시각 t (s) 의 표본: 표준 시나리오(정지 · 기울이기 · yaw 90° · 흔들기, 37 s)를 되풀이한다.
+    /// 잡음 · 오프셋은 이 보드에서 잰 값 (`Sensor::BOARD_208HZ`). 표본 순서대로 불려야 한다.
     fn imu_sample(&mut self, t: f32) -> [i16; 7] {
-        use std::f32::consts::TAU;
-        let roll = 0.5 * (TAU * 0.10 * t).sin();
-        let pitch = 0.3 * (TAU * 0.07 * t).sin();
-        let droll = 0.5 * TAU * 0.10 * (TAU * 0.10 * t).cos();
-        let dpitch = 0.3 * TAU * 0.07 * (TAU * 0.07 * t).cos();
-        let dyaw = 0.4 * (TAU * 0.05 * t).sin();
-        let acc = [-pitch.sin(), roll.sin() * pitch.cos(), roll.cos() * pitch.cos()];
-        let gyro = [droll.to_degrees(), dpitch.to_degrees(), dyaw.to_degrees()];
+        let rate = self.rate_hz();
+        if self.sim.as_ref().is_none_or(|s| s.rate_hz != rate) {
+            let mut sim = Sim::new(Motion::standard(), Sensor::BOARD_208HZ, rate, 0x5EED);
+            sim.repeat = true;
+            self.sim = Some(sim);
+        }
+        let x = self.sim.as_mut().expect("sim").next_sample();
         let mut v = [0i16; 7];
+        let (sa, sg) = (self.acc_scale(), self.gyro_scale());
         for i in 0..3 {
-            let (sa, sg) = (self.acc_scale(), self.gyro_scale());
-            v[i] = ((acc[i] + 0.002 * self.noise()) / sa).clamp(-32768.0, 32767.0) as i16;
-            v[3 + i] = ((gyro[i] + 0.3 * self.noise()) / sg).clamp(-32768.0, 32767.0) as i16;
+            v[i] = (x.acc[i] / sa).clamp(-32768.0, 32767.0) as i16;
+            v[3 + i] = (x.gyro[i] / sg).clamp(-32768.0, 32767.0) as i16;
         }
         v[6] = ((0.5 + 0.02 * self.noise() + 0.2 * (t / 60.0).sin()) * 256.0) as i16;
         v
