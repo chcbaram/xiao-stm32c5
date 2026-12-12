@@ -5,7 +5,7 @@
 
 
 /*
- * boot — 앱을 검사하고 넘어갈지 머물지, 슬롯을 옮길지 (42 · 46, 40 3절 · 4절)
+ * boot — 앱을 검사하고 넘어갈지 머물지, 슬롯을 옮길지 · 되돌릴지 (42 · 46 · 47, 40 3 · 4 · 8절)
  *
  *   내장 플래시 앱 영역 (hw_def.h)
  *     FLASH_ADDR_TAG    0x0801_8000  TAG 8 KB  firm_tag_t + 0x20 boot_slot_t. 페이지 하나라 앱을 건드리지 않고 지우고 쓴다
@@ -14,7 +14,7 @@
  *
  *   외부 플래시 슬롯 (FLASH_ADDR_SLOT0 · 1). 앱이 받아 TAG 까지 쓰고 MODE_BIT_UPDATE 로 리셋한다
  *
- *   부팅 판정은 ap.c 의 bootUp() 이 한다. 슬롯 고르기는 stm32h5-w6300 stm32h5-boot 와 같다.
+ *   부팅 판정은 ap.c 의 bootUp() 이 한다. 슬롯 고르기 · 되돌리기는 stm32h5-w6300 stm32h5-boot 와 같다.
  */
 #define BOOT_COPY_BUF_SIZE    1024      // 쿼드워드(16 B)의 배수
 #define BOOT_CRC_BUF_SIZE     256
@@ -28,9 +28,12 @@ static void cliCmd(cli_args_t *args);
 static bool     bootModuleInit(void);
 static uint16_t bootApplySlot(uint8_t index);
 static bool     bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length);
+static bool     bootReadHead(uint32_t addr, boot_slot_info_t *p_info);
 static uint16_t bootVerifyImage(uint32_t tag_addr, uint32_t img_addr, firm_tag_t *p_tag);
 static bool     bootCheckTag(const firm_tag_t *p_tag);
 static bool     bootReadMeta(uint32_t tag_addr, boot_slot_t *p_meta);
+static bool     bootReadMark(uint32_t addr, uint32_t magic);
+static bool     bootWriteMark(uint32_t addr, uint32_t magic);
 static bool     bootIsSameImage(const boot_slot_info_t *p_info, const boot_slot_info_t *p_firm);
 static bool     bootIsNewer(uint32_t seq, uint32_t than);
 
@@ -74,6 +77,25 @@ uint16_t bootRestoreFirm(void)
   return bootApplySlot((uint8_t)slot);
 }
 
+uint16_t bootRollbackFirm(void)
+{
+  int8_t   slot     = bootGetRollbackSlot();
+  int8_t   bad_slot = bootGetFirmSlot();
+  uint16_t err_code;
+
+
+  if (slot < 0)
+    return ERR_BOOT_NO_PENDING;
+
+  err_code = bootApplySlot((uint8_t)slot);
+  if (err_code == OK && bad_slot >= 0)
+  {
+    logPrintf("[  ] boot : slot%d invalid\n", bad_slot);
+    bootWriteMark(bootGetSlotAddr((uint8_t)bad_slot) + BOOT_SLOT_INVALID_OFFSET, BOOT_SLOT_INVALID_MAGIC);
+  }
+  return err_code;
+}
+
 BootImgType_t bootVerifyFirm(void)
 {
   firm_tag_t tag;
@@ -110,7 +132,8 @@ uint16_t bootJumpFirm(void)
 
   // 앱이 USB 를 처음부터 연다. 열린 채 넘기지 않는다 (40 7절). 켜기 전(바로 점프)이면 블록 리셋만 한다
   usbDeInit();
-  bspJumpToApp(ver.firm_addr);
+  bspDeInit();
+  bspJumpToAddr(ver.firm_addr);
   return ERR_BOOT_JUMP_TO_FW;
 }
 
@@ -172,8 +195,7 @@ uint32_t bootGetSlotAddr(uint8_t index)
 
 bool bootGetSlotInfo(uint8_t index, boot_slot_info_t *p_info)
 {
-  firm_tag_t  tag;
-  boot_slot_t meta;
+  firm_tag_t tag;
 
 
   memset(p_info, 0, sizeof(boot_slot_info_t));
@@ -182,22 +204,22 @@ bool bootGetSlotInfo(uint8_t index, boot_slot_info_t *p_info)
 
   if (index >= FLASH_SLOT_MAX)
     return false;
-  if (bootReadMeta(p_info->addr, &meta) != true)
+  if (bootReadHead(p_info->addr, p_info) != true)
     return false;
   if (bootVerifyImage(p_info->addr, p_info->addr + BOOT_SLOT_HDR_SIZE, &tag) != OK)
     return false;
 
-  p_info->valid   = true;
-  p_info->seq     = meta.seq;
-  p_info->fw_size = tag.fw_size;
-  p_info->fw_crc  = tag.fw_crc;
+  p_info->valid = true;
   return true;
 }
 
+// 앱 seq 는 메타가 있으면 메타, 같은 이미지가 든 슬롯이 있으면 그 슬롯의 seq 와 확인 여부
 bool bootGetFirmInfo(boot_slot_info_t *p_info)
 {
-  firm_tag_t  tag;
-  boot_slot_t meta;
+  firm_tag_t       tag;
+  boot_slot_t      meta;
+  boot_slot_info_t head;
+  int8_t           slot;
 
 
   memset(p_info, 0, sizeof(boot_slot_info_t));
@@ -207,11 +229,64 @@ bool bootGetFirmInfo(boot_slot_info_t *p_info)
   if (bootVerifyImage(FLASH_ADDR_TAG, FLASH_ADDR_FIRM, &tag) != OK)
     return false;
 
-  p_info->valid   = true;
-  p_info->seq     = bootReadMeta(FLASH_ADDR_TAG, &meta) ? meta.seq : 0;
-  p_info->fw_size = tag.fw_size;
-  p_info->fw_crc  = tag.fw_crc;
+  p_info->valid     = true;
+  p_info->confirmed = true;
+  p_info->seq       = bootReadMeta(FLASH_ADDR_TAG, &meta) ? meta.seq : 0;
+  p_info->fw_size   = tag.fw_size;
+  p_info->fw_crc    = tag.fw_crc;
+
+  slot = bootGetFirmSlot();
+  if (slot >= 0 && bootReadHead(bootGetSlotAddr((uint8_t)slot), &head) == true)
+  {
+    p_info->seq       = head.seq;
+    p_info->confirmed = head.confirmed;
+  }
   return true;
+}
+
+// 이미지 CRC 를 보지 않아 부팅마다 불러도 빠르다
+int8_t bootGetFirmSlot(void)
+{
+  firm_tag_t       tag;
+  boot_slot_t      meta;
+  boot_slot_info_t head;
+  bool             has_seq;
+  int8_t           sel     = -1;
+  uint32_t         sel_seq = 0;
+
+
+  if (flashRead(FLASH_ADDR_TAG, (uint8_t *)&tag, sizeof(tag)) != true || bootCheckTag(&tag) != true)
+    return -1;
+  has_seq = bootReadMeta(FLASH_ADDR_TAG, &meta);
+
+  for (uint8_t i = 0; i < FLASH_SLOT_MAX; i++)
+  {
+    if (bootReadHead(bootGetSlotAddr(i), &head) != true)
+      continue;
+    if (head.fw_size != tag.fw_size || head.fw_crc != tag.fw_crc)
+      continue;
+    if (has_seq == true && head.seq != meta.seq)
+      continue;
+
+    if (sel < 0 || bootIsNewer(head.seq, sel_seq))
+    {
+      sel     = (int8_t)i;
+      sel_seq = head.seq;
+    }
+  }
+  return sel;
+}
+
+bool bootIsFirmConfirmed(void)
+{
+  boot_slot_info_t head;
+  int8_t           slot = bootGetFirmSlot();
+
+  if (slot < 0)
+    return true;
+  if (bootReadHead(bootGetSlotAddr((uint8_t)slot), &head) != true)
+    return true;
+  return head.confirmed;
 }
 
 // 앱 seq 를 모르면(0) 앱과 다른 슬롯은 모두 새것으로 본다. 그래서 업데이트 요청은 받은 직후에만 남긴다 (cmd_boot RESET)
@@ -219,7 +294,7 @@ int8_t bootGetPendingSlot(void)
 {
   boot_slot_info_t firm;
   boot_slot_info_t info;
-  int8_t           sel = -1;
+  int8_t           sel     = -1;
   uint32_t         sel_seq = 0;
 
 
@@ -246,7 +321,7 @@ int8_t bootGetPendingSlot(void)
 int8_t bootGetNewestSlot(void)
 {
   boot_slot_info_t info;
-  int8_t           sel = -1;
+  int8_t           sel     = -1;
   uint32_t         sel_seq = 0;
 
 
@@ -259,6 +334,40 @@ int8_t bootGetNewestSlot(void)
     {
       sel     = (int8_t)i;
       sel_seq = info.seq;
+    }
+  }
+  return sel;
+}
+
+// 앱 seq 를 모르면 되돌리지 않는다. 엉뚱한 판으로 되돌리는 것이 아무것도 안 하는 것보다 나쁘다 (h5)
+int8_t bootGetRollbackSlot(void)
+{
+  boot_slot_info_t firm;
+  boot_slot_info_t info;
+  int8_t           sel           = -1;
+  uint32_t         sel_seq       = 0;
+  bool             sel_confirmed = false;
+
+
+  if (bootGetFirmInfo(&firm) != true || firm.seq == 0)
+    return -1;
+
+  for (uint8_t i = 0; i < FLASH_SLOT_MAX; i++)
+  {
+    if (bootGetSlotInfo(i, &info) != true)
+      continue;
+    if (bootIsSameImage(&info, &firm))
+      continue;
+    if (bootIsNewer(firm.seq, info.seq) != true)
+      continue;
+
+    if (sel < 0
+        || (info.confirmed == true && sel_confirmed != true)
+        || (info.confirmed == sel_confirmed && bootIsNewer(info.seq, sel_seq)))
+    {
+      sel           = (int8_t)i;
+      sel_seq       = info.seq;
+      sel_confirmed = info.confirmed;
     }
   }
   return sel;
@@ -302,7 +411,7 @@ bool bootCalcCrc(uint32_t addr, uint32_t length, uint16_t *p_crc)
   return true;
 }
 
-// USB 를 열기 전이라 LED 로만 알린다 (옮기는 동안 조각마다 토글)
+// USB 를 열기 전이라 LED 로만 알린다 (옮기는 동안 조각마다 토글). 옮긴 앱은 새로 세므로 시도 · 폴트 횟수를 지운다
 uint16_t bootApplySlot(uint8_t index)
 {
   boot_slot_info_t info;
@@ -336,6 +445,7 @@ uint16_t bootApplySlot(uint8_t index)
   if (bootVerifyFirm() != BOOT_IMG_TAG)
     return ERR_BOOT_FW_CRC;
 
+  resetConfirmBoot();
   logPrintf("[  ] boot : update ok, %d ms\n", (int)(millis() - pre_time));
   return OK;
 }
@@ -358,6 +468,27 @@ bool bootCopy(uint32_t dst_addr, uint32_t src_addr, uint32_t length)
     if ((i % (8 * BOOT_COPY_BUF_SIZE)) == 0)
       ledToggle(_DEF_LED1);
   }
+  return true;
+}
+
+// 슬롯 머리: TAG · 메타 · 표시. 이미지 CRC 는 보지 않는다. 버린 슬롯은 false
+bool bootReadHead(uint32_t addr, boot_slot_info_t *p_info)
+{
+  firm_tag_t  tag;
+  boot_slot_t meta;
+
+
+  if (flashRead(addr, (uint8_t *)&tag, sizeof(tag)) != true || bootCheckTag(&tag) != true)
+    return false;
+  if (bootReadMeta(addr, &meta) != true)
+    return false;
+  if (bootReadMark(addr + BOOT_SLOT_INVALID_OFFSET, BOOT_SLOT_INVALID_MAGIC) == true)
+    return false;
+
+  p_info->seq       = meta.seq;
+  p_info->fw_size   = tag.fw_size;
+  p_info->fw_crc    = tag.fw_crc;
+  p_info->confirmed = bootReadMark(addr + BOOT_SLOT_CONFIRM_OFFSET, BOOT_SLOT_CONFIRM_MAGIC);
   return true;
 }
 
@@ -407,6 +538,25 @@ bool bootReadMeta(uint32_t tag_addr, boot_slot_t *p_meta)
   return p_meta->crc == utilCalcCRC(0, (uint8_t *)p_meta, sizeof(boot_slot_t) - 4);
 }
 
+bool bootReadMark(uint32_t addr, uint32_t magic)
+{
+  uint32_t data = 0;
+
+  if (flashRead(addr, (uint8_t *)&data, sizeof(data)) != true)
+    return false;
+  return data == magic;
+}
+
+// 지운 칸(0xFF)에 한 번 쓴다. 슬롯을 지우지 않고 쓸 수 있다 (NOR 는 1 → 0 만 쓴다)
+bool bootWriteMark(uint32_t addr, uint32_t magic)
+{
+  uint32_t data[4] = {magic, 0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU};
+
+  if (flashWrite(addr, (uint8_t *)data, sizeof(data)) != true)
+    return false;
+  return bootReadMark(addr, magic);
+}
+
 bool bootIsSameImage(const boot_slot_info_t *p_info, const boot_slot_info_t *p_firm)
 {
   return p_firm->valid && p_info->fw_size == p_firm->fw_size && p_info->fw_crc == p_firm->fw_crc;
@@ -438,8 +588,9 @@ void cliPrintSlot(const char *name, boot_slot_info_t *p_info)
     cliPrintf("%-6s: 0x%08X  none\n", name, (unsigned)p_info->addr);
     return;
   }
-  cliPrintf("%-6s: 0x%08X  seq %u  %d B  crc 0x%04X\n", name, (unsigned)p_info->addr,
-            (unsigned)p_info->seq, (int)p_info->fw_size, (unsigned)p_info->fw_crc);
+  cliPrintf("%-6s: 0x%08X  seq %u  %d B  crc 0x%04X  %s\n", name, (unsigned)p_info->addr,
+            (unsigned)p_info->seq, (int)p_info->fw_size, (unsigned)p_info->fw_crc,
+            p_info->confirmed ? "confirmed" : "-");
 }
 
 void cliPrintSlots(void)
@@ -455,8 +606,13 @@ void cliPrintSlots(void)
     snprintf(name, sizeof(name), "slot%d", i);
     cliPrintSlot(name, &info);
   }
-  cliPrintf("pending : %d\n", bootGetPendingSlot());
+  cliPrintf("firm slot : %d\n", bootGetFirmSlot());
+  cliPrintf("pending   : %d\n", bootGetPendingSlot());
+  cliPrintf("rollback  : %d\n", bootGetRollbackSlot());
+  cliPrintf("boot try  : %d / %d\n", (int)resetGetBootTry(), HW_BOOT_TRY_MAX);
+  cliPrintf("fault cnt : %d / %d\n", (int)resetGetFaultCount(), HW_BOOT_FAULT_MAX);
 }
+
 void cliCmd(cli_args_t *args)
 {
   bool ret = false;

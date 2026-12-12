@@ -42,7 +42,8 @@ void delayUs(uint32_t delay_us);
 uint32_t millis(void);
 uint32_t micros(void);
 
-void bspJumpToApp(uint32_t vector_addr);   // 돌아오지 않는다 (42)
+void bspDeInit(void);
+void bspJumpToAddr(uint32_t vector_addr);   // 돌아오지 않는다 (42)
 
 void Error_Handler(void);
 

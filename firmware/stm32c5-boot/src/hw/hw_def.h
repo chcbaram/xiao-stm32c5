@@ -10,7 +10,7 @@
  * 부트로더 (41 ~) — 앱과 독립된 프로젝트. 드라이버는 앱에서 복사해 왔다 (41 1절).
  * RTOS 는 켜지 않는다 (_USE_HW_RTOS 없음).
  */
-#define _DEF_FIRMWATRE_VERSION    "B261212R13"
+#define _DEF_FIRMWATRE_VERSION    "B261212R14"
 #define _DEF_BOARD_NAME           "XIAO-C5-BOOT"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_BOOT
@@ -28,8 +28,12 @@
 #define      HW_RTC_BOOT_MODE       3
 #define      HW_RTC_RESET_BITS      4
 #define      HW_RTC_RESET_CNT       5
+#define      HW_RTC_BOOT_TRY        6
+#define      HW_RTC_FAULT_CNT       7
 
 #define _USE_HW_RESET
+#define      HW_BOOT_TRY_MAX        3                 // 확인 전 앱이 이만큼 못 뜨면 되돌린다 (47)
+#define      HW_BOOT_FAULT_MAX      3                 // 확인된 앱이 폴트로 이만큼 거푸 리셋되면 부트로더에 머문다
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      4

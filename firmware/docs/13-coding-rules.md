@@ -245,4 +245,4 @@ FRDM-IMXRT1186 · NUCLEO-C5A3ZG · NUCLEO-N657X0 · stm32h5-w6300 · stm32h7-gfx
 | 5 | 배너 줄끝 | 기존처럼 `\r\n` (지금) 또는 다른 로그처럼 `\n`. 지금은 배너만 `\r\n` 이라 프로젝트 안에서 섞였다 |
 | 3 | 앱 `hwInit` 의 uart/log open · usb/cdc init 위치 | 지금은 모듈 init. 기존은 `hwInit` 안 |
 | 10b | `USE_FULL_ASSERT` · `assert.c` | 기존(C5AI · H5)은 있다 |
-| 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 필요한 단계(47 등)에서 맞춘다 |
+| 19 · 20 · 25 | `usbBegin(mode)`, reset 카운터 API · `reset update/fault`, fault getter | 47 에서 reset 카운터 API(`resetGet/SetBootTry` · `resetGet/IncFaultCount` · `resetConfirmBoot`)만 넣었다. 나머지는 필요한 단계에서 |

@@ -92,24 +92,23 @@ uint32_t micros(void)
 }
 
 /*
- * 앱으로 넘어가기 (42, 40 7절) — FRDM-IMXRT1186 rt1180-boot bspJumpToApp 를 이 칩에 맞게.
+ * 앱으로 넘어가기 (42, 40 7절) — stm32h5-w6300 stm32h5-boot 처럼 bspDeInit() → 점프.
  *
  * 앱의 Reset_Handler(handoff.c)는 TinyUF2 에서 들어오는 것을 가정해 SysTick · NVIC · USB ·
  * ICACHE 를 스스로 정리하고, 클럭 · XSPI 도 처음부터 다시 설정한다. 그래도 부트로더가 켠 것은
  * 여기서 끄고 넘긴다 (앱이 VTOR 를 옮기기 전에 남은 인터럽트가 부트로더 핸들러로 가지 않게).
+ * USB 는 hw 라 부르는 쪽(bootJumpFirm)이 먼저 닫는다.
  *
- * - USB : 앱으로 갈 때는 열지 않는다 (판정을 USB 를 켜기 전에 한다)
+ * bspDeInit
  * - 인터럽트 : SysTick · NVIC 를 끄고 대기를 지운다. PRIMASK 는 막은 채로 — 앱 resetMain 이 연다
  * - ICACHE : 무효화하고 끈다 (43 이후 부트로더가 앱을 방금 썼을 수 있다)
+ * - RCC 는 되돌리지 않는다 (앱이 처음부터 설정한다)
+ * bspJumpToAddr
  * - MSPLIM · CONTROL : 부트로더 스택 하한이 남으면 앱 스택에서 폴트 (앱 Reset_Handler 도 푼다)
  * - VTOR · MSP · PC : 앱 벡터 [0] · [1]. MSP 를 바꾼 뒤에는 스택을 쓰지 않도록 어셈블리로
  */
-void bspJumpToApp(uint32_t vector_addr)
+void bspDeInit(void)
 {
-  uint32_t msp   = *(volatile uint32_t *)(vector_addr + 0);
-  uint32_t entry = *(volatile uint32_t *)(vector_addr + 4);
-
-
   __disable_irq();
 
   SysTick->CTRL = 0;
@@ -137,7 +136,15 @@ void bspJumpToApp(uint32_t vector_addr)
     }
     ICACHE->CR &= ~ICACHE_CR_EN;
   }
+}
 
+void bspJumpToAddr(uint32_t vector_addr)
+{
+  uint32_t msp   = *(volatile uint32_t *)(vector_addr + 0);
+  uint32_t entry = *(volatile uint32_t *)(vector_addr + 4);
+
+
+  __disable_irq();
   __set_MSPLIM(0);
   __set_PSPLIM(0);
   __set_CONTROL(0);

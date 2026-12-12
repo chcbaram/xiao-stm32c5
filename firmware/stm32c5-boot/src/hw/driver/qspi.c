@@ -56,11 +56,16 @@ static bool is_quad  = false;
 static bool is_mmap  = false;
 static uint32_t prescaler = QSPI_PRESCALER_DEF;
 static hal_xspi_handle_t hxspi;
+#ifdef _USE_HW_RTOS
+static SemaphoreHandle_t mutex_lock = NULL;    // 앱: cmd 스레드(다운로드) · 메인 루프(boot 확인) · CLI 가 같이 쓴다
+#endif
 
 #if CLI_USE(HW_QSPI)
 static void cliCmd(cli_args_t *args);
 #endif
 
+static void qspiLock(void);
+static void qspiUnlock(void);
 static void qspiCmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst);
 static bool qspiCmdOnly(uint8_t inst);
 static bool qspiReadReg(uint8_t inst, uint8_t *p_data, uint32_t length);
@@ -88,6 +93,11 @@ bool qspiInit(void)
 
   is_init = false;
   is_mmap = false;
+
+#ifdef _USE_HW_RTOS
+  if (mutex_lock == NULL)
+    mutex_lock = xSemaphoreCreateMutex();
+#endif
 
   qspiGpioInit();
 
@@ -150,32 +160,44 @@ bool qspiGetInfo(qspi_info_t *p_info)
 
 bool qspiRead(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
+  bool ret;
+
   if (!qspiCheckRange(addr, length)) return false;
-  return qspiReadIndirect(addr, p_data, length);
+
+  qspiLock();
+  ret = qspiReadIndirect(addr, p_data, length);
+  qspiUnlock();
+  return ret;
 }
 
 bool qspiWrite(uint32_t addr, const uint8_t *p_data, uint32_t length)
 {
+  bool ret = true;
+
   if (!qspiCheckRange(addr, length)) return false;
 
-  while (length > 0)
+  qspiLock();
+  while (ret == true && length > 0)
   {
     // 페이지(256 B) 경계를 넘으면 페이지 처음으로 감겨 들어가므로 나눠 쓴다
     uint32_t len = QSPI_PAGE_SIZE - (addr % QSPI_PAGE_SIZE);
     if (len > length) len = length;
 
-    if (!qspiProgramPage(addr, p_data, len)) return false;
+    ret = qspiProgramPage(addr, p_data, len);
 
     addr   += len;
     p_data += len;
     length -= len;
   }
-  return true;
+  qspiUnlock();
+  return ret;
 }
 
 bool qspiErase(uint32_t addr, uint32_t length)
 {
   uint32_t end;
+
+  bool     ret = true;
 
   if (!qspiCheckRange(addr, length)) return false;
 
@@ -183,20 +205,22 @@ bool qspiErase(uint32_t addr, uint32_t length)
   end  = addr + length;
   addr = addr - (addr % QSPI_SECTOR_SIZE);
 
-  while (addr < end)
+  qspiLock();
+  while (ret == true && addr < end)
   {
     if ((addr % QSPI_BLOCK_SIZE) == 0 && (end - addr) >= QSPI_BLOCK_SIZE)
     {
-      if (!qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS)) return false;
+      ret   = qspiEraseUnit(CMD_BLOCK_ERASE, addr, TIMEOUT_BLOCK_MS);
       addr += QSPI_BLOCK_SIZE;
     }
     else
     {
-      if (!qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS)) return false;
+      ret   = qspiEraseUnit(CMD_SECTOR_ERASE, addr, TIMEOUT_SECTOR_MS);
       addr += QSPI_SECTOR_SIZE;
     }
   }
-  return true;
+  qspiUnlock();
+  return ret;
 }
 
 bool qspiEraseBlock(uint32_t block_addr)
@@ -273,6 +297,22 @@ uint32_t qspiGetLength(void)
 
 
 // ---- 내부 함수 ----
+
+void qspiLock(void)
+{
+#ifdef _USE_HW_RTOS
+  if (mutex_lock != NULL)
+    xSemaphoreTake(mutex_lock, portMAX_DELAY);
+#endif
+}
+
+void qspiUnlock(void)
+{
+#ifdef _USE_HW_RTOS
+  if (mutex_lock != NULL)
+    xSemaphoreGive(mutex_lock);
+#endif
+}
 
 void qspiCmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
 {

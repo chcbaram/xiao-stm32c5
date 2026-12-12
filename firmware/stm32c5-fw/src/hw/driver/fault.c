@@ -92,6 +92,7 @@ void faultRecord(const char *p_msg, uint32_t *p_stack)
   fault_log.magic_number = FAULT_MAGIC;
 #ifdef _USE_HW_RESET
   resetMarkReason(RESET_BIT_FAULT);
+  resetIncFaultCount();
 #endif
 }
 

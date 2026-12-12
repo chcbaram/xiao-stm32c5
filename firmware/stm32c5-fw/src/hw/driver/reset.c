@@ -193,6 +193,38 @@ uint32_t resetGetCount(void)
   return reset_count;
 }
 
+uint32_t resetGetBootTry(void)
+{
+  uint32_t count = 0;
+
+  rtcGetReg(HW_RTC_BOOT_TRY, &count);
+  return count;
+}
+
+void resetSetBootTry(uint32_t count)
+{
+  rtcSetReg(HW_RTC_BOOT_TRY, count);
+}
+
+uint32_t resetGetFaultCount(void)
+{
+  uint32_t count = 0;
+
+  rtcGetReg(HW_RTC_FAULT_CNT, &count);
+  return count;
+}
+
+void resetIncFaultCount(void)
+{
+  rtcSetReg(HW_RTC_FAULT_CNT, resetGetFaultCount() + 1);
+}
+
+void resetConfirmBoot(void)
+{
+  rtcSetReg(HW_RTC_BOOT_TRY, 0);
+  rtcSetReg(HW_RTC_FAULT_CNT, 0);
+}
+
 
 #if CLI_USE(HW_RESET)
 void cliCmd(cli_args_t *args)
@@ -211,6 +243,8 @@ void cliCmd(cli_args_t *args)
         cliPrintf("  %s\n", reset_bit_str[i]);
     }
     cliPrintf("boot mode : 0x%X\n", (int)boot_mode);
+    cliPrintf("boot try  : %d / %d\n", (int)resetGetBootTry(), HW_BOOT_TRY_MAX);
+    cliPrintf("fault cnt : %d / %d\n", (int)resetGetFaultCount(), HW_BOOT_FAULT_MAX);
     ret = true;
   }
 

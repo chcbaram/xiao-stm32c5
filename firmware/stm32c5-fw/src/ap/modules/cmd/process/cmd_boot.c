@@ -175,7 +175,13 @@ void cmdBootFwBegin(cmd_t *p_cmd)
 
   if (err_code == OK)
   {
-    wr_slot     = bootGetWriteSlot();
+    wr_slot = bootGetWriteSlot();
+    if (wr_slot < 0)
+      err_code = ERR_BOOT_NO_SLOT;
+  }
+
+  if (err_code == OK)
+  {
     wr_addr     = bootGetSlotAddr((uint8_t)wr_slot) + BOOT_SLOT_HDR_SIZE;
     wr_length   = (int32_t)size;
     wr_index    = 0;

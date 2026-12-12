@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261212R27"
+#define _DEF_FIRMWATRE_VERSION    "V261212R28"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_APP
@@ -43,9 +43,15 @@
 #define      HW_RTC_BOOT_MODE       3
 #define      HW_RTC_RESET_BITS      4
 #define      HW_RTC_RESET_CNT       5
+#define      HW_RTC_BOOT_TRY        6
+#define      HW_RTC_FAULT_CNT       7
 #define      HW_RTC_CALENDAR                          // 달력은 앱만 (부트로더는 백업 레지스터만)
 
 #define _USE_HW_RESET
+#define      HW_BOOT_TRY_MAX        3                 // 확인 전 앱이 이만큼 못 뜨면 되돌린다 (47)
+#define      HW_BOOT_FAULT_MAX      3                 // 확인된 앱이 폴트로 이만큼 거푸 리셋되면 부트로더에 머문다
+#define      HW_BOOT_CONFIRM_MS     10000             // USB 가 붙고 이만큼 살아 있으면 확인
+#define      HW_BOOT_CONFIRM_NO_USB_MS 60000          // USB 가 안 붙어도 이만큼이면 확인 (배터리로만 쓸 때)
 
 #define _USE_HW_BUTTON
 #define      HW_BUTTON_MAX_CH       1

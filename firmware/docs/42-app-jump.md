@@ -62,7 +62,7 @@ cmake --build build --target flash-uf2  # 리셋 두 번 → XIAOC5BOOT 에 복�
 |---|---|---|
 | ① | 백업 레지스터 `HW_RTC_BOOT_MODE` 의 `MODE_BIT_BOOT` (앱 `reset boot`) | 머문다 `stay (boot request)` |
 | ② | TAG magic · `tag_crc` · `fw_addr` · `fw_size` 범위 → `firm_size == fw_size` → 이미지 CRC → `firm_addr` | 하나라도 틀리면 머문다 `stay (no valid app)` |
-| ③ | 모두 맞음 | `bspJumpToApp(0x0801_A000)` |
+| ③ | 모두 맞음 | `bspJumpToAddr(0x0801_A000)` |
 
 - **판정은 USB 를 켜기 전에 한다.** `hwInit` 에서 `usbInit` · `cdcInit` · `logOpen` 을 빼고 모듈 init 으로 옮겼다. `apInit` 이 `bootUp()` 을 `moduleInit()` 보다 먼저 부르므로, 점프하면 모듈 init(usb · log · cli)은 돌지 않고 PC 에는 부트로더가 한 번도 보이지 않는다(40 6절). 처음(42)에는 판정이 `boot` 모듈 init(HIGH)에 있었다. 찾기 어려워 13 7절 #26 에서 `ap.c` 로 옮겼다.
 - 판정 시간 **12 ms** (78,600 B CRC-16, 144 MHz, 표 방식). 904 KB 꽉 차면 약 140 ms 로 본다.
@@ -77,7 +77,9 @@ cmake --build build --target flash-uf2  # 리셋 두 번 → XIAOC5BOOT 에 복�
 - 머물 때만 `resetCommit()` 으로 앱의 `resetInit()` 과 같은 기록(원인 · 모드 지움, 횟수 + 1)을 한다.
 - 그래서 앱 `reset reset` → 부트로더 통과 → 앱에서 `RESET_BIT_SOFT`, 리셋 버튼 → 앱에서 `RESET_BIT_PIN` 이 그대로 보인다.
 
-## 4. 점프 — `bspJumpToApp` (부트로더 bsp)
+## 4. 점프 — `bspDeInit` → `bspJumpToAddr` (부트로더 bsp)
+
+47 에서 h5 처럼 정리(`bspDeInit`: 인터럽트 · ICACHE)와 점프(`bspJumpToAddr`: 스택 한계 · VTOR · MSP · PC)를 나눴다. `bootJumpFirm` 이 `usbDeInit` → `bspDeInit` → `bspJumpToAddr` 순서로 부른다.
 
 | 할 일 | 이유 |
 |---|---|

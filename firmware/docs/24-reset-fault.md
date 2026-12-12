@@ -25,6 +25,8 @@ TinyUF2 는 RCC RSR(리셋 원인 플래그)을 지우고 넘긴다. 전원 인�
 | 3 `HW_RTC_BOOT_MODE` | 부트 모드 (`reset boot` → 41 의 부트로더가 읽는다) — 읽고 지운다 |
 | 4 `HW_RTC_RESET_BITS` | 우리가 리셋하기 전에 적는 원인 비트 (SOFT · FAULT) — 읽고 지운다 |
 | 5 `HW_RTC_RESET_CNT` | 전원 인가 뒤 부팅 횟수 |
+| 6 `HW_RTC_BOOT_TRY` | 확인 전 앱의 부팅 시도 횟수 (47). 부트로더가 올리고 확인 · 옮기기 · 머물기에서 0 |
+| 7 `HW_RTC_FAULT_CNT` | 폴트 리셋 횟수 (47). `fault.c` 가 올리고 확인 · 옮기기 · 머물기에서 0 |
 
 | 판단 | 원인 |
 |---|---|

@@ -22,6 +22,7 @@
 #define ERR_BOOT_TAG_SIZE             0x0014
 #define ERR_BOOT_FLASH_READ           0x0015
 #define ERR_BOOT_NO_PENDING           0x0016
+#define ERR_BOOT_NO_SLOT              0x0017
 
 
 #define ERR_CMD_MAX_LENGTH            0x0020

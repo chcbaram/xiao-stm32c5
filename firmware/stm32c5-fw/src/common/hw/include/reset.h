@@ -36,6 +36,11 @@ void     resetSetBits(uint32_t data);
 void     resetSetBootMode(uint32_t data);
 uint32_t resetGetBootMode(void);
 uint32_t resetGetCount(void);                    // 전원 인가 뒤 부팅 횟수
+uint32_t resetGetBootTry(void);                  // 확인 전 앱으로 점프한 횟수 (47)
+void     resetSetBootTry(uint32_t count);
+uint32_t resetGetFaultCount(void);               // 확인 뒤 폴트로 거푸 리셋된 횟수
+void     resetIncFaultCount(void);
+void     resetConfirmBoot(void);                 // 둘 다 0 으로 — 앱이 정상으로 떴다
 
 #endif
 
