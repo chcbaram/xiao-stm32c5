@@ -13,6 +13,7 @@ extern "C" {
 typedef struct
 {
   uint32_t time_us; // 읽은 시각 (micros)
+  uint32_t drdy_us; // 마지막 INT1 데이터 준비 시각 (micros, 인터럽트에서) — 표본이 만들어진 때에 가깝다
   int16_t  acc[3];  // x y z, × acc_scale = g
   int16_t  gyro[3]; // x y z, × gyro_scale = dps
   int16_t  temp;    // × temp_scale + temp_offset = °C
@@ -56,7 +57,8 @@ bool     imuSetOdr(uint16_t odr_hz); // 칩이 고를 수 있는 값 중 odr_hz 
 bool     imuSetAccRange(uint16_t fs_g);
 bool     imuSetGyroRange(uint16_t fs_dps);
 void     imuGetConfig(imu_config_t *p_config);
-uint32_t imuGetIntCount(void); // INT1 데이터 준비 펄스 수
+uint32_t imuGetIntCount(void);                 // INT1 데이터 준비 펄스 수
+bool     imuSetCallBack(void (*p_func)(void)); // INT1 데이터 준비 때 부른다 (인터럽트 문맥, 64)
 
 
 #endif

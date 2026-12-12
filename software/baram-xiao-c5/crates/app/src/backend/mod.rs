@@ -10,7 +10,7 @@
 //! 스레드:
 //! - 화면: `Job` 을 보내고 매 프레임 `Event` 를 비운다. 블로킹 I/O 없음.
 //! - 작업 스레드 (장치 하나): `Job` 을 하나씩. 응답을 기다리는 명령은 여기서만.
-//! - 수신 스레드 (`Link` 가 띄움): 바이트를 패킷으로 잘라 RESP 는 작업 스레드로, LOG 는 `Event` 로.
+//! - 수신 스레드 (`Link` 가 띄움): 바이트를 패킷으로 잘라 RESP 는 작업 스레드로, LOG · STREAM 은 `Event` 로.
 //! - CLI 수신 · 송신 스레드 (`CliLink`, 69): 받은 바이트는 `Event::Cli` 로, 화면은 `CliOpened` 의 `Sender` 로 바로 보낸다.
 
 pub mod virtual_dev;
@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use baram_xiao_c5_proto::boot::{BootInfo, Version};
 use baram_xiao_c5_proto::dev::{DevInfo, ModEntry, ModList};
+use baram_xiao_c5_proto::stream::StreamDesc;
 use baram_xiao_c5_proto::{cmd, err, PacketType, Parser, MAX_RX_DATA};
 
 /// 장치에서 읽는 쪽 · 쓰는 쪽. 실제 보드(시리얼)와 가상 장치가 같은 모양으로 낸다.
@@ -80,6 +81,9 @@ pub enum Job {
     /// 끊긴 장치에 다시 붙어 본다 (자동 다시 연결, 1 초마다). 실패해도 로그를 남기지 않는다.
     Reconnect(Target),
     Disconnect,
+    /// 스트림을 켠다 (64). STREAM_DESC 를 다시 읽어 `Event::StreamDesc` 로 보낸 뒤 START.
+    StreamStart(u8),
+    StreamStop(u8),
 }
 
 /// 로그 한 줄의 종류. 화면이 색으로 구분한다.
@@ -99,6 +103,8 @@ pub struct DevDesc {
     /// 61 의 `DEV_INFO`. 펌웨어 dev 모듈(63) 전에는 None.
     pub dev: Option<DevInfo>,
     pub mods: Vec<ModEntry>,
+    /// 스트림 설명 (64). 번호 = 자리.
+    pub streams: Vec<StreamDesc>,
 }
 
 /// 작업 스레드 · 수신 스레드 → 화면.
@@ -118,6 +124,12 @@ pub enum Event {
     Cli(Vec<u8>),
     /// CLI 포트를 열지 못했거나 잃었다 (까닭).
     CliClosed(String),
+    /// 스트림 설명을 다시 읽었다 (켜기 직전 — CLI 로 ODR · 범위가 바뀌었을 수 있다).
+    StreamDesc(Box<StreamDesc>),
+    /// 스트림이 켜졌다 · 꺼졌다 (보드 응답 뒤).
+    StreamOn(u8, bool),
+    /// STREAM 패킷 DATA (스트림 번호, DATA). 화면이 설명으로 푼다.
+    Stream(u8, Vec<u8>),
 }
 
 /// 화면으로 보내고 깨운다. 수신 스레드가 복제해서 쓴다.
@@ -145,7 +157,7 @@ pub struct Counters {
     pub tx: AtomicU64,
     /// 체크섬 · 길이 오류로 버린 패킷.
     pub bad: AtomicU64,
-    /// 아직 다루지 않는 패킷 (EVENT · STREAM, 63 · 64 에서).
+    /// 아직 다루지 않는 패킷 (EVENT, 65 에서).
     pub other: AtomicU64,
 }
 
@@ -198,6 +210,30 @@ fn worker(jobs: Receiver<Job>, em: Emitter, cnt: Arc<Counters>) {
             Job::Disconnect => {
                 close(&mut link, &mut cli);
                 em.send(Event::Disconnected);
+            }
+            Job::StreamStart(id) | Job::StreamStop(id) if link.is_none() => {
+                em.log(Lvl::Warn, format!("stream {id}: not connected"));
+            }
+            Job::StreamStart(id) => {
+                let l = link.as_mut().expect("link");
+                let r = l
+                    .request_ok(cmd::STREAM_DESC, &[id])
+                    .and_then(|d| StreamDesc::decode(&d).map_err(|e| format!("STREAM_DESC: {e:?}")))
+                    .and_then(|d| {
+                        em.send(Event::StreamDesc(Box::new(d)));
+                        l.request_ok(cmd::STREAM_START, &[id])
+                    });
+                match r {
+                    Ok(_) => em.send(Event::StreamOn(id, true)),
+                    Err(e) => em.log(Lvl::Err, format!("stream {id} start: {e}")),
+                }
+            }
+            Job::StreamStop(id) => {
+                let l = link.as_mut().expect("link");
+                match l.request_ok(cmd::STREAM_STOP, &[id]) {
+                    Ok(_) => em.send(Event::StreamOn(id, false)),
+                    Err(e) => em.log(Lvl::Err, format!("stream {id} stop: {e}")),
+                }
             }
         }
         // 수신 스레드가 포트를 잃었으면 닫는다 (화면은 Lost 를 받았다)
@@ -265,7 +301,12 @@ fn describe(link: &mut Link) -> Result<DevDesc, String> {
             mods.extend((0..l.count()).filter_map(|i| l.entry(i)));
         }
     }
-    Ok(DevDesc { info, version, dev, mods })
+    let mut streams = Vec::new();
+    for id in 0..dev.map_or(0, |d| d.stream_count) {
+        let d = link.request_ok(cmd::STREAM_DESC, &[id])?;
+        streams.push(StreamDesc::decode(&d).map_err(|e| format!("STREAM_DESC: {e:?}"))?);
+    }
+    Ok(DevDesc { info, version, dev, mods, streams })
 }
 
 /// 응답 하나: (ERR, DATA).
@@ -317,6 +358,7 @@ impl Link {
                                     let _ = resp_tx.send((pk.cmd, pk.err, pk.data.to_vec()));
                                 }
                                 PacketType::Log => em.send(Event::BoardLog(pk.data.to_vec())),
+                                PacketType::Stream => em.send(Event::Stream(pk.cmd as u8, pk.data.to_vec())),
                                 _ => {
                                     cnt2.other.fetch_add(1, Ordering::Relaxed);
                                 }

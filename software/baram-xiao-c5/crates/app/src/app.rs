@@ -3,7 +3,7 @@
 //! ```text
 //! ┌ 메뉴: File · Device · View · Help ─────────────────────────────────────┐
 //! ├ [장치 ▼] [Scan] [Connect] │ XIAO-C5-FW V261213R32 APP                   ┤
-//! ├ DEVICE ───────────┬ PANELS (64 부터) ──────────────────────────────────┤
+//! ├ DEVICE ───────────┬ PANELS: 스트림마다 범용 그래프 (64) ─────────────────┤
 //! │ 상태 · 포트 · 판  │                                                    │
 //! ├ MODULES ──────────┤                                                    │
 //! │ (63 부터)         │                                                    │
@@ -26,6 +26,7 @@ use eframe::egui::{self, RichText};
 use crate::backend::{self, Counters, DevDesc, Event, Job, Kind, Lvl, Target};
 use crate::dev as shot;
 use crate::i18n::{self, Tr};
+use crate::panels::stream::{Action, StreamPanel};
 use crate::panels::terminal::{Port, Terminal};
 use crate::theme::{self, Tone};
 
@@ -106,6 +107,8 @@ pub struct App {
     cur: Option<(Target, Box<DevDesc>)>,
     log: LogBuf,
     term: Terminal,
+    /// 스트림 번호 순 (64). 연결 때 만들고, 다시 연결되면 켜 두었던 것을 다시 켠다.
+    streams: Vec<StreamPanel>,
     start: Instant,
     last_try: Instant,
     /// 초당 받은 바이트 (상태 줄): (지난 표본 시각, 그때 rx, 속도).
@@ -152,6 +155,7 @@ impl App {
             cur: None,
             log: LogBuf::new(LOG_CAP),
             term: Terminal::new(),
+            streams: Vec::new(),
             start: now,
             last_try: now,
             rate: (now, 0, 0.0),
@@ -226,6 +230,7 @@ impl App {
                         self.s.last_serial = t.serial.clone();
                     }
                     self.state = State::Online;
+                    self.set_streams(&d);
                     self.cur = Some((t, d));
                 }
                 Event::Disconnected => {
@@ -235,6 +240,7 @@ impl App {
                     }
                     self.state = State::Offline;
                     self.cur = None;
+                    self.streams.clear();
                     self.term.detached();
                 }
                 Event::Lost(why) => {
@@ -242,6 +248,9 @@ impl App {
                     self.app_log(Lvl::Warn, &format!("port lost: {why}"));
                     self.state = State::Lost;
                     self.last_try = Instant::now();
+                    for p in &mut self.streams {
+                        p.on = false;
+                    }
                     self.term.detached();
                 }
                 Event::CliOpened(tx) => {
@@ -258,7 +267,42 @@ impl App {
                     }
                     self.term.closed(why);
                 }
+                Event::StreamDesc(d) => {
+                    if let Some(p) = self.streams.get_mut(d.id as usize) {
+                        p.set_desc(*d);
+                    }
+                }
+                Event::StreamOn(id, on) => {
+                    if let Some(p) = self.streams.get_mut(id as usize) {
+                        p.on = on;
+                    }
+                }
+                Event::Stream(id, data) => {
+                    let r = self.streams.get_mut(id as usize).map(|p| p.feed(&data));
+                    if let Some(Err(e)) = r {
+                        self.app_log(Lvl::Err, &format!("stream {id}: {e}"));
+                    }
+                }
             }
+        }
+    }
+
+    /// 연결 때 스트림 패널을 만든다. 같은 번호 · 같은 모양이면 켜 둔 상태를 이어받아 다시 켠다 (60 5절).
+    fn set_streams(&mut self, d: &DevDesc) {
+        let old = std::mem::take(&mut self.streams);
+        let auto = self.shot.as_ref().is_some_and(|s| s.stream);
+        for desc in &d.streams {
+            let title =
+                d.mods.get(desc.mod_idx as usize).map_or_else(|| "STREAM".into(), |m| m.name.as_str().to_string());
+            let mut p = StreamPanel::new(*desc, title);
+            p.want_on = auto
+                || old.iter().any(|o| {
+                    o.want_on && o.desc.id == desc.id && o.desc.ch_count == desc.ch_count && o.title == p.title
+                });
+            if p.want_on {
+                let _ = self.jobs.send(Job::StreamStart(desc.id));
+            }
+            self.streams.push(p);
         }
     }
 
@@ -390,7 +434,7 @@ impl App {
             }
             if other > 0 {
                 theme::sep(ui);
-                ui.label(theme::text(ui, format!("PKT {other}"), Tone::Dim)).on_hover_text("EVENT · STREAM (63 · 64)");
+                ui.label(theme::text(ui, format!("PKT {other}"), Tone::Dim)).on_hover_text("EVENT (65)");
             }
             theme::sep(ui);
             ui.label(theme::text(ui, format!("LOG {}", self.log.len()), Tone::Dim));
@@ -493,10 +537,42 @@ impl App {
     fn panels(&mut self, ui: &mut egui::Ui) {
         let t = self.t();
         theme::section(ui, t.s_panels);
-        theme::inset(ui, |ui| {
-            ui.add_space(8.0);
-            ui.label(theme::text(ui, t.panels_hint, Tone::Dim));
-        });
+        if self.streams.is_empty() {
+            theme::inset(ui, |ui| {
+                ui.add_space(8.0);
+                ui.label(theme::text(ui, t.panels_hint, Tone::Dim));
+            });
+            return;
+        }
+        let online = self.state == State::Online;
+        let mut acts = Vec::new();
+        // 지금은 스트림 패널을 위아래로 나눠 놓는다 (IMU 하나). 많아지면 탭 · 접기 (64-2 이후)
+        let h = ui.available_height() / self.streams.len() as f32;
+        for p in &mut self.streams {
+            ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+                theme::inset(ui, |ui| {
+                    if let Some(a) = p.ui(ui, t, online) {
+                        acts.push(a);
+                    }
+                });
+            });
+        }
+        for a in acts {
+            match a {
+                Action::Start(id) => {
+                    if let Some(p) = self.streams.get_mut(id as usize) {
+                        p.want_on = true;
+                    }
+                    let _ = self.jobs.send(Job::StreamStart(id));
+                }
+                Action::Stop(id) => {
+                    if let Some(p) = self.streams.get_mut(id as usize) {
+                        p.want_on = false;
+                    }
+                    let _ = self.jobs.send(Job::StreamStop(id));
+                }
+            }
+        }
     }
 
     /// 아래 패널: 터미널 · 로그 탭.

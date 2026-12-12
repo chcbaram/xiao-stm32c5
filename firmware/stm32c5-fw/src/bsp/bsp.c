@@ -2,12 +2,13 @@
 #include "hw_def.h"
 
 
-static void mpuInit(void);
-static system_status_t rccInit(void);
-static system_status_t nvicInit(void);
-static void hseInit(void);
-static void lseStart(void);
-static bsp_clock_t clock_status;
+static void                mpuInit(void);
+static system_status_t     rccInit(void);
+static system_status_t     nvicInit(void);
+static void                hseInit(void);
+static void                lseStart(void);
+static void                microsInit(void);
+static bsp_clock_t         clock_status;
 static hal_icache_handle_t hICACHE;
 
 
@@ -27,6 +28,7 @@ bool bspInit(void)
   hseInit();
   lseStart();
   clock_status.sysclk_hz = HAL_RCC_GetSYSCLKFreq();
+  microsInit();
 
   nvicInit();
   mpuInit();
@@ -73,22 +75,32 @@ uint32_t millis(void)
   return HAL_GetTick();
 }
 
+// TIM2 (32 비트) 를 1 MHz 로 돌린 값 그대로. 레지스터 하나라 인터럽트 안에서도 어긋나지 않는다 (64)
+//
 uint32_t micros(void)
 {
-  uint32_t       m0  = millis();
-  __IO uint32_t  u0  = SysTick->VAL;
-  uint32_t       m1  = millis();
-  __IO uint32_t  u1  = SysTick->VAL;
-  const uint32_t tms = SysTick->LOAD + 1;
+  return TIM2->CNT;
+}
 
-  if (m1 != m0)
-  {
-    return (m1 * 1000 + ((tms - u1) * 1000) / tms);
-  }
-  else
-  {
-    return (m0 * 1000 + ((tms - u0) * 1000) / tms);
-  }
+/*
+ * micros 용 TIM2 — 32 비트 자유 계수기, 1 µs 단위 (64)
+ *
+ *   SysTick(millis) + VAL 로 만들던 micros 는 SysTick 보다 높은 우선순위의 인터럽트(IMU INT1) 안에서
+ *   틱 처리 직전에 끼면 1 ms 뒤로 갔다 (6000 표본에 2 번). 하드웨어 계수기는 그런 틈이 없다.
+ *   APB1 분주 1 이라 타이머 클럭 = PCLK1. u32 µs 라 71.6 분마다 넘친다 (예전과 같다).
+ */
+void microsInit(void)
+{
+  RCC->APB1LENR |= RCC_APB1LENR_TIM2EN;
+  (void)RCC->APB1LENR;
+
+  TIM2->CR1 = 0;
+  TIM2->PSC = HAL_RCC_GetPCLK1Freq() / 1000000 - 1;
+  TIM2->ARR = 0xFFFFFFFF;
+  TIM2->CNT = 0;
+  TIM2->EGR = TIM_EGR_UG; // PSC 를 바로 넣는다
+  TIM2->SR  = 0;
+  TIM2->CR1 = TIM_CR1_CEN;
 }
 
 void Error_Handler(void)

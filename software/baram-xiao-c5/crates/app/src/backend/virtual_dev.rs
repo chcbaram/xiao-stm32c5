@@ -5,7 +5,8 @@
 //! 그래서 가상 장치로 통과한 화면 코드는 실제 보드에서도 같은 코드로 돈다.
 //!
 //! 지금 흉내 내는 것: INFO · VERSION, 63 의 DEV_INFO · MOD_LIST (실제 펌웨어보다 먼저), 부팅 로그와 2 초마다 로그 한 줄,
-//! CLI 포트 (69, `cli.c` 와 같은 줄 편집 · 이력 바이트). 스트림 · 파라미터는 64 · 65 에서 더한다.
+//! CLI 포트 (69, `cli.c` 와 같은 줄 편집 · 이력 바이트), 64 의 IMU 스트림 (천천히 기울고 도는 움직임 + 잡음).
+//! 파라미터는 65 에서 더한다.
 
 use super::{Rd, Wr};
 use std::io::{self, Read, Write};
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use baram_xiao_c5_proto::boot::{BootInfo, Version, MODE_APP};
 use baram_xiao_c5_proto::dev::{self, kind, DevInfo, ModEntry, ModList};
+use baram_xiao_c5_proto::stream::{ChDesc, SampleType, StreamData, StreamDesc, CH_MAX};
 use baram_xiao_c5_proto::{cmd, encode, encoded_len, err, PacketType, Parser, Text, MAX_RX_DATA, MAX_TX_DATA};
 
 use super::{Kind, Target};
@@ -115,8 +117,101 @@ fn modules() -> [ModEntry; 4] {
     ]
 }
 
+/// 가상 IMU 스트림 (실제 펌웨어 board/imu 와 같은 7 채널 i16, 61 7절).
+const IMU_RATE_HZ: f32 = 208.0;
+const IMU_MOD_IDX: u8 = 3;
+const ACC_SCALE: f32 = 0.000122;
+const GYRO_SCALE: f32 = 0.07;
+
+fn imu_desc() -> StreamDesc {
+    let mut ch = [ChDesc::EMPTY; CH_MAX];
+    for (i, a) in ["x", "y", "z"].iter().enumerate() {
+        ch[i] = ChDesc::new(&format!("acc_{a}"), "g", ACC_SCALE, 0.0);
+        ch[3 + i] = ChDesc::new(&format!("gyro_{a}"), "dps", GYRO_SCALE, 0.0);
+    }
+    ch[6] = ChDesc::new("temp", "°C", 1.0 / 256.0, 6400.0);
+    StreamDesc { id: 0, mod_idx: IMU_MOD_IDX, sample_type: SampleType::I16, rate_hz: IMU_RATE_HZ, ch_count: 7, ch }
+}
+
+/// 가짜 보드의 상태: 스트림 켜짐 · 순번 · 다음 표본 번호.
+struct Board {
+    start: Instant,
+    on: bool,
+    seq: u16,
+    /// 켠 뒤 보낸 표본 수 (= 다음 표본 번호).
+    k: u64,
+    /// 켠 시각 (보드 µs).
+    on_us: u64,
+    rng: u32,
+}
+
+impl Board {
+    fn new() -> Self {
+        Self { start: Instant::now(), on: false, seq: 0, k: 0, on_us: 0, rng: 0x1234_5678 }
+    }
+
+    fn now_us(&self) -> u64 {
+        self.start.elapsed().as_micros() as u64
+    }
+
+    /// 0 근처 잡음 (−1 ~ 1). 의존성 없이 xorshift.
+    fn noise(&mut self) -> f32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        (self.rng as f32 / u32::MAX as f32) * 2.0 - 1.0
+    }
+
+    /// 시각 t (s) 의 표본: roll · pitch 가 천천히 흔들리고 yaw 가 돈다.
+    fn imu_sample(&mut self, t: f32) -> [i16; 7] {
+        use std::f32::consts::TAU;
+        let roll = 0.5 * (TAU * 0.10 * t).sin();
+        let pitch = 0.3 * (TAU * 0.07 * t).sin();
+        let droll = 0.5 * TAU * 0.10 * (TAU * 0.10 * t).cos();
+        let dpitch = 0.3 * TAU * 0.07 * (TAU * 0.07 * t).cos();
+        let dyaw = 0.4 * (TAU * 0.05 * t).sin();
+        let acc = [-pitch.sin(), roll.sin() * pitch.cos(), roll.cos() * pitch.cos()];
+        let gyro = [droll.to_degrees(), dpitch.to_degrees(), dyaw.to_degrees()];
+        let mut v = [0i16; 7];
+        for i in 0..3 {
+            v[i] = ((acc[i] + 0.002 * self.noise()) / ACC_SCALE) as i16;
+            v[3 + i] = ((gyro[i] + 0.3 * self.noise()) / GYRO_SCALE) as i16;
+        }
+        v[6] = ((0.5 + 0.02 * self.noise() + 0.2 * (t / 60.0).sin()) * 256.0) as i16;
+        v
+    }
+
+    /// 지금까지 쌓인 표본을 STREAM 패킷으로 (10 ms 마다 불린다).
+    fn stream_packets(&mut self) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        if !self.on {
+            return out;
+        }
+        let dt_us = (1e6 / IMU_RATE_HZ) as u64;
+        let due = (self.now_us() - self.on_us) / dt_us + 1;
+        while self.k < due {
+            let n = (due - self.k).min(72) as u8;
+            let t0 = self.on_us + self.k * dt_us;
+            let mut samples = Vec::with_capacity(n as usize * 14);
+            for j in 0..n as u64 {
+                let t = (self.on_us + (self.k + j) * dt_us) as f32 / 1e6;
+                for v in self.imu_sample(t) {
+                    samples.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            let d = StreamData { seq: self.seq, t0_us: t0 as u32, dt_us: dt_us as u32, n, samples: &samples };
+            let mut b = vec![0u8; StreamData::HEAD_LEN + samples.len()];
+            let len = d.encode(&mut b).expect("virtual stream");
+            out.push(packet(PacketType::Stream, 0, 0, &b[..len]));
+            self.seq = self.seq.wrapping_add(1);
+            self.k += n as u64;
+        }
+        out
+    }
+}
+
 /// 명령 하나 → (ERR, DATA).
-fn reply(c: u16, data: &[u8]) -> (u16, Vec<u8>) {
+fn reply(st: &mut Board, c: u16, data: &[u8]) -> (u16, Vec<u8>) {
     let mut out = vec![0u8; MAX_RX_DATA];
     let n = match c {
         cmd::INFO => BootInfo {
@@ -164,6 +259,23 @@ fn reply(c: u16, data: &[u8]) -> (u16, Vec<u8>) {
             let start = (data.first().copied().unwrap_or(0) as usize).min(all.len());
             ModList::encode(&all[start..], &mut out).map(|(n, _)| n)
         }
+        cmd::STREAM_DESC | cmd::STREAM_START | cmd::STREAM_STOP if data.first() != Some(&0) => {
+            return (err::STREAM_ID, Vec::new())
+        }
+        cmd::STREAM_DESC => imu_desc().encode(&mut out),
+        cmd::STREAM_START => {
+            if !st.on {
+                st.on = true;
+                st.seq = 0;
+                st.k = 0;
+                st.on_us = st.now_us();
+            }
+            Ok(0)
+        }
+        cmd::STREAM_STOP => {
+            st.on = false;
+            Ok(0)
+        }
         _ => return (err::CMD_NO_CMD, Vec::new()),
     };
     match n {
@@ -192,18 +304,21 @@ fn board(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
         }
     }
     let mut p = Parser::<MAX_TX_DATA>::new();
-    let start = Instant::now();
+    let mut st = Board::new();
+    let start = st.start;
     let mut next_tick = Duration::from_secs(2);
     let mut tick = 0u32;
     loop {
-        match from_pc.recv_timeout(Duration::from_millis(100)) {
+        // 스트림을 켜면 실제 보드처럼 10 ms 마다 묶어 보낸다
+        let wait = if st.on { Duration::from_millis(10) } else { Duration::from_millis(100) };
+        match from_pc.recv_timeout(wait) {
             Ok(bytes) => {
                 for b in bytes {
                     if let Some(Ok(pk)) = p.push(b) {
                         if pk.ptype != PacketType::Cmd {
                             continue;
                         }
-                        let (e, d) = reply(pk.cmd, pk.data);
+                        let (e, d) = reply(&mut st, pk.cmd, pk.data);
                         if to_pc.send(packet(PacketType::Resp, pk.cmd, e, &d)).is_err() {
                             return;
                         }
@@ -212,6 +327,11 @@ fn board(from_pc: Receiver<Vec<u8>>, to_pc: Sender<Vec<u8>>) {
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
+        }
+        for pk in st.stream_packets() {
+            if to_pc.send(pk).is_err() {
+                return;
+            }
         }
         if start.elapsed() >= next_tick {
             next_tick += Duration::from_secs(2);
@@ -404,16 +524,51 @@ mod tests {
 
     #[test]
     fn replies_decode() {
-        let (e, d) = reply(cmd::INFO, &[]);
+        let st = &mut Board::new();
+        let (e, d) = reply(st, cmd::INFO, &[]);
         assert_eq!(e, err::OK);
         assert_eq!(BootInfo::decode(&d).unwrap().version.as_str(), VERSION_STR);
-        let (_, d) = reply(cmd::MOD_LIST, &[2]);
+        let (_, d) = reply(st, cmd::MOD_LIST, &[2]);
         let l = ModList::decode(&d).unwrap();
         assert_eq!(l.count(), 2);
         assert_eq!(l.entry(1).unwrap().kind, kind::IMU);
-        let (_, d) = reply(cmd::MOD_LIST, &[4]);
+        let (_, d) = reply(st, cmd::MOD_LIST, &[4]);
         assert_eq!(ModList::decode(&d).unwrap().count(), 0);
-        assert_eq!(reply(0x0999, &[]).0, err::CMD_NO_CMD);
+        assert_eq!(reply(st, 0x0999, &[]).0, err::CMD_NO_CMD);
+    }
+
+    /// 가상 IMU 스트림: 설명대로 풀면 중력 1 g 근처 · 25 °C 근처, 순번 · 시각이 이어진다.
+    #[test]
+    fn virtual_stream() {
+        let st = &mut Board::new();
+        st.start -= Duration::from_secs(1);
+        assert_eq!(reply(st, cmd::STREAM_DESC, &[1]).0, err::STREAM_ID);
+        let (e, d) = reply(st, cmd::STREAM_DESC, &[0]);
+        assert_eq!(e, err::OK);
+        let desc = StreamDesc::decode(&d).unwrap();
+        assert_eq!((desc.ch_count, desc.mod_idx), (7, IMU_MOD_IDX));
+        assert_eq!(reply(st, cmd::STREAM_START, &[0]).0, err::OK);
+        // 50 ms 앞으로: 표본 약 10 개
+        st.on_us -= 50_000;
+        let pkts = st.stream_packets();
+        let mut p = Parser::<MAX_RX_DATA>::new();
+        let mut n = 0;
+        for b in pkts.concat() {
+            if let Some(Ok(pk)) = p.push(b) {
+                assert_eq!(pk.ptype, PacketType::Stream);
+                let s = StreamData::decode(pk.data, desc.sample_len()).unwrap();
+                for k in 0..s.n as usize {
+                    let a: f32 = (0..3).map(|c| s.value(&desc, k, c).powi(2)).sum::<f32>().sqrt();
+                    assert!((a - 1.0).abs() < 0.02, "|acc| {a}");
+                    assert!((s.value(&desc, k, 6) - 25.5).abs() < 0.5);
+                }
+                assert_eq!(s.t0_us as u64, st.on_us + n * 4807);
+                n += s.n as u64;
+            }
+        }
+        assert!((10..=12).contains(&n), "{n}");
+        assert_eq!(reply(st, cmd::STREAM_STOP, &[0]).0, err::OK);
+        assert!(st.stream_packets().is_empty());
     }
 
     /// 가짜 CLI 의 바이트를 터미널 모델에 넣으면 펌웨어와 같은 화면이 된다.

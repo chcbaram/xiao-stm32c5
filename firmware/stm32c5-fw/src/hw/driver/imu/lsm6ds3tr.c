@@ -25,7 +25,7 @@
  *   놓치면 다음 에지가 오지 않는다. EXTI13 상승 에지에서 imu.c 가 건 콜백을 부른다.
  */
 #define I2C_TIMEOUT_MS 10
-#define ODR_DEF        LSM6DS3TR_ODR_833Hz // 64 의 raw 스트림
+#define ODR_DEF        LSM6DS3TR_ODR_208Hz // 64 의 raw 스트림. I2C 폴링 읽기라 833 Hz 면 CPU 35 % (64 2절)
 #define ACC_FS_DEF     LSM6DS3TR_FS_XL_4g
 #define GYRO_FS_DEF    LSM6DS3TR_FS_G_2000dps
 #define INT_PORT       HAL_GPIOC

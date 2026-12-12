@@ -16,11 +16,15 @@ Seeed Studio XIAO STM32C5(STM32C5A3CG, Cortex-M33 144 MHz) 보드의 베어메�
 | USB | 컴포짓 CDC 두 채널 — CDC 0 CLI · CDC 1 로그 · 데이터 |
 | 시험 GUI | `baram-xiao-c5` (Rust · egui) — IMU 보기, 확장 핀 모듈을 붙이면 GUI 가 따라 넓어지는 구조 |
 | HAL | STM32C5 HAL2 드라이버 v2.0.0 · TinyUSB 0.21 (NUCLEO-C5A3ZG 에서 가져온다) |
-| 상태 | 부트로더 · USB 업데이트 · 확인과 되돌리기 · IMU 읽기 · 시험 GUI 뼈대 · GUI 터미널 (2026-12-13). 자세한 것은 [firmware/docs/README.md](firmware/docs/README.md) |
+| 상태 | 부트로더 · USB 업데이트 · 확인과 되돌리기 · IMU 읽기 · 시험 GUI 뼈대 · GUI 터미널 · 장치 모듈 · IMU 스트림 그래프 (2026-12-13). 자세한 것은 [firmware/docs/README.md](firmware/docs/README.md) |
 
 ## 시험 GUI
 
-`software/baram-xiao-c5` — 실제 보드에 붙어 GUI 안의 터미널로 CLI 를 쓰는 모습 (로드맵 69, 2026-12-13).
+`software/baram-xiao-c5` — 실제 보드의 IMU 7 채널(가속도 · 자이로 · 온도)이 208 Hz 스트림으로 흐르는 범용 그래프 (로드맵 64-1, 2026-12-13). 보드는 가만히 놓여 있다.
+
+![baram-xiao-c5, 실제 보드, IMU 스트림](software/baram-xiao-c5/docs/images/64-board-imu-stream-dark.png)
+
+GUI 안의 터미널로 CLI 를 쓰는 모습 (로드맵 69).
 
 ![baram-xiao-c5, 실제 보드, 터미널](software/baram-xiao-c5/docs/images/69-board-terminal-dark.png)
 

@@ -26,6 +26,7 @@
 
 
 
+// clang-format off
 typedef enum CmdType
 {
   PKT_TYPE_CMD        = 0x00,
@@ -33,7 +34,9 @@ typedef enum CmdType
   PKT_TYPE_EVENT      = 0x02,
   PKT_TYPE_LOG        = 0x03,
   PKT_TYPE_PING       = 0x04,
+  PKT_TYPE_STREAM     = 0x07,   // CMD = 스트림 번호 (61 7절, 64)
 } CmdType_t;
+// clang-format on
 
 
 typedef struct

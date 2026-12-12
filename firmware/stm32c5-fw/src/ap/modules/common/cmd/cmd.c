@@ -12,6 +12,9 @@
  *
  * CDC 1 은 log 모듈의 LOG 패킷과 같이 쓴다. 받기는 여기서만, 보내기는 uartLock() 으로 나눈다.
  * 명령 처리는 process/ 가 한다: 장치 공통(0x01xx)은 cmd_dev (cmd → dev, 63), 나머지는 cmd_boot (cmd → boot).
+ * 스트림 (64): 매 바퀴 cmdDevUpdate 가 dev 의 찬 묶음을 STREAM 패킷으로 보낸다. 받기 쪽 cmd_t 의 버퍼는
+ * 반쯤 받은 패킷을 쥐고 있을 수 있어서, 스트림은 같은 드라이버에 꽂은 보내기 전용 cmd_tx 로 보낸다.
+ * CDC 1 이 닫히거나 다시 열리면 모든 스트림을 멈춘다 (61 7절).
  * usb(cdcInit) · log(logOpen) 뒤에 연다.
  * 부트로더의 cmd 모듈과 같고, update 대신 스레드로 돈다.
  */
@@ -41,6 +44,7 @@ typedef enum
 } cmd_ch_t;
 
 static cmd_t        cmd[CMD_CH_MAX];
+static cmd_t        cmd_tx[CMD_CH_MAX];
 static cmd_driver_t cmd_driver[CMD_CH_MAX];
 
 static uint32_t rx_cnt     = 0;     // 받은 패킷
@@ -64,6 +68,8 @@ bool cmdModuleInit(void)
     }
     cmdInit(&cmd[i], &cmd_driver[i]);
     cmdOpen(&cmd[i]);
+    cmdInit(&cmd_tx[i], &cmd_driver[i]);
+    cmdOpen(&cmd_tx[i]);
   }
 
   if (threadCreate("cmd", cmdThread, NULL, _HW_DEF_THREAD_CMD_PRI, _HW_DEF_THREAD_CMD_STACK) != true)
@@ -75,6 +81,9 @@ bool cmdModuleInit(void)
 
 void cmdThread(void const *arg)
 {
+  uint32_t open_cnt = cdcGetOpenCount(HW_CDC_CH_DATA);
+  bool     is_connected;
+
   (void)arg;
 
   logPrintf("[OK] Thread Started : CMD\n");
@@ -94,6 +103,10 @@ void cmdThread(void const *arg)
           cmdBootProcess(&cmd[i]);
       }
     }
+
+    is_connected = cdcIsConnect(HW_CDC_CH_DATA) && cdcGetOpenCount(HW_CDC_CH_DATA) == open_cnt;
+    open_cnt     = cdcGetOpenCount(HW_CDC_CH_DATA);
+    cmdDevUpdate(&cmd_tx[CMD_CH_CDC], is_connected);
     delay(1); // CDC 받기는 폴링 (cmd 응답은 1 ms 늦어도 된다)
   }
 }

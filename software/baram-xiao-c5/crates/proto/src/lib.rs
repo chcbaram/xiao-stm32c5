@@ -11,6 +11,7 @@ pub mod cmd;
 pub mod dev;
 pub mod err;
 pub mod packet;
+pub mod stream;
 
 pub use packet::{encode, encoded_len, Packet, PacketType, ParseError, Parser, HEADER_LEN};
 

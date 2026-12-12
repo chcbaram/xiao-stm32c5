@@ -9,6 +9,14 @@ XIAO STM32C5 시험용 GUI (Rust · eframe/egui). 겉모습과 구조는 baram-c
 
 ## 화면
 
+실제 보드(V261213R34)의 IMU 스트림, Dark (64-1, 2026-12-13). 모듈 목록에서 스트림이 있는 IMU 를 보고 범용 그래프를 연다 — 같은 단위끼리 한 띠(g · dps · °C), 가로축은 보드 시각. 208 Hz, 놓친 패킷 0. 보드는 가만히 놓여 있고, 자이로 · 온도가 튀는 것은 이 칩의 잡음이다(31 확인 필요).
+
+![실제 보드, IMU 스트림, Dark](docs/images/64-board-imu-stream-dark.png)
+
+가상 장치의 IMU 스트림(천천히 기울고 도는 움직임 + 잡음), Light · 한국어.
+
+![가상 장치, IMU 스트림, Light](docs/images/64-virtual-imu-stream-light.png)
+
 실제 보드(V261213R32)에 붙어 GUI 안의 터미널로 `imu info` 를 친 모습, Dark (69, 2026-12-13). 보드에 아직 DEV_INFO 가 없어(63) MODULES 는 비어 있다.
 
 ![실제 보드, 터미널, Dark](docs/images/69-board-terminal-dark.png)
@@ -27,8 +35,9 @@ VSCode 에서 저장소 맨 위를 열었으면 태스크 `gui-run` (릴리스 `
 
 - 보드(`CAFE:40C5`)를 일련번호로 찾아 CLI · DATA 포트를 묶는다. 연결 줄에서 보드 또는 `VIRTUAL` 을 고른다.
 - 포트를 직접 줄 때: `BARAM_XIAO_C5_PORT=/dev/cu.usbmodemXXXX3`.
+- 스트림: 가운데 PANELS 의 `Start` 로 켠다. 창 2 · 5 · 10 s, `Pause` 로 멈춰 본다. 다시 연결되면 켜 두었던 스트림을 다시 켠다.
 - 터미널: 아래 패널 TERMINAL 탭을 누르고 친다. CLI 포트를 baram-term 이 쥐고 있으면 `BUSY` — 닫고 다시 연결한다.
-- 화면 캡처: `BARAM_XIAO_C5_SCREENSHOT=/tmp/shot.png BARAM_XIAO_C5_SCREENSHOT_CONNECT=virtual BARAM_XIAO_C5_SCREENSHOT_TYPE='help;' cargo run -p baram-xiao-c5` (`_THEME` · `_LANG` · `_SIZE` · `_MENU` · `_WAIT` · `_TAB` · `_TYPE`, [src/dev.rs](crates/app/src/dev.rs)).
+- 화면 캡처: `BARAM_XIAO_C5_SCREENSHOT=/tmp/shot.png BARAM_XIAO_C5_SCREENSHOT_CONNECT=virtual BARAM_XIAO_C5_SCREENSHOT_TYPE='help;' cargo run -p baram-xiao-c5` (`_THEME` · `_LANG` · `_SIZE` · `_MENU` · `_WAIT` · `_TAB` · `_TYPE` · `_STREAM`, [src/dev.rs](crates/app/src/dev.rs)).
 
 ## 검사
 

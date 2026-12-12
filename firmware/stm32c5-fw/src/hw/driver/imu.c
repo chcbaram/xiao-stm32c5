@@ -19,7 +19,7 @@
  *   기본 ODR · 범위와 받을 수 있는 값은 칩이 정한다. 여기는 getConfig 로 묻기만 한다.
  *   raw 값과 배율만 낸다. 자세는 PC 에서 계산한다 (64 7절).
  *   데이터 준비 인터럽트는 칩 드라이버가 받아 setCallBack 으로 넘긴다 (lcd 의 setCallBack 과 같다).
- *   지금은 수만 센다 — ODR 이 맞는지 보는 눈이고, 64 의 스트림이 이 신호로 읽기를 깨운다.
+ *   인터럽트에서 수를 세고 시각을 적은 뒤, 위에서 건 콜백(imuSetCallBack)을 부른다 — 64 의 IMU 모듈이 이걸로 읽기를 깨운다.
  */
 
 
@@ -34,7 +34,9 @@ static void imuDrdyCallback(void);
 static bool              is_init = false;
 static imu_driver_t      imu;
 static imu_config_t      imu_config;
-static volatile uint32_t int_cnt = 0;
+static volatile uint32_t int_cnt      = 0;
+static volatile uint32_t drdy_us      = 0;
+static void (*volatile user_cb)(void) = NULL;
 
 
 
@@ -81,6 +83,7 @@ bool imuRead(imu_raw_t *p_raw)
     return false;
 
   p_raw->time_us = micros();
+  p_raw->drdy_us = drdy_us;
   return imu.read(&p_raw->temp, p_raw->gyro, p_raw->acc);
 }
 
@@ -118,9 +121,18 @@ uint32_t imuGetIntCount(void)
   return int_cnt;
 }
 
+bool imuSetCallBack(void (*p_func)(void))
+{
+  user_cb = p_func;
+  return is_init;
+}
+
 void imuDrdyCallback(void)
 {
   int_cnt++;
+  drdy_us = micros();
+  if (user_cb != NULL)
+    user_cb();
 }
 
 
