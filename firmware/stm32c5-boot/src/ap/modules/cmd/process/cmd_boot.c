@@ -203,7 +203,7 @@ bool cmdBootProcess(cmd_t *p_cmd)
 
 
 
-static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
+uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
 {
   upd_state_t st;
   uint32_t    size   = 0;
@@ -240,7 +240,7 @@ static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
   return OK;
 }
 
-static uint16_t cmdBootErase(void)
+uint16_t cmdBootErase(void)
 {
   uint32_t pre_time;
   bool     ret;
@@ -256,7 +256,7 @@ static uint16_t cmdBootErase(void)
   return ret ? OK : ERR_BOOT_FLASH_ERASE;
 }
 
-static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
+uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
 {
   uint32_t offset = 0;
   uint32_t n;
@@ -283,7 +283,7 @@ static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
   return OK;
 }
 
-static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
+uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
 {
   /*
    * TAG 를 마지막에 쓴다. 이게 커밋 마커다.

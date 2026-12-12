@@ -30,6 +30,7 @@ XIAO STM32C5(STM32C5A3CG) 펌웨어. 디버거 없이 USB-C 하나로 작업한�
 - 구조는 NUCLEO-C5A3ZG(`~/hdd/git/NUCLEO-C5A3ZG/firmware/stm32c5-ai`)와 FRDM-IMXRT1186(`~/hdd/git/FRDM-IMXRT1186/firmware`)을 따른다: `main → bspInit → hwInit → apInit → apMain`, `ap/bsp/hw/common/lib` 계층.
 - 주석과 문서는 한국어. 로그 · CLI 출력은 영문.
 - 드라이버 `.c` 의 함수 배치: 맨 위에 static 프로토타입, 그다음 **공개 인터페이스 함수**, 그 아래 static 내부 함수, 맨 끝에 CLI (사용자 요청, 2026-12-12).
+- `static` 은 프로토타입에만 붙이고 함수 본체에는 붙이지 않는다. 프로토타입 없이 정의만 있는 함수만 본체에 `static` (사용자 결정, 2026-12-12, [13](firmware/docs/13-coding-rules.md) 2절).
 - 기능은 `ap/modules/<묶음>/` 에 `MODULE_DEF` 로 더한다. 이름 규칙 ([13](firmware/docs/13-coding-rules.md) 코드 규칙, 사용자 결정 2026-12-12 — 목표는 **일관되고 예측 가능한 코드**):
   - 파일: 폴더 이름 = 파일 이름 (`common/log/log.c`). 스레드인지 update 인지는 파일 이름에 넣지 않는다.
   - 모듈 `.c` 의 함수 배치: static 프로토타입 → `MODULE_DEF` → `xxxModuleInit` · `xxxModuleUpdate` · `xxxThread` (static 이어도 맨 처음) → 공개 함수 → static 내부 함수 → CLI (사용자 요청, 2026-12-12).

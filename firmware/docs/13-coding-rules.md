@@ -27,6 +27,7 @@
 | 함수 | 모두 `<이름>` 으로 시작, 공개 함수는 `<이름>` + 동작 | `qspiInit` · `qspiRead` · `qspiIsInit` |
 | 초기화 | 공개 `<이름>Init()` 을 `hwInit()` 이 순서대로 부른다 | `hw.c` |
 | 배치 | static 프로토타입 → **공개 함수** → static 내부 함수 → CLI (사용자 요청, 2026-12-12) | `qspi.c` |
+| static 표시 | **`static` 은 맨 위 프로토타입에만 붙이고 함수 본체에는 붙이지 않는다** — C 에서 앞의 `static` 선언이 내부 연결을 그대로 준다. 어떤 함수가 내부용인지는 프로토타입 묶음과 배치(static 함수는 공개 함수 아래)로 본다. FRDM `cmd_boot.c` 와 같다. 프로토타입 없이 정의만 있는 함수는 본체에 `static` 을 남긴다 — 빼면 공개 함수가 된다 (사용자 결정, 2026-12-12) | `void cliCmd(cli_args_t *args)`, `uint16_t cmdBootBegin(...)` |
 | 초기화 로그 | `[OK] <이름>Init()` / `[E_] <이름>Init() …`, 아래 줄에 들여 써서 세부 | `[OK] qspiInit()` |
 | 묶음 폴더 | 여러 파일로 된 드라이버나 한 갈래의 것은 폴더로 묶어 소속을 드러낸다. 헤더도 그 폴더에 두고 폴더째 include | `hw/driver/usb/usb.h` (`"usb/usb.h"`), `common/hw/include/osal/thread.h` (`"osal/thread.h"`) |
 

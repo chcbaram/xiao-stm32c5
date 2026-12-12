@@ -31,13 +31,13 @@ static bool     open_wait  = false;
 
 
 
-static bool cliModuleInit(void)
+bool cliModuleInit(void)
 {
   open_cnt = cdcGetOpenCount(HW_CDC_CH_CLI);
   return cliOpen(HW_UART_CH_CLI, 115200);
 }
 
-static void cliModuleUpdate(void const *arg)
+void cliModuleUpdate(void const *arg)
 {
   (void)arg;
 

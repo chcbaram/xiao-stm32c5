@@ -116,7 +116,7 @@ bool faultReset(const char *p_msg, uint32_t *p_stack)
   return true;
 }
 
-static void faultPrint(void (*p_print)(const char *fmt, ...))
+void faultPrint(void (*p_print)(const char *fmt, ...))
 {
   p_print("Fault Message\n");
   p_print("  Msg    : %s\n", fault_log.msg);

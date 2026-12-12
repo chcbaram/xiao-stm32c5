@@ -142,7 +142,7 @@ bool cmdBootProcess(cmd_t *p_cmd)
 
 
 // 지금 도는 앱이라 이미지 CRC 는 다시 보지 않는다. TAG 가 맞는지만 본다
-static uint8_t cmdBootImgType(firm_tag_t *p_tag)
+uint8_t cmdBootImgType(firm_tag_t *p_tag)
 {
   memcpy(p_tag, (const void *)FLASH_ADDR_TAG, sizeof(firm_tag_t));
 
@@ -153,7 +153,7 @@ static uint8_t cmdBootImgType(firm_tag_t *p_tag)
   return CMD_BOOT_IMG_TAG;
 }
 
-static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
+uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
 {
   upd_state_t st;
   uint32_t    size   = 0;
@@ -185,7 +185,7 @@ static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
   return OK;
 }
 
-static uint16_t cmdBootErase(void)
+uint16_t cmdBootErase(void)
 {
   uint32_t pre_time;
   bool     ret;
@@ -201,7 +201,7 @@ static uint16_t cmdBootErase(void)
   return ret ? OK : ERR_BOOT_FLASH_ERASE;
 }
 
-static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
+uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
 {
   uint32_t offset = 0;
   uint32_t n;
@@ -227,7 +227,7 @@ static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
   return OK;
 }
 
-static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
+uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
 {
   upd_state_t st;
   firm_ver_t  ver;
@@ -264,7 +264,7 @@ static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
   return OK;
 }
 
-static uint16_t cmdBootVerify(void)
+uint16_t cmdBootVerify(void)
 {
   upd_state_t st;
   uint16_t    crc;

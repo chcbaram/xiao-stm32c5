@@ -52,7 +52,7 @@ MODULE_DEF(boot)
 
 
 
-static bool bootModuleInit(void)
+bool bootModuleInit(void)
 {
   BootImgType_t img;
   uint32_t      pre_time;
@@ -208,7 +208,7 @@ bool bootWriteTag(uint32_t fw_size, uint16_t *p_crc)
  *             옮기다 꺼지면 다음 부팅에 COPYING 부터 다시 한다. 백업은 다시 뜨지 않는다
  *   그 밖     하지 않는다. RECEIVING 은 받다 끊긴 것이라 무시한다. VERIFY · ROLLBACK 은 47
  */
-static void bootUpdate(void)
+void bootUpdate(void)
 {
   upd_state_t st;
   uint16_t    crc;
@@ -260,7 +260,7 @@ static void bootUpdate(void)
 }
 
 // 지금 앱을 백업 슬롯에. 앱이 TAG 판정에 실패하면 백업 없이 간다 (되돌릴 수 없다, bak_size = 0)
-static bool bootBackupFirm(upd_state_t *p_st)
+bool bootBackupFirm(upd_state_t *p_st)
 {
   firm_tag_t tag;
   uint16_t   crc;
@@ -291,7 +291,7 @@ static bool bootBackupFirm(upd_state_t *p_st)
   return true;
 }
 
-static bool bootCopyFirm(upd_state_t *p_st)
+bool bootCopyFirm(upd_state_t *p_st)
 {
   uint32_t n;
   uint16_t crc;
@@ -325,7 +325,7 @@ static bool bootCopyFirm(upd_state_t *p_st)
   return true;
 }
 
-static bool bootRead(uint32_t addr, void *p_data, uint32_t length)
+bool bootRead(uint32_t addr, void *p_data, uint32_t length)
 {
   if (addr < FLASH_ADDR_TAG || addr + length > FLASH_ADDR_FIRM + FLASH_SIZE_FIRM)
     return false;
@@ -334,7 +334,7 @@ static bool bootRead(uint32_t addr, void *p_data, uint32_t length)
   return true;
 }
 
-static const char *bootImgStr(BootImgType_t img)
+const char *bootImgStr(BootImgType_t img)
 {
   switch (img)
   {

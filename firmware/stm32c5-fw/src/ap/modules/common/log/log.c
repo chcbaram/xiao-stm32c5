@@ -30,7 +30,7 @@ MODULE_DEF(log)
 
 
 
-static bool logModuleInit(void)
+bool logModuleInit(void)
 {
   bool ret;
 
@@ -39,7 +39,7 @@ static bool logModuleInit(void)
   return ret;
 }
 
-static void logThread(void const *arg)
+void logThread(void const *arg)
 {
   (void)arg;
 

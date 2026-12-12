@@ -41,7 +41,7 @@ static uint16_t rx_last    = 0xFFFF;
 
 
 
-static bool cmdModuleInit(void)
+bool cmdModuleInit(void)
 {
   drvUartInit(&cmd_driver, HW_CMD_CH, 115200);
   cmdInit(&cmd, &cmd_driver);
@@ -53,7 +53,7 @@ static bool cmdModuleInit(void)
   return true;
 }
 
-static void cmdModuleUpdate(void const *arg)
+void cmdModuleUpdate(void const *arg)
 {
   (void)arg;
 

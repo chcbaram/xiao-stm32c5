@@ -28,7 +28,7 @@ MODULE_DEF(usb)
 
 
 
-static bool usbModuleInit(void)
+bool usbModuleInit(void)
 {
   bool ret;
 
@@ -37,7 +37,7 @@ static bool usbModuleInit(void)
   return ret;
 }
 
-static void usbModuleUpdate(void const *arg)
+void usbModuleUpdate(void const *arg)
 {
   (void)arg;
 

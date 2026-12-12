@@ -247,7 +247,7 @@ bool qspiIsMemoryMapped(void)
 
 // ---- 내부 함수 ----
 
-static void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
+void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
 {
   memset(p_cmd, 0, sizeof(*p_cmd));
 
@@ -269,7 +269,7 @@ static void cmdInit(hal_xspi_regular_cmd_t *p_cmd, uint8_t inst)
   p_cmd->dqs_mode_status                 = HAL_XSPI_DQS_DISABLED;
 }
 
-static bool cmdOnly(uint8_t inst)
+bool cmdOnly(uint8_t inst)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -277,7 +277,7 @@ static bool cmdOnly(uint8_t inst)
   return HAL_XSPI_SendRegularCmd(&hxspi, &cmd, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-static bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length)
+bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -290,7 +290,7 @@ static bool readReg(uint8_t inst, uint8_t *p_data, uint32_t length)
 }
 
 // 주소 + 더미가 붙는 1 선 읽기 (SFDP 0x5A, UID 0x4B)
-static bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length)
+bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -305,7 +305,7 @@ static bool readRegAddr(uint8_t inst, uint32_t addr, uint32_t dummy, uint8_t *p_
   return HAL_XSPI_Receive(&hxspi, p_data, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-static bool readStatus(uint8_t sr[3])
+bool readStatus(uint8_t sr[3])
 {
   if (!readReg(CMD_READ_SR1, &sr[0], 1)) return false;
   if (!readReg(CMD_READ_SR2, &sr[1], 1)) return false;
@@ -314,7 +314,7 @@ static bool readStatus(uint8_t sr[3])
 }
 
 // WIP 가 0 이 될 때까지 XSPI 자동 폴링
-static bool waitReady(uint32_t timeout_ms)
+bool waitReady(uint32_t timeout_ms)
 {
   hal_xspi_regular_cmd_t cmd;
   hal_xspi_auto_polling_config_t poll;
@@ -334,7 +334,7 @@ static bool waitReady(uint32_t timeout_ms)
   return HAL_XSPI_ExecRegularAutoPoll(&hxspi, &poll, timeout_ms) == HAL_OK;
 }
 
-static bool writeEnable(void)
+bool writeEnable(void)
 {
   hal_xspi_regular_cmd_t cmd;
   hal_xspi_auto_polling_config_t poll;
@@ -356,7 +356,7 @@ static bool writeEnable(void)
   return HAL_XSPI_ExecRegularAutoPoll(&hxspi, &poll, TIMEOUT_CMD_MS) == HAL_OK;
 }
 
-static bool flashReset(void)
+bool flashReset(void)
 {
   if (!cmdOnly(CMD_RESET_ENABLE)) return false;
   if (!cmdOnly(CMD_RESET)) return false;
@@ -364,7 +364,7 @@ static bool flashReset(void)
   return true;
 }
 
-static void gpioInit(void)
+void gpioInit(void)
 {
   hal_gpio_config_t gpio_config;
 
@@ -391,7 +391,7 @@ static void gpioInit(void)
   HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_6, &gpio_config);
 }
 
-static bool qspiSetup(uint32_t presc)
+bool qspiSetup(uint32_t presc)
 {
   hal_xspi_config_t config;
 
@@ -415,7 +415,7 @@ static bool qspiSetup(uint32_t presc)
   return true;
 }
 
-static bool checkRange(uint32_t addr, uint32_t length)
+bool checkRange(uint32_t addr, uint32_t length)
 {
   if (!is_init || is_mmap) return false;
   if (length == 0) return false;
@@ -424,7 +424,7 @@ static bool checkRange(uint32_t addr, uint32_t length)
   return true;
 }
 
-static bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
+bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -439,7 +439,7 @@ static bool readIndirect(uint32_t addr, uint8_t *p_data, uint32_t length)
   return HAL_XSPI_Receive(&hxspi, p_data, 1000) == HAL_OK;
 }
 
-static bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
+bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -457,7 +457,7 @@ static bool programPage(uint32_t addr, const uint8_t *p_data, uint32_t length)
   return waitReady(TIMEOUT_PAGE_MS);
 }
 
-static bool eraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms)
+bool eraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms)
 {
   hal_xspi_regular_cmd_t cmd;
 
@@ -471,7 +471,7 @@ static bool eraseUnit(uint8_t inst, uint32_t addr, uint32_t timeout_ms)
   return waitReady(timeout_ms);
 }
 
-static void icacheInvalidate(void)
+void icacheInvalidate(void)
 {
   if (LL_ICACHE_IsEnabled(ICACHE) == 0U) return;
   LL_ICACHE_Invalidate(ICACHE);
@@ -480,7 +480,7 @@ static void icacheInvalidate(void)
 }
 
 // QE 를 휘발성으로 켠다 (0x50 → 0x31). 전원이 꺼지면 원래대로
-static bool setQuadVolatile(bool enable)
+bool setQuadVolatile(bool enable)
 {
   uint8_t sr[3];
   uint8_t sr2;

@@ -43,7 +43,7 @@ int main(void)
   return 0;
 }
 
-static void mainThread(void *arg)
+void mainThread(void *arg)
 {
   (void)arg;
 

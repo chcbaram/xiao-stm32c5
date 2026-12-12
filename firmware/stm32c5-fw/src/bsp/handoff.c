@@ -76,7 +76,7 @@ void resetMain(void)
   }
 }
 
-static void handoffCapture(void)
+void handoffCapture(void)
 {
   if (handoff.magic == HANDOFF_MAGIC)
     handoff.boot_count++;
@@ -126,7 +126,7 @@ static void handoffCapture(void)
   }
 }
 
-static void handoffCleanup(void)
+void handoffCleanup(void)
 {
   __disable_irq();
 

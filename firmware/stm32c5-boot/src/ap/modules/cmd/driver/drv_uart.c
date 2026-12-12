@@ -37,7 +37,7 @@ bool drvUartInit(cmd_driver_t *p_driver, uint8_t ch, uint32_t baud)
 
 
 
-static bool drvUartOpen(void *args)
+bool drvUartOpen(void *args)
 {
   uint32_t *p_args = (uint32_t *)args;
 
@@ -45,34 +45,34 @@ static bool drvUartOpen(void *args)
   return uartOpen((uint8_t)p_args[0], p_args[1]);
 }
 
-static bool drvUartClose(void *args)
+bool drvUartClose(void *args)
 {
   (void)args;
   return true;      // log 가 같이 쓰므로 닫지 않는다
 }
 
-static uint32_t drvUartAvailable(void *args)
+uint32_t drvUartAvailable(void *args)
 {
   uint32_t *p_args = (uint32_t *)args;
 
   return uartAvailable((uint8_t)p_args[0]);
 }
 
-static bool drvUartFlush(void *args)
+bool drvUartFlush(void *args)
 {
   uint32_t *p_args = (uint32_t *)args;
 
   return uartFlush((uint8_t)p_args[0]);
 }
 
-static uint8_t drvUartRead(void *args)
+uint8_t drvUartRead(void *args)
 {
   uint32_t *p_args = (uint32_t *)args;
 
   return uartRead((uint8_t)p_args[0]);
 }
 
-static uint32_t drvUartWrite(void *args, uint8_t *p_data, uint32_t length)
+uint32_t drvUartWrite(void *args, uint8_t *p_data, uint32_t length)
 {
   uint32_t *p_args = (uint32_t *)args;
   uint32_t  ret;

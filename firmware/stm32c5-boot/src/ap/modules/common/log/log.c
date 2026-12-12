@@ -35,13 +35,13 @@ static bool     open_wait = false;
 
 
 
-static bool logModuleInit(void)
+bool logModuleInit(void)
 {
   open_cnt = cdcGetOpenCount(HW_CDC_CH_DATA);
   return logOpen(HW_LOG_CH, 115200);
 }
 
-static void logModuleUpdate(void const *arg)
+void logModuleUpdate(void const *arg)
 {
   (void)arg;
 

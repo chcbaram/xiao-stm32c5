@@ -107,7 +107,7 @@ void Error_Handler(void)
  * TinyUF2 가 다른 클럭으로 두고 넘어올 수 있다(handoff.rcc_cfgr1 에 남는다).
  * 여기서는 그 위에서 HSIS 로 바꾼다. USB 48 MHz(HSE) · LSE 는 아래 hseInit · lseStart.
  */
-static system_status_t rccInit(void)
+system_status_t rccInit(void)
 {
   if (HAL_RCC_HSIS_Enable() != HAL_OK)
   {
@@ -149,7 +149,7 @@ static system_status_t rccInit(void)
  * HSE 가 안 뜨면(100 ms 안에) NUCLEO 와 같은 HSIDIV3 로 물러선다 — USB 는 그래도 대개 붙는다.
  * SYSCLK 는 HSIS 144 MHz 그대로 둔다 (공장 보정 RC, NUCLEO 와 같다).
  */
-static void hseInit(void)
+void hseInit(void)
 {
   if (HAL_RCC_HSE_Enable(HAL_RCC_HSE_ON) == HAL_OK)
   {
@@ -171,7 +171,7 @@ static void hseInit(void)
  * 처음 켤 때 1~2 초 걸릴 수 있어 기다리지 않는다. 켜기만 하고 준비는 bspLseIsReady() 로 본다.
  * 백업 도메인에 있어서 리셋을 넘어 계속 돈다. 이미 돌고 있으면 건드리지 않는다.
  */
-static void lseStart(void)
+void lseStart(void)
 {
   HAL_PWR_DisableRTCDomainWriteProtection();
 
@@ -203,7 +203,7 @@ const bsp_clock_t *bspGetClock(void)
   return &clock_status;
 }
 
-static system_status_t nvicInit(void)
+system_status_t nvicInit(void)
 {
   HAL_CORTEX_NVIC_SetPriorityGrouping(HAL_CORTEX_NVIC_PRIORITY_GROUP_4);
   HAL_CORTEX_NVIC_SetPriority(PendSV_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_0, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
@@ -211,7 +211,7 @@ static system_status_t nvicInit(void)
   return SYSTEM_OK;
 }
 
-static void mpuInit(void)
+void mpuInit(void)
 {
   HAL_CORTEX_MPU_Disable();
 

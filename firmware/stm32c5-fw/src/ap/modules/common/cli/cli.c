@@ -25,7 +25,7 @@ MODULE_DEF(cli)
 
 
 
-static bool cliModuleInit(void)
+bool cliModuleInit(void)
 {
   bool ret;
 
@@ -34,7 +34,7 @@ static bool cliModuleInit(void)
   return ret;
 }
 
-static void cliThread(void const *arg)
+void cliThread(void const *arg)
 {
   (void)arg;
   uint32_t open_cnt = cdcGetOpenCount(HW_CDC_CH_CLI);
