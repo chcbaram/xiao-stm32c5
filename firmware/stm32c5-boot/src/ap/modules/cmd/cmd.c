@@ -10,7 +10,7 @@
 /*
  * cmd — CDC 1 으로 온 cmd 패킷을 받아 처리한다 (부트로더, 43)
  *
- * CDC 1 은 log 모듈의 LOG 패킷과 같이 쓴다. 받기는 여기서만, 보내기는 logLock() 으로 나눈다.
+ * CDC 1 은 log 모듈의 LOG 패킷과 같이 쓴다. 받기는 여기서만, 보내기는 uartLock() 으로 나눈다.
  * 명령 처리는 process/cmd_boot.c 가 한다 (cmd → boot 한 방향).
  * usb(cdcInit) · log(logOpen) 뒤에 연다.
  */

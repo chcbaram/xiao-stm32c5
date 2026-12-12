@@ -524,7 +524,6 @@ static uint32_t kbps(uint32_t bytes, uint32_t us)
   return (uint32_t)((uint64_t)bytes * 1000U / (us + 1U));    // KB/s (1000 B 단위)
 }
 
-
 static uint32_t patternWord(uint32_t addr, uint32_t seed)
 {
   return (addr * 2654435761U) ^ seed;

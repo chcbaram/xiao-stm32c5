@@ -70,7 +70,6 @@ void rtosFatalBlink(uint32_t time_ms)
   }
 }
 
-
 /*
  * swtimer 를 쓰지 않을 때의 빈 함수. common/hw/src/swtimer.c 가 있으면 그것이 대신한다 (23)
  */

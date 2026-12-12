@@ -61,7 +61,6 @@ static char print_buf[256];
 static uint8_t pkt_buf[9 + LOG_PKT_DATA_MAX + 1];
 
 static SemaphoreHandle_t mutex_lock;
-static SemaphoreHandle_t mutex_send;
 static SemaphoreHandle_t sem_wake;     // logPrintf → 로그 스레드 깨우기
 
 
@@ -75,7 +74,6 @@ static void cliCmd(cli_args_t *args);
 bool logInit(void)
 {
   mutex_lock = xSemaphoreCreateMutex();
-  mutex_send = xSemaphoreCreateMutex();
   sem_wake   = xSemaphoreCreateBinary();
 
   log_buf_boot.line_index     = 0;
@@ -231,20 +229,6 @@ bool logWait(uint32_t timeout_ms)
   return xSemaphoreTake(sem_wake, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 }
 
-/*
- * CDC 1 에 다른 패킷(cmd 응답, 43)을 쓸 때 로그 패킷과 섞이지 않게 잡는다.
- * logUpdate() 가 패킷을 쓰는 동안 잡는 것과 같은 잠금이다.
- */
-void logLock(void)
-{
-  xSemaphoreTake(mutex_send, portMAX_DELAY);
-}
-
-void logUnLock(void)
-{
-  xSemaphoreGive(mutex_send);
-}
-
 static uint32_t logPacketMake(uint8_t *p_pkt, uint8_t *p_data, uint16_t length)
 {
   uint32_t idx = 0;
@@ -281,7 +265,6 @@ bool logUpdate(void)
   if (is_open != true) return false;
   // CDC 1 로 받는 것은 cmd 모듈이 읽는다 (43). 여기서 비우지 않는다
 
-  xSemaphoreTake(mutex_send, portMAX_DELAY);
   while (1)
   {
     if (cdcIsConnect(HW_CDC_CH_DATA) != true) break;   // 닫혀 있으면 pend 에 그대로 둔다
@@ -298,10 +281,11 @@ bool logUpdate(void)
     if (length == 0) break;
 
     uint32_t pkt_len = logPacketMake(pkt_buf, data, length);
+    uartLock(log_ch);                // 같은 채널의 cmd 응답과 섞이지 않게 (43)
     uartWrite(log_ch, pkt_buf, pkt_len);
+    uartUnLock(log_ch);
     pkt_cnt++;
   }
-  xSemaphoreGive(mutex_send);
 
   return true;
 }

@@ -197,9 +197,6 @@ bool bootWriteTag(uint32_t fw_size, uint16_t *p_crc)
   return true;
 }
 
-
-
-
 /*
  * 새 이미지 옮기기 (46, 40 4절 · 5절). USB 를 열기 전이라 LED 로만 알린다 (옮기는 동안 조각마다 토글).
  *

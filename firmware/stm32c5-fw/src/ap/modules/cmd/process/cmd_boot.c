@@ -22,15 +22,19 @@
  */
 #define CMD_BOOT_IMG_VER          2         // 부트로더 BootImgType_t 와 같은 값
 #define CMD_BOOT_IMG_TAG          3
-#define CMD_BOOT_WRITE_ALIGN      16    // 부트로더와 같은 조각 (쿼드워드)
+#define CMD_BOOT_WRITE_ALIGN      16        // 부트로더와 같은 조각 (쿼드워드)
 
 
-static uint8_t  cmdBootImgType(firm_tag_t *p_tag);
-static uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length);
-static uint16_t cmdBootErase(void);
-static uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length);
-static uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc);
-static uint16_t cmdBootVerify(void);
+static void    cmdBootInfo(cmd_t *p_cmd);
+static void    cmdBootVersion(cmd_t *p_cmd);
+static void    cmdBootFwBegin(cmd_t *p_cmd);
+static void    cmdBootFwErase(cmd_t *p_cmd);
+static void    cmdBootFwWrite(cmd_t *p_cmd);
+static void    cmdBootFwEnd(cmd_t *p_cmd);
+static void    cmdBootFwVerify(cmd_t *p_cmd);
+static void    cmdBootFwUpdate(cmd_t *p_cmd);
+static void    cmdBootReset(cmd_t *p_cmd);
+static uint8_t cmdBootImgType(firm_tag_t *p_tag);
 
 static int32_t  wr_length = -1;    // 호스트가 신고한 크기. -1 이면 전송 중이 아니다
 static uint32_t wr_index  = 0;     // 기록된 최대 끝 오프셋
@@ -40,121 +44,280 @@ static uint32_t wr_index  = 0;     // 기록된 최대 끝 오프셋
 
 bool cmdBootProcess(cmd_t *p_cmd)
 {
-  uint16_t  cmd      = p_cmd->packet.cmd;
-  uint16_t  err_code = OK;
-  uint8_t  *p_data   = p_cmd->packet.data;
-  uint32_t  length   = p_cmd->packet.length;
+  bool ret = true;
 
 
   // 깨진 패킷(체크섬 · 길이)은 실행하지 않고 같은 명령 번호로 오류만 돌려준다
   if (p_cmd->packet.err_code != OK)
   {
-    cmdSendResp(p_cmd, cmd, p_cmd->packet.err_code, NULL, 0);
-    return true;
+    cmdSendResp(p_cmd, p_cmd->packet.cmd, p_cmd->packet.err_code, NULL, 0);
+    return ret;
   }
 
-  switch (cmd)
+  switch (p_cmd->packet.cmd)
   {
     case BOOT_CMD_INFO:
-    {
-      boot_info_t info;
-
-      memset(&info, 0, sizeof(info));
-      info.magic         = MAGIC_NUMBER;
-      info.mode          = HW_DEV_MODE;
-      info.boot_addr     = FLASH_ADDR_BOOT;
-      info.boot_size     = FLASH_SIZE_BOOT;
-      info.firm_addr     = FLASH_ADDR_TAG;
-      info.firm_vec_addr = FLASH_ADDR_FIRM;
-      info.firm_size     = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
-      info.tag_size      = FLASH_SIZE_TAG;
-      info.max_fw_size   = FLASH_SIZE_FIRM;
-      info.family_id     = HW_UF2_FAMILY_ID;
-      info.cmd_ver       = BOOT_CMD_VER;
-      snprintf(info.name,    sizeof(info.name),    "%s", _DEF_BOARD_NAME);
-      snprintf(info.version, sizeof(info.version), "%s", _DEF_FIRMWATRE_VERSION);
-
-      cmdSendResp(p_cmd, cmd, OK, (uint8_t *)&info, sizeof(info));
+      cmdBootInfo(p_cmd);
       break;
-    }
 
     case BOOT_CMD_VERSION:
-    {
-      boot_version_t ver;
-      firm_tag_t     tag;
-      firm_ver_t    *p_ver = (firm_ver_t *)(FLASH_ADDR_FIRM + FLASH_SIZE_VEC);
-
-      memset(&ver, 0, sizeof(ver));
-      ver.img_type = cmdBootImgType(&tag);
-      if (ver.img_type == CMD_BOOT_IMG_TAG)
-      {
-        ver.fw_size = tag.fw_size;
-        ver.fw_crc  = tag.fw_crc;
-      }
-      memcpy(ver.name,    p_ver->name_str,    sizeof(ver.name) - 1);
-      memcpy(ver.version, p_ver->version_str, sizeof(ver.version) - 1);
-
-      cmdSendResp(p_cmd, cmd, OK, (uint8_t *)&ver, sizeof(ver));
+      cmdBootVersion(p_cmd);
       break;
-    }
 
     case BOOT_CMD_FW_BEGIN:
-      err_code = cmdBootBegin(p_data, length);
-      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      cmdBootFwBegin(p_cmd);
       break;
 
     case BOOT_CMD_FW_ERASE:
-      err_code = cmdBootErase();
-      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      cmdBootFwErase(p_cmd);
       break;
 
     case BOOT_CMD_FW_WRITE:
-      err_code = cmdBootWrite(p_data, length);
-      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      cmdBootFwWrite(p_cmd);
       break;
 
     case BOOT_CMD_FW_END:
-    {
-      uint32_t resp[2] = {0, 0};
-
-      err_code  = cmdBootEnd(&resp[0], &resp[1]);
-      wr_length = -1;
-
-      if (err_code == OK)
-        cmdSendResp(p_cmd, cmd, OK, (uint8_t *)resp, sizeof(resp));
-      else
-        cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      cmdBootFwEnd(p_cmd);
       break;
-    }
 
     case BOOT_CMD_FW_VERIFY:
-      err_code = cmdBootVerify();
-      cmdSendResp(p_cmd, cmd, err_code, NULL, 0);
+      cmdBootFwVerify(p_cmd);
       break;
 
     case BOOT_CMD_FW_UPDATE:
-      cmdSendResp(p_cmd, cmd, OK, NULL, 0);
-      logPrintf("[  ] cmd : fw update -> bootloader\n");
-      delay(100);                 // 응답 · 로그가 PC 로 나갈 시간
-      resetToBoot();
+      cmdBootFwUpdate(p_cmd);
       break;
 
     case BOOT_CMD_RESET:
-      cmdSendResp(p_cmd, cmd, OK, NULL, 0);
-      delay(100);
-      resetToReset();
+      cmdBootReset(p_cmd);
       break;
 
     default:
-      cmdSendResp(p_cmd, cmd, ERR_CMD_NO_CMD, NULL, 0);
+      // download.py 는 FW_BEGIN 의 이 응답으로 주 경로를 모르는 옛 앱을 가린다
+      cmdSendResp(p_cmd, p_cmd->packet.cmd, ERR_CMD_NO_CMD, NULL, 0);
+      ret = false;
       break;
   }
 
-  return true;
+  return ret;
 }
 
+void cmdBootInfo(cmd_t *p_cmd)
+{
+  boot_info_t info;
 
 
+  memset(&info, 0, sizeof(info));
+  info.magic         = MAGIC_NUMBER;
+  info.mode          = HW_DEV_MODE;
+  info.boot_addr     = FLASH_ADDR_BOOT;
+  info.boot_size     = FLASH_SIZE_BOOT;
+  info.firm_addr     = FLASH_ADDR_TAG;
+  info.firm_vec_addr = FLASH_ADDR_FIRM;
+  info.firm_size     = FLASH_SIZE_TAG + FLASH_SIZE_FIRM;
+  info.tag_size      = FLASH_SIZE_TAG;
+  info.max_fw_size   = FLASH_SIZE_FIRM;
+  info.family_id     = HW_UF2_FAMILY_ID;
+  info.cmd_ver       = BOOT_CMD_VER;
+  snprintf(info.name,    sizeof(info.name),    "%s", _DEF_BOARD_NAME);
+  snprintf(info.version, sizeof(info.version), "%s", _DEF_FIRMWATRE_VERSION);
+
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, (uint8_t *)&info, sizeof(info));
+}
+
+void cmdBootVersion(cmd_t *p_cmd)
+{
+  boot_version_t ver;
+  firm_tag_t     tag;
+  firm_ver_t    *p_ver = (firm_ver_t *)(FLASH_ADDR_FIRM + FLASH_SIZE_VEC);
+
+
+  memset(&ver, 0, sizeof(ver));
+  ver.img_type = cmdBootImgType(&tag);
+  if (ver.img_type == CMD_BOOT_IMG_TAG)
+  {
+    ver.fw_size = tag.fw_size;
+    ver.fw_crc  = tag.fw_crc;
+  }
+  memcpy(ver.name,    p_ver->name_str,    sizeof(ver.name) - 1);
+  memcpy(ver.version, p_ver->version_str, sizeof(ver.version) - 1);
+
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, (uint8_t *)&ver, sizeof(ver));
+}
+
+void cmdBootFwBegin(cmd_t *p_cmd)
+{
+  cmd_packet_t *p_packet = &p_cmd->packet;
+  uint16_t      err_code = OK;
+  upd_state_t   st;
+  uint32_t      size     = 0;
+  uint8_t       target   = BOOT_TARGET_FW;
+
+
+  if (p_packet->length < 4 || updGetState(&st) != true)
+  {
+    err_code = ERR_BOOT_WRONG_CMD;
+  }
+  else
+  {
+    memcpy(&size, &p_packet->data[0], 4);
+    if (p_packet->length >= 5) target = p_packet->data[4];
+
+    if (target != BOOT_TARGET_FW || size == 0 || size > FLASH_SIZE_FIRM || size > QSPI_SIZE_SLOT)
+      err_code = ERR_BOOT_WRONG_RANGE;
+  }
+
+  if (err_code == OK)
+  {
+    // 받는 중에 리셋되어도 부트로더가 반쯤 받은 슬롯을 쓰지 않게 먼저 남긴다
+    st.state    = UPD_STATE_RECEIVING;
+    st.new_size = 0;
+    st.new_crc  = 0;
+    memset(st.new_version, 0, sizeof(st.new_version));
+    if (updSetState(&st) != true)
+      err_code = ERR_BOOT_FLASH_WRITE;
+  }
+
+  if (err_code == OK)
+  {
+    wr_length = (int32_t)size;
+    wr_index  = 0;
+    logPrintf("[  ] cmd : stage begin %d bytes\n", (int)size);
+  }
+
+  cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
+}
+
+void cmdBootFwErase(cmd_t *p_cmd)
+{
+  uint16_t err_code = OK;
+  uint32_t pre_time;
+
+
+  if (wr_length <= 0)
+  {
+    err_code = ERR_BOOT_WRONG_CMD;
+  }
+  else
+  {
+    pre_time = millis();
+    if (qspiErase(QSPI_ADDR_NEW, (uint32_t)wr_length) != true)
+      err_code = ERR_BOOT_FLASH_ERASE;
+    logPrintf("[%s] cmd : stage erase %d bytes, %d ms\n", err_code == OK ? "  ":"E_", (int)wr_length, (int)(millis() - pre_time));
+  }
+
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
+}
+
+void cmdBootFwWrite(cmd_t *p_cmd)
+{
+  cmd_packet_t *p_packet = &p_cmd->packet;
+  uint16_t      err_code = OK;
+  uint32_t      offset   = 0;
+  uint32_t      n        = 0;
+
+
+  if (p_packet->length < 4 || wr_length <= 0)
+  {
+    err_code = ERR_BOOT_WRONG_CMD;
+  }
+  else
+  {
+    n = p_packet->length - 4;
+    memcpy(&offset, &p_packet->data[0], 4);
+
+    if ((offset % CMD_BOOT_WRITE_ALIGN) != 0 || n == 0)
+      err_code = ERR_BOOT_WRONG_RANGE;
+    else if (offset > (uint32_t)wr_length || n > (uint32_t)wr_length - offset)
+      err_code = ERR_BOOT_WRONG_RANGE;
+    else if (qspiWrite(QSPI_ADDR_NEW + offset, &p_packet->data[4], n) != true)
+      err_code = ERR_BOOT_FLASH_WRITE;
+    else if ((offset + n) > wr_index)
+      wr_index = offset + n;
+  }
+
+  cmdSendResp(p_cmd, p_packet->cmd, err_code, NULL, 0);
+}
+
+void cmdBootFwEnd(cmd_t *p_cmd)
+{
+  uint16_t    err_code = OK;
+  uint32_t    resp[2]  = {0, 0};
+  upd_state_t st;
+  firm_ver_t  ver;
+  uint16_t    crc      = 0;
+  uint32_t    pre_time = millis();
+
+
+  // 크기는 슬롯 안 firm_ver_t.firm_size (부트로더 FW_END 와 같다)
+  if (wr_length <= 0 || wr_index == 0 || updGetState(&st) != true)
+    err_code = ERR_BOOT_WRONG_CMD;
+  else if (qspiRead(QSPI_ADDR_NEW + FLASH_SIZE_VEC, (uint8_t *)&ver, sizeof(ver)) != true)
+    err_code = ERR_BOOT_FLASH_READ;
+  else if (ver.magic_number != VERSION_MAGIC_NUMBER || ver.firm_addr != FLASH_ADDR_FIRM)
+    err_code = ERR_BOOT_INVALID_FW;
+  else if (ver.firm_size == 0 || ver.firm_size > wr_index)
+    err_code = ERR_BOOT_TAG_SIZE;
+  else if (updSlotCrc(QSPI_ADDR_NEW, ver.firm_size, &crc) != true)
+    err_code = ERR_BOOT_FLASH_READ;
+
+  if (err_code == OK)
+  {
+    st.state       = UPD_STATE_READY;
+    st.new_size    = ver.firm_size;
+    st.new_crc     = crc;
+    st.last_result = UPD_RESULT_NONE;
+    memcpy(st.new_version, ver.version_str, sizeof(st.new_version));
+    if (updSetState(&st) != true)
+      err_code = ERR_BOOT_FLASH_WRITE;
+  }
+
+  if (err_code == OK)
+  {
+    resp[0] = ver.firm_size;
+    resp[1] = crc;
+    logPrintf("[  ] cmd : stage end %d bytes, crc 0x%04X (%d ms) -> READY\n", (int)ver.firm_size, crc, (int)(millis() - pre_time));
+    cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, (uint8_t *)resp, sizeof(resp));
+  }
+  else
+  {
+    cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
+  }
+
+  wr_length = -1;
+}
+
+void cmdBootFwVerify(cmd_t *p_cmd)
+{
+  uint16_t    err_code = OK;
+  upd_state_t st;
+  uint16_t    crc;
+
+
+  if (updGetState(&st) != true || st.state != UPD_STATE_READY)
+    err_code = ERR_BOOT_INVALID_FW;
+  else if (updSlotCrc(QSPI_ADDR_NEW, st.new_size, &crc) != true)
+    err_code = ERR_BOOT_FLASH_READ;
+  else if (crc != st.new_crc)
+    err_code = ERR_BOOT_FW_CRC;
+
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, err_code, NULL, 0);
+}
+
+void cmdBootFwUpdate(cmd_t *p_cmd)
+{
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, NULL, 0);
+  logPrintf("[  ] cmd : fw update -> bootloader\n");
+  delay(100);                 // 응답 · 로그가 PC 로 나갈 시간
+  resetToBoot();
+}
+
+void cmdBootReset(cmd_t *p_cmd)
+{
+  cmdSendResp(p_cmd, p_cmd->packet.cmd, OK, NULL, 0);
+  delay(100);
+  resetToReset();
+}
 
 // 지금 도는 앱이라 이미지 CRC 는 다시 보지 않는다. TAG 가 맞는지만 본다
 uint8_t cmdBootImgType(firm_tag_t *p_tag)
@@ -166,130 +329,4 @@ uint8_t cmdBootImgType(firm_tag_t *p_tag)
   if (p_tag->tag_crc != utilCalcCRC(0, (uint8_t *)p_tag, sizeof(firm_tag_t) - 4))
     return CMD_BOOT_IMG_VER;
   return CMD_BOOT_IMG_TAG;
-}
-
-uint16_t cmdBootBegin(uint8_t *p_data, uint32_t length)
-{
-  upd_state_t st;
-  uint32_t    size   = 0;
-  uint8_t     target = BOOT_TARGET_FW;
-
-
-  if (length < 4 || updGetState(&st) != true)
-    return ERR_BOOT_WRONG_CMD;
-
-  memcpy(&size, &p_data[0], 4);
-  if (length >= 5) target = p_data[4];
-
-  if (target != BOOT_TARGET_FW)
-    return ERR_BOOT_WRONG_RANGE;
-  if (size == 0 || size > FLASH_SIZE_FIRM || size > QSPI_SIZE_SLOT)
-    return ERR_BOOT_WRONG_RANGE;
-
-  // 받는 중에 리셋되어도 부트로더가 반쯤 받은 슬롯을 쓰지 않게 먼저 남긴다
-  st.state    = UPD_STATE_RECEIVING;
-  st.new_size = 0;
-  st.new_crc  = 0;
-  memset(st.new_version, 0, sizeof(st.new_version));
-  if (updSetState(&st) != true)
-    return ERR_BOOT_FLASH_WRITE;
-
-  wr_length = (int32_t)size;
-  wr_index  = 0;
-  logPrintf("[  ] cmd : stage begin %d bytes\n", (int)size);
-  return OK;
-}
-
-uint16_t cmdBootErase(void)
-{
-  uint32_t pre_time;
-  bool     ret;
-
-
-  if (wr_length <= 0)
-    return ERR_BOOT_WRONG_CMD;
-
-  pre_time = millis();
-  ret      = qspiErase(QSPI_ADDR_NEW, (uint32_t)wr_length);
-  logPrintf("[%s] cmd : stage erase %d bytes, %d ms\n", ret ? "  ":"E_", (int)wr_length, (int)(millis() - pre_time));
-
-  return ret ? OK : ERR_BOOT_FLASH_ERASE;
-}
-
-uint16_t cmdBootWrite(uint8_t *p_data, uint32_t length)
-{
-  uint32_t offset = 0;
-  uint32_t n;
-
-
-  if (length < 4 || wr_length <= 0)
-    return ERR_BOOT_WRONG_CMD;
-
-  n = length - 4;
-  memcpy(&offset, &p_data[0], 4);
-
-  if ((offset % CMD_BOOT_WRITE_ALIGN) != 0 || n == 0)
-    return ERR_BOOT_WRONG_RANGE;
-  if (offset > (uint32_t)wr_length || n > (uint32_t)wr_length - offset)
-    return ERR_BOOT_WRONG_RANGE;
-
-  if (qspiWrite(QSPI_ADDR_NEW + offset, &p_data[4], n) != true)
-    return ERR_BOOT_FLASH_WRITE;
-
-  if ((offset + n) > wr_index)
-    wr_index = offset + n;
-
-  return OK;
-}
-
-uint16_t cmdBootEnd(uint32_t *p_size, uint32_t *p_crc)
-{
-  upd_state_t st;
-  firm_ver_t  ver;
-  uint16_t    crc;
-  uint32_t    pre_time;
-
-
-  if (wr_length <= 0 || wr_index == 0 || updGetState(&st) != true)
-    return ERR_BOOT_WRONG_CMD;
-
-  // 크기는 슬롯 안 firm_ver_t.firm_size (부트로더 FW_END 와 같다)
-  if (qspiRead(QSPI_ADDR_NEW + FLASH_SIZE_VEC, (uint8_t *)&ver, sizeof(ver)) != true)
-    return ERR_BOOT_FLASH_READ;
-  if (ver.magic_number != VERSION_MAGIC_NUMBER || ver.firm_addr != FLASH_ADDR_FIRM)
-    return ERR_BOOT_INVALID_FW;
-  if (ver.firm_size == 0 || ver.firm_size > wr_index)
-    return ERR_BOOT_TAG_SIZE;
-
-  pre_time = millis();
-  if (updSlotCrc(QSPI_ADDR_NEW, ver.firm_size, &crc) != true)
-    return ERR_BOOT_FLASH_READ;
-
-  st.state       = UPD_STATE_READY;
-  st.new_size    = ver.firm_size;
-  st.new_crc     = crc;
-  st.last_result = UPD_RESULT_NONE;
-  memcpy(st.new_version, ver.version_str, sizeof(st.new_version));
-  if (updSetState(&st) != true)
-    return ERR_BOOT_FLASH_WRITE;
-
-  *p_size = ver.firm_size;
-  *p_crc  = crc;
-  logPrintf("[  ] cmd : stage end %d bytes, crc 0x%04X (%d ms) -> READY\n", (int)ver.firm_size, crc, (int)(millis() - pre_time));
-  return OK;
-}
-
-uint16_t cmdBootVerify(void)
-{
-  upd_state_t st;
-  uint16_t    crc;
-
-
-  if (updGetState(&st) != true || st.state != UPD_STATE_READY)
-    return ERR_BOOT_INVALID_FW;
-  if (updSlotCrc(QSPI_ADDR_NEW, st.new_size, &crc) != true)
-    return ERR_BOOT_FLASH_READ;
-  if (crc != st.new_crc)
-    return ERR_BOOT_FW_CRC;
-  return OK;
 }

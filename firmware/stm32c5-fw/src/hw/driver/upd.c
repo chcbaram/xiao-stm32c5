@@ -160,9 +160,6 @@ bool updSlotCrc(uint32_t addr, uint32_t length, uint16_t *p_crc)
   return true;
 }
 
-
-
-
 bool updReadSlot(uint32_t addr, upd_state_t *p_state)
 {
   if (qspiRead(addr, (uint8_t *)p_state, sizeof(upd_state_t)) != true)

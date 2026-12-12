@@ -24,8 +24,6 @@ void logBoot(uint8_t enable);
 void logPrintf(const char *fmt, ...);
 bool logUpdate(void);           // 쌓인 로그를 LOG 패킷으로 보낸다 (로그 스레드가 부른다)
 bool logWait(uint32_t timeout_ms);  // 새 로그가 들어올 때까지 기다린다
-void logLock(void);         // CDC 1 에 다른 패킷을 쓸 때 (cmd, 43)
-void logUnLock(void);
 
 #endif
 

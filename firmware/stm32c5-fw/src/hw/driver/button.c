@@ -272,7 +272,6 @@ bool buttonGetPin(uint8_t ch)
   return ret;
 }
 
-
 //-- 단일 값 조회. 정렬된 32bit(16bit) 접근이라 원자적이므로 락이 필요없다.
 //
 bool buttonGetPressed(uint8_t ch)
@@ -365,9 +364,6 @@ const char *buttonGetName(uint8_t ch)
 
   return button_pin[ch].p_name;
 }
-
-
-
 
 //-- 스냅샷 API
 //

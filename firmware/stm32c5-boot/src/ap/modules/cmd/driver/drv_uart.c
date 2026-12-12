@@ -5,7 +5,7 @@
  * cmd 전송 계층 — uart 채널 (43)
  *
  * HW_CMD_CH 는 uart 가상 채널로 꽂힌 CDC 1 이다 (cdcInit 이 uartSetDriver 를 부른다).
- * CDC 1 에는 log 드라이버도 LOG 패킷을 쓴다. 패킷이 섞이지 않게 쓰는 동안 logLock() 을 잡는다.
+ * 한 채널을 다른 곳(CDC 1 은 log)도 쓸 수 있으니 패킷을 쓰는 동안 uartLock(ch) 을 잡는다.
  * FRDM-IMXRT1186 drv_uart.c 를 가져왔다 (보율 바꾸기 · RX 필터는 뺐다).
  */
 
@@ -33,9 +33,6 @@ bool drvUartInit(cmd_driver_t *p_driver, uint8_t ch, uint32_t baud)
   p_driver->write     = drvUartWrite;
   return true;
 }
-
-
-
 
 bool drvUartOpen(void *args)
 {
@@ -77,8 +74,8 @@ uint32_t drvUartWrite(void *args, uint8_t *p_data, uint32_t length)
   uint32_t *p_args = (uint32_t *)args;
   uint32_t  ret;
 
-  logLock();
+  uartLock((uint8_t)p_args[0]);
   ret = uartWrite((uint8_t)p_args[0], p_data, length);
-  logUnLock();
+  uartUnLock((uint8_t)p_args[0]);
   return ret;
 }

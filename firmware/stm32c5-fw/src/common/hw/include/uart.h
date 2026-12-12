@@ -37,6 +37,8 @@ uint32_t uartAvailable(uint8_t ch);
 bool     uartFlush(uint8_t ch);
 uint8_t  uartRead(uint8_t ch);
 uint32_t uartWrite(uint8_t ch, uint8_t *p_data, uint32_t length);
+void     uartLock(uint8_t ch);       // 한 채널을 여럿이 쓸 때 패킷이 섞이지 않게 (CDC 1 : log · cmd)
+void     uartUnLock(uint8_t ch);
 uint32_t uartPrintf(uint8_t ch, const char *fmt, ...);
 uint32_t uartGetBaud(uint8_t ch);
 uint32_t uartGetRxCnt(uint8_t ch);
