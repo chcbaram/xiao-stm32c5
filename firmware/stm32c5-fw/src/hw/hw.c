@@ -46,6 +46,8 @@ bool hwInit(void)
   flashInit();
   qspiInit();
   buttonInit();
+  i2cInit();
+  imuInit();
   hwInfoInit();
 
   usbInit();

@@ -77,6 +77,7 @@ file(GLOB_RECURSE SRC_FILES_RECURSE CONFIGURE_DEPENDS
 file(GLOB_RECURSE SRC_FILES_HAL CONFIGURE_DEPENDS
   src/lib/ST/stm32c5xx_drivers/hal/*.c
   src/lib/ST/stm32c5xx_drivers/os_port/no_os/*.c
+  src/lib/ST/stm32c5xx_drivers/utils/i2c_timing/*.c   # TIMINGR 계산 (31)
 )
 
 
@@ -110,6 +111,7 @@ target_include_directories(${EXECUTABLE} PRIVATE
   src/lib/ST/stm32c5xx_drivers/ll
   src/lib/ST/stm32c5xx_drivers/hal
   src/lib/ST/stm32c5xx_drivers/os_port/no_os
+  src/lib/ST/stm32c5xx_drivers/utils/i2c_timing
 
   # FreeRTOS
   src/lib/FreeRTOS/Source/include

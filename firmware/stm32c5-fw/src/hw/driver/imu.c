@@ -1,0 +1,249 @@
+#include "imu.h"
+
+
+#ifdef _USE_HW_IMU
+#include "cli.h"
+#include "log.h"
+#include "i2c.h"
+#ifdef _USE_HW_LSM6DS3TR
+#include "imu/lsm6ds3tr.h"
+#endif
+
+
+/*
+ * IMU (31) — 일반 IMU. 칩은 _USE_HW_<칩> 으로 고른다 (이 보드: LSM6DS3TR-C)
+ *
+ *   apm32e103-kit 의 lcd 와 같은 모양: 칩은 imu/lsm6ds3tr.c 가 imu_driver_t 를 채우고, 여기는 칩을 모른다.
+ *   기본 ODR · 범위와 받을 수 있는 값은 칩이 정한다. 여기는 getConfig 로 묻기만 한다.
+ *   raw 값과 배율만 낸다. 자세는 PC 에서 계산한다 (64 7절).
+ *   데이터 준비 인터럽트는 칩 드라이버가 받아 setCallBack 으로 넘긴다 (lcd 의 setCallBack 과 같다).
+ *   지금은 수만 센다 — ODR 이 맞는지 보는 눈이고, 64 의 스트림이 이 신호로 읽기를 깨운다.
+ */
+
+
+#if CLI_USE(HW_IMU)
+static void cliPrintRaw(const imu_raw_t *p_raw);
+static void cliCmd(cli_args_t *args);
+#endif
+static void imuDrdyCallback(void);
+
+static bool              is_init = false;
+static imu_driver_t      imu;
+static imu_config_t      imu_config;
+static volatile uint32_t int_cnt = 0;
+
+
+
+
+bool imuInit(void)
+{
+  bool ret = false;
+
+
+#ifdef _USE_HW_LSM6DS3TR
+  lsm6ds3trInitDriver(&imu);
+#endif
+
+  if (imu.init != NULL && imu.init())
+  {
+    ret  = imu.getConfig(&imu_config);
+    ret &= imu.setCallBack(imuDrdyCallback);
+  }
+
+  is_init = ret;
+
+  logPrintf("[%s] imuInit()\n", ret ? "OK" : "E_");
+  if (ret)
+  {
+    logPrintf("     chip      : %s\n", imu.p_name);
+    logPrintf("     odr       : %d Hz, acc %d g, gyro %d dps\n",
+              imu_config.odr_hz, imu_config.acc_fs, imu_config.gyro_fs);
+  }
+
+#if CLI_USE(HW_IMU)
+  cliAdd("imu", cliCmd);
+#endif
+  return ret;
+}
+
+bool imuIsInit(void)
+{
+  return is_init;
+}
+
+bool imuRead(imu_raw_t *p_raw)
+{
+  if (!is_init)
+    return false;
+
+  p_raw->time_us = micros();
+  return imu.read(&p_raw->temp, p_raw->gyro, p_raw->acc);
+}
+
+bool imuSetOdr(uint16_t odr_hz)
+{
+  if (!is_init || !imu.setOdr(odr_hz))
+    return false;
+
+  return imu.getConfig(&imu_config);
+}
+
+bool imuSetAccRange(uint16_t fs_g)
+{
+  if (!is_init || !imu.setAccRange(fs_g))
+    return false;
+
+  return imu.getConfig(&imu_config);
+}
+
+bool imuSetGyroRange(uint16_t fs_dps)
+{
+  if (!is_init || !imu.setGyroRange(fs_dps))
+    return false;
+
+  return imu.getConfig(&imu_config);
+}
+
+void imuGetConfig(imu_config_t *p_config)
+{
+  *p_config = imu_config;
+}
+
+uint32_t imuGetIntCount(void)
+{
+  return int_cnt;
+}
+
+void imuDrdyCallback(void)
+{
+  int_cnt++;
+}
+
+
+#if CLI_USE(HW_IMU)
+void cliPrintRaw(const imu_raw_t *p_raw)
+{
+  int temp_c100 = (int)((p_raw->temp * imu_config.temp_scale + imu_config.temp_offset) * 100);
+
+
+  cliPrintf("acc %6d %6d %6d mg, gyro %7d %7d %7d mdps, temp %d.%02d C\n",
+            (int)(p_raw->acc[0] * imu_config.acc_scale * 1000),
+            (int)(p_raw->acc[1] * imu_config.acc_scale * 1000),
+            (int)(p_raw->acc[2] * imu_config.acc_scale * 1000),
+            (int)(p_raw->gyro[0] * imu_config.gyro_scale * 1000),
+            (int)(p_raw->gyro[1] * imu_config.gyro_scale * 1000),
+            (int)(p_raw->gyro[2] * imu_config.gyro_scale * 1000),
+            temp_c100 / 100,
+            abs(temp_c100 % 100));
+}
+
+void cliCmd(cli_args_t *args)
+{
+  bool      ret = false;
+  imu_raw_t raw;
+
+
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    uint8_t id = 0;
+
+    if (imu.getId != NULL)
+      imu.getId(&id);
+    cliPrintf("init      : %d\n", is_init);
+    cliPrintf("chip      : %s, id 0x%02X, i2c ch%d\n", imu.p_name != NULL ? imu.p_name : "none", id, HW_I2C_CH_IMU + 1);
+    cliPrintf("odr       : %d Hz\n", imu_config.odr_hz);
+    cliPrintf("acc       : +-%d g, %d ug/LSB\n", imu_config.acc_fs, (int)(imu_config.acc_scale * 1e6f));
+    cliPrintf("gyro      : +-%d dps, %d udps/LSB\n", imu_config.gyro_fs, (int)(imu_config.gyro_scale * 1e6f));
+    cliPrintf("drdy      : %d\n", (int)int_cnt);
+    cliPrintf("i2c err   : %d\n", (int)i2cGetErrCount(HW_I2C_CH_IMU));
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "read"))
+  {
+    if (imuRead(&raw))
+    {
+      cliPrintf("raw acc %6d %6d %6d, gyro %6d %6d %6d, temp %d\n",
+                raw.acc[0], raw.acc[1], raw.acc[2], raw.gyro[0], raw.gyro[1], raw.gyro[2], raw.temp);
+      cliPrintRaw(&raw);
+    }
+    else
+    {
+      cliPrintf("read fail\n");
+    }
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "show"))
+  {
+    uint32_t pre_time = millis();
+
+    while (cliKeepLoop())
+    {
+      if (millis() - pre_time >= 100)
+      {
+        pre_time = millis();
+        if (imuRead(&raw))
+          cliPrintRaw(&raw);
+      }
+      delay(1);
+    }
+    ret = true;
+  }
+
+  if (args->argc == 1 && args->isStr(0, "rate"))
+  {
+    uint32_t pre_cnt = int_cnt;
+    uint32_t read_us = 0;
+    uint32_t err_cnt = 0;
+    uint32_t pre_time;
+
+    delay(1000);
+    cliPrintf("drdy      : %d Hz (odr %d Hz)\n", (int)(int_cnt - pre_cnt), imu_config.odr_hz);
+
+    for (int i = 0; i < 100; i++)
+    {
+      pre_time = micros();
+      if (!imuRead(&raw))
+        err_cnt++;
+      read_us += micros() - pre_time;
+    }
+    cliPrintf("read 14 B : %d us avg, err %d / 100\n", (int)(read_us / 100), (int)err_cnt);
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "odr"))
+  {
+    if (imuSetOdr(args->getData(1)))
+      cliPrintf("odr %d : OK, set %d Hz\n", (int)args->getData(1), imu_config.odr_hz);
+    else
+      cliPrintf("odr %d : Fail\n", (int)args->getData(1));
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "acc"))
+  {
+    cliPrintf("acc %d g : %s\n", (int)args->getData(1), imuSetAccRange(args->getData(1)) ? "OK" : "Fail");
+    ret = true;
+  }
+
+  if (args->argc == 2 && args->isStr(0, "gyro"))
+  {
+    cliPrintf("gyro %d dps : %s\n", (int)args->getData(1), imuSetGyroRange(args->getData(1)) ? "OK" : "Fail");
+    ret = true;
+  }
+
+  if (!ret)
+  {
+    cliPrintf("imu info\n");
+    cliPrintf("imu read\n");
+    cliPrintf("imu show\n");
+    cliPrintf("imu rate\n");
+    cliPrintf("imu odr  12|26|52|104|208|416|833|1660|3330|6660\n");
+    cliPrintf("imu acc  2|4|8|16\n");
+    cliPrintf("imu gyro 125|250|500|1000|2000\n");
+  }
+}
+#endif
+
+#endif

@@ -24,6 +24,8 @@ extern "C" {
 #include "cdc.h"
 #include "usb/usb.h"
 #include "wdg.h"
+#include "i2c.h"
+#include "imu.h"
 #include "hw_info.h"
 #include "qbuffer.h"
 #include "cmd.h"

@@ -6,7 +6,7 @@
 #include "assert_def.h"
 
 
-#define _DEF_FIRMWATRE_VERSION    "V261213R29"
+#define _DEF_FIRMWATRE_VERSION    "V261213R30"
 #define _DEF_BOARD_NAME           "XIAO-C5-FW"
 #define _DEF_UF2_FAMILY_ID        0x00C5C5C5U
 #define _DEF_DEV_MODE             HW_DEV_MODE_APP
@@ -29,10 +29,13 @@
 #define _USE_HW_RTOS
 #define _USE_HW_INFO
 #define _USE_HW_FAULT
-#define _USE_HW_WDG
-#define      HW_WDG_TIMEOUT_MS      4000              // 최대 4095. 메인 루프가 QSPI 블록 지우기 하나(최대 2 s)를 기다릴 수 있다
 #define _USE_HW_FLASH
 #define _USE_HW_QSPI
+#define _USE_HW_IMU
+#define _USE_HW_LSM6DS3TR                             // IMU 칩 (I2C2 0x6A, INT1 PC13)
+
+#define _USE_HW_WDG
+#define      HW_WDG_TIMEOUT_MS      4000              // 최대 4095. 메인 루프가 QSPI 블록 지우기 하나(최대 2 s)를 기다릴 수 있다
 
 #define _USE_HW_THREAD
 #define      HW_THREAD_MAX_CNT      16
@@ -57,6 +60,10 @@
 
 #define _USE_HW_BUTTON
 #define      HW_BUTTON_MAX_CH       1
+
+#define _USE_HW_I2C
+#define      HW_I2C_MAX_CH          1
+#define      HW_I2C_CH_IMU          _DEF_I2C1         // I2C2 주변장치 (PB3 SCL · PB4 SDA)
 
 #define _USE_HW_SWTIMER
 #define      HW_SWTIMER_MAX_CH      8
@@ -122,6 +129,9 @@
 #define _USE_CLI_HW_RESET           1
 #define _USE_CLI_HW_BOOT            1
 #define _USE_CLI_HW_BUTTON          1
+#define _USE_CLI_HW_I2C             1
+#define _USE_CLI_HW_IMU             1
+#define _USE_CLI_HW_LSM6DS3TR       1
 #define _USE_CLI_HW_USB             1
 #define _USE_CLI_HW_UART            1
 #define _USE_CLI_HW_LOG             1

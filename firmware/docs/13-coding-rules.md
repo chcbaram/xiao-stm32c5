@@ -31,6 +31,8 @@
 | static 표시 | **`static` 은 맨 위 프로토타입에만 붙이고 함수 본체에는 붙이지 않는다** — C 에서 앞의 `static` 선언이 내부 연결을 그대로 준다. 어떤 함수가 내부용인지는 프로토타입 묶음과 배치(static 함수는 공개 함수 아래)로 본다. FRDM `cmd_boot.c` 와 같다. 프로토타입 없이 정의만 있는 함수는 본체에 `static` 을 남긴다 — 빼면 공개 함수가 된다 (사용자 결정, 2026-12-12) | `void cliCmd(cli_args_t *args)`, `uint16_t cmdBootBegin(...)` |
 | 초기화 로그 | `[OK] <이름>Init()` / `[E_] <이름>Init() …`, 아래 줄에 들여 써서 세부 | `[OK] qspiInit()` |
 | 묶음 폴더 | 여러 파일로 된 드라이버나 한 갈래의 것은 폴더로 묶어 소속을 드러낸다. 헤더도 그 폴더에 두고 폴더째 include | `hw/driver/usb/usb.h` (`"usb/usb.h"`), `common/hw/include/osal/thread.h` (`"osal/thread.h"`) |
+| 칩 드라이버 | 같은 종류의 칩을 바꿔 끼울 수 있는 드라이버는 apm32e103-kit 의 lcd 모양으로: 일반 `hw/driver/<이름>.c` 가 `<이름>_driver_t`(함수 포인터)를 갖고, 칩 `hw/driver/<이름>/<칩>.c` 의 `<칩>InitDriver()` 가 채운다. 칩 파일은 `<칩>Init` · `<칩>InitDriver` 만 공개. 칩에 딸린 값(기본 설정 · 고를 수 있는 값)은 칩 파일이 갖고, 일반 쪽은 구조체 하나로 묻는다(`getConfig`). 인터럽트도 칩 파일이 받아 `setCallBack` 으로 넘긴다. 일반 API 로 내지 않는 칩 설정도 시험할 수 있게 칩 파일에 자기 CLI(`<칩>`)를 둔다 (사용자 요청, 2026-12-13: CLI 로는 파라미터 대부분을 바꿔 시험할 수 있어야 한다). 헤더는 `common/hw/include/<이름>.h` · `<이름>/<칩>.h` · `<이름>/<칩>_regs.h` (사용자 요청, 2026-12-13, 31) | `imu.c` + `imu/lsm6ds3tr.c` |
+| `hw_def.h` 배치 | 설정값이 없는 한 줄 `_USE_HW_<이름>` 은 위에 모으고, 설정값(`HW_<이름>_…`)이 딸린 것은 아래에 빈 줄로 묶음을 나눠 둔다 (사용자 요청, 2026-12-13) | `_USE_HW_FLASH` ↔ `_USE_HW_WDG` + `HW_WDG_TIMEOUT_MS` |
 
 ## 3. ap 모듈
 

@@ -1,0 +1,452 @@
+#include "imu/lsm6ds3tr.h"
+
+
+#ifdef _USE_HW_LSM6DS3TR
+#include "i2c.h"
+#include "cli.h"
+#include "imu/lsm6ds3tr_regs.h"
+#include "stm32c5xx_ll_exti.h"
+
+
+/*
+ * LSM6DS3TR-C (31) — 칩 레지스터만 다룬다. 단위 · CLI imu 는 imu.c
+ *
+ *   ssd1306.c 와 같은 모양: lsm6ds3trInit · lsm6ds3trInitDriver 만 공개, 나머지는 imu_driver_t 로.
+ *   가속도와 자이로는 같은 ODR 로 둔다. BDU 로 상 · 하위 바이트가 다른 표본에서 섞이지 않게 하고,
+ *   IF_INC 로 온도 · 자이로 · 가속도 14 B 를 한 번에 읽는다.
+ *
+ *   ODR 은 요청 값 이상인 가장 가까운 값으로 올려 맞춘다(800 → 833). 범위는 정확히 맞아야 한다.
+ *   Zephyr lsm6dso · Linux st_lsm6dsx 와 같다 (31 7절). 레지스터 쓰기가 성공한 뒤에만 지금 값으로 기억한다.
+ *
+ *   LPF · 고성능 모드 같은 칩 고유 설정은 imu_driver_t 로 내지 않는다. 칩 기본값(전원 켤 때 값)을 쓰고,
+ *   시험할 때는 CLI lsm6ds3tr 로 바꾼다 (knob_tbl, 이름은 ST lsm6ds3tr-c_reg.h 의 필드 이름).
+ *
+ *   INT1 = PC13 (01-board.md 2절): 가속도 데이터 준비를 펄스 모드(75 us)로 낸다. 래치 모드는 읽기를
+ *   놓치면 다음 에지가 오지 않는다. EXTI13 상승 에지에서 imu.c 가 건 콜백을 부른다.
+ */
+#define I2C_TIMEOUT_MS 10
+#define ODR_DEF        LSM6DS3TR_ODR_833Hz // 64 의 raw 스트림
+#define ACC_FS_DEF     LSM6DS3TR_FS_XL_4g
+#define GYRO_FS_DEF    LSM6DS3TR_FS_G_2000dps
+#define INT_PORT       HAL_GPIOC
+#define INT_PIN        HAL_GPIO_PIN_13
+
+#define CTRL1_XL_MASK  0xFC // ODR_XL · FS_XL (LPF1_BW_SEL · BW0_XL 은 남긴다)
+#define CTRL2_G_MASK   0xFE // ODR_G · FS_G · FS_125
+
+
+typedef struct
+{
+  uint16_t value;
+  uint8_t  code;
+  float    scale; // 1 LSB 의 물리량 (g · dps)
+} lsm_tbl_t;
+
+typedef struct
+{
+  const char *p_name;
+  uint8_t     reg;
+  uint8_t     shift;
+  uint8_t     bits;
+  const char *p_desc;
+} lsm_knob_t;
+
+
+#if CLI_USE(HW_LSM6DS3TR)
+static void cliCmd(cli_args_t *args);
+#endif
+static bool             lsm6ds3trSetCallBack(void (*p_func)(void));
+static bool             lsm6ds3trGetId(uint8_t *p_id);
+static bool             lsm6ds3trSetOdr(uint16_t odr_hz);
+static bool             lsm6ds3trSetAccRange(uint16_t fs_g);
+static bool             lsm6ds3trSetGyroRange(uint16_t fs_dps);
+static bool             lsm6ds3trGetConfig(imu_config_t *p_config);
+static bool             lsm6ds3trRead(int16_t *p_temp, int16_t *p_gyro, int16_t *p_acc);
+static bool             lsm6ds3trReadReg(uint8_t reg, uint8_t *p_data, uint32_t length);
+static bool             lsm6ds3trWriteReg(uint8_t reg, uint8_t data);
+static bool             lsm6ds3trUpdateReg(uint8_t reg, uint8_t mask, uint8_t data);
+static bool             lsm6ds3trWriteCtrl(const lsm_tbl_t *p_odr_new, const lsm_tbl_t *p_acc_new, const lsm_tbl_t *p_gyro_new);
+static const lsm_tbl_t *lsm6ds3trFind(const lsm_tbl_t *p_tbl, uint32_t cnt, uint16_t value);
+static const lsm_tbl_t *lsm6ds3trFindUp(const lsm_tbl_t *p_tbl, uint32_t cnt, uint16_t value);
+static const lsm_tbl_t *lsm6ds3trFindCode(const lsm_tbl_t *p_tbl, uint32_t cnt, uint8_t code);
+static bool             lsm6ds3trInitReg(void);
+static void             lsm6ds3trInitISR(void);
+
+static uint8_t          i2c_ch = HW_I2C_CH_IMU;
+static const lsm_tbl_t *p_odr  = NULL;
+static const lsm_tbl_t *p_acc  = NULL;
+static const lsm_tbl_t *p_gyro = NULL;
+static void (*drdy_cb)(void)   = NULL;
+
+static const lsm_tbl_t odr_tbl[] =
+{
+  {12,   LSM6DS3TR_ODR_12Hz5,  0},
+  {26,   LSM6DS3TR_ODR_26Hz,   0},
+  {52,   LSM6DS3TR_ODR_52Hz,   0},
+  {104,  LSM6DS3TR_ODR_104Hz,  0},
+  {208,  LSM6DS3TR_ODR_208Hz,  0},
+  {416,  LSM6DS3TR_ODR_416Hz,  0},
+  {833,  LSM6DS3TR_ODR_833Hz,  0},
+  {1660, LSM6DS3TR_ODR_1k66Hz, 0},
+  {3330, LSM6DS3TR_ODR_3k33Hz, 0},
+  {6660, LSM6DS3TR_ODR_6k66Hz, 0},
+};
+
+// 감도 (데이터시트 표 3): ±2 g 0.061 mg, ±4 g 0.122, ±8 g 0.244, ±16 g 0.488
+//
+static const lsm_tbl_t acc_tbl[] =
+{
+  {2,  LSM6DS3TR_FS_XL_2g,  0.061e-3f},
+  {4,  LSM6DS3TR_FS_XL_4g,  0.122e-3f},
+  {8,  LSM6DS3TR_FS_XL_8g,  0.244e-3f},
+  {16, LSM6DS3TR_FS_XL_16g, 0.488e-3f},
+};
+
+// 감도: 125 dps 4.375 mdps, 250 8.75, 500 17.5, 1000 35, 2000 70
+//
+static const lsm_tbl_t gyro_tbl[] =
+{
+  {125,  LSM6DS3TR_FS_G_125dps,  4.375e-3f},
+  {250,  LSM6DS3TR_FS_G_250dps,  8.75e-3f },
+  {500,  LSM6DS3TR_FS_G_500dps,  17.5e-3f },
+  {1000, LSM6DS3TR_FS_G_1000dps, 35e-3f   },
+  {2000, LSM6DS3TR_FS_G_2000dps, 70e-3f   },
+};
+
+// 칩 고유 설정 — CLI 시험용. 비트 위치는 ST lsm6ds3tr-c_reg.h (Zephyr hal_st) 로 확인했다
+// ODR · 범위는 여기 없다 (imu odr · acc · gyro 로)
+//
+// clang-format off
+static const lsm_knob_t knob_tbl[] =
+{
+  {"drdy_pulsed",  LSM6DS3TR_DRDY_PULSE_CFG_G, 7, 1, "DRDY pulse 75us (0: latched)"},
+  {"bw0_xl",       LSM6DS3TR_CTRL1_XL,         0, 1, "XL analog AA BW (0: 1.5k, 1: 400 Hz)"},
+  {"lpf1_bw_sel",  LSM6DS3TR_CTRL1_XL,         1, 1, "XL LPF1 BW (0: ODR/2, 1: ODR/4)"},
+  {"bdu",          LSM6DS3TR_CTRL3_C,          6, 1, "block data update"},
+  {"lpf1_sel_g",   LSM6DS3TR_CTRL4_C,          1, 1, "G LPF1 enable"},
+  {"drdy_mask",    LSM6DS3TR_CTRL4_C,          3, 1, "DRDY masked until filters settle"},
+  {"ftype",        LSM6DS3TR_CTRL6_C,          0, 2, "G LPF1 bandwidth (0~3)"},
+  {"xl_hm_mode",   LSM6DS3TR_CTRL6_C,          4, 1, "XL high-perf (1: disable)"},
+  {"hpm_g",        LSM6DS3TR_CTRL7_G,          4, 2, "G HPF cutoff (0~3)"},
+  {"hp_en_g",      LSM6DS3TR_CTRL7_G,          6, 1, "G HPF enable"},
+  {"g_hm_mode",    LSM6DS3TR_CTRL7_G,          7, 1, "G high-perf (1: disable)"},
+  {"hpcf_xl",      LSM6DS3TR_CTRL8_XL,         5, 2, "XL LPF2/HPF cutoff (0~3)"},
+  {"lpf2_xl_en",   LSM6DS3TR_CTRL8_XL,         7, 1, "XL LPF2 enable"},
+};
+// clang-format on
+
+
+
+
+bool lsm6ds3trInit(void)
+{
+  uint8_t id = 0;
+
+
+#if CLI_USE(HW_LSM6DS3TR)
+  cliAdd("lsm6ds3tr", cliCmd);
+#endif
+
+  if (!i2cIsBegin(i2c_ch))
+    i2cBegin(i2c_ch, 400);
+
+  if (!lsm6ds3trGetId(&id) || id != LSM6DS3TR_WHO_AM_I_VALUE)
+    return false;
+
+  if (!lsm6ds3trInitReg())
+    return false;
+
+  lsm6ds3trInitISR();
+  return true;
+}
+
+bool lsm6ds3trInitDriver(imu_driver_t *p_driver)
+{
+  p_driver->p_name       = "LSM6DS3TR-C";
+  p_driver->init         = lsm6ds3trInit;
+  p_driver->getId        = lsm6ds3trGetId;
+  p_driver->setOdr       = lsm6ds3trSetOdr;
+  p_driver->setAccRange  = lsm6ds3trSetAccRange;
+  p_driver->setGyroRange = lsm6ds3trSetGyroRange;
+  p_driver->getConfig    = lsm6ds3trGetConfig;
+  p_driver->read         = lsm6ds3trRead;
+  p_driver->setCallBack  = lsm6ds3trSetCallBack;
+  return true;
+}
+
+void EXTI13_IRQHandler(void)
+{
+  if (LL_EXTI_IsActiveRisingFlag_0_31(LL_EXTI_LINE_13))
+  {
+    LL_EXTI_ClearRisingFlag_0_31(LL_EXTI_LINE_13);
+    if (drdy_cb != NULL)
+      drdy_cb();
+  }
+}
+
+bool lsm6ds3trSetCallBack(void (*p_func)(void))
+{
+  drdy_cb = p_func;
+  return true;
+}
+
+bool lsm6ds3trGetId(uint8_t *p_id)
+{
+  return lsm6ds3trReadReg(LSM6DS3TR_WHO_AM_I, p_id, 1);
+}
+
+bool lsm6ds3trSetOdr(uint16_t odr_hz)
+{
+  return lsm6ds3trWriteCtrl(lsm6ds3trFindUp(odr_tbl, sizeof(odr_tbl) / sizeof(odr_tbl[0]), odr_hz), p_acc, p_gyro);
+}
+
+bool lsm6ds3trSetAccRange(uint16_t fs_g)
+{
+  return lsm6ds3trWriteCtrl(p_odr, lsm6ds3trFind(acc_tbl, sizeof(acc_tbl) / sizeof(acc_tbl[0]), fs_g), p_gyro);
+}
+
+bool lsm6ds3trSetGyroRange(uint16_t fs_dps)
+{
+  return lsm6ds3trWriteCtrl(p_odr, p_acc, lsm6ds3trFind(gyro_tbl, sizeof(gyro_tbl) / sizeof(gyro_tbl[0]), fs_dps));
+}
+
+bool lsm6ds3trGetConfig(imu_config_t *p_config)
+{
+  if (p_odr == NULL || p_acc == NULL || p_gyro == NULL)
+    return false;
+
+  p_config->odr_hz      = p_odr->value;
+  p_config->acc_fs      = p_acc->value;
+  p_config->gyro_fs     = p_gyro->value;
+  p_config->acc_scale   = p_acc->scale;
+  p_config->gyro_scale  = p_gyro->scale;
+  p_config->temp_scale  = 1.0f / LSM6DS3TR_TEMP_LSB_PER_C;
+  p_config->temp_offset = 25.0f;
+  return true;
+}
+
+bool lsm6ds3trRead(int16_t *p_temp, int16_t *p_gyro, int16_t *p_acc)
+{
+  uint8_t buf[14];
+
+
+  if (!lsm6ds3trReadReg(LSM6DS3TR_OUT_TEMP_L, buf, sizeof(buf)))
+    return false;
+
+  *p_temp = (int16_t)(buf[0] | (buf[1] << 8));
+  for (int i = 0; i < 3; i++)
+  {
+    p_gyro[i] = (int16_t)(buf[2 + i * 2] | (buf[3 + i * 2] << 8));
+    p_acc[i]  = (int16_t)(buf[8 + i * 2] | (buf[9 + i * 2] << 8));
+  }
+  return true;
+}
+
+bool lsm6ds3trReadReg(uint8_t reg, uint8_t *p_data, uint32_t length)
+{
+  return i2cReadBytes(i2c_ch, LSM6DS3TR_I2C_ADDR, reg, p_data, length, I2C_TIMEOUT_MS);
+}
+
+bool lsm6ds3trWriteReg(uint8_t reg, uint8_t data)
+{
+  return i2cWriteByte(i2c_ch, LSM6DS3TR_I2C_ADDR, reg, data, I2C_TIMEOUT_MS);
+}
+
+bool lsm6ds3trUpdateReg(uint8_t reg, uint8_t mask, uint8_t data)
+{
+  uint8_t value;
+
+
+  if (!lsm6ds3trReadReg(reg, &value, 1))
+    return false;
+  value = (value & ~mask) | (data & mask);
+  return lsm6ds3trWriteReg(reg, value);
+}
+
+bool lsm6ds3trWriteCtrl(const lsm_tbl_t *p_odr_new, const lsm_tbl_t *p_acc_new, const lsm_tbl_t *p_gyro_new)
+{
+  uint8_t ctrl1_xl;
+  uint8_t ctrl2_g;
+
+
+  if (p_odr_new == NULL || p_acc_new == NULL || p_gyro_new == NULL)
+    return false;
+
+  ctrl1_xl = (p_odr_new->code << 4) | (p_acc_new->code << 2);
+  ctrl2_g  = (p_odr_new->code << 4) | (p_gyro_new->code << 1);
+
+  if (!lsm6ds3trUpdateReg(LSM6DS3TR_CTRL1_XL, CTRL1_XL_MASK, ctrl1_xl))
+    return false;
+  if (!lsm6ds3trUpdateReg(LSM6DS3TR_CTRL2_G, CTRL2_G_MASK, ctrl2_g))
+    return false;
+
+  p_odr  = p_odr_new;
+  p_acc  = p_acc_new;
+  p_gyro = p_gyro_new;
+  return true;
+}
+
+const lsm_tbl_t *lsm6ds3trFind(const lsm_tbl_t *p_tbl, uint32_t cnt, uint16_t value)
+{
+  for (uint32_t i = 0; i < cnt; i++)
+  {
+    if (p_tbl[i].value == value)
+      return &p_tbl[i];
+  }
+  return NULL;
+}
+
+// 표는 작은 값부터. 요청 이상인 첫 값 (Zephyr lsm6dso_freq_to_odr_val 과 같다)
+const lsm_tbl_t *lsm6ds3trFindUp(const lsm_tbl_t *p_tbl, uint32_t cnt, uint16_t value)
+{
+  for (uint32_t i = 0; i < cnt; i++)
+  {
+    if (p_tbl[i].value >= value)
+      return &p_tbl[i];
+  }
+  return NULL;
+}
+
+const lsm_tbl_t *lsm6ds3trFindCode(const lsm_tbl_t *p_tbl, uint32_t cnt, uint8_t code)
+{
+  for (uint32_t i = 0; i < cnt; i++)
+  {
+    if (p_tbl[i].code == code)
+      return &p_tbl[i];
+  }
+  return NULL;
+}
+
+bool lsm6ds3trInitReg(void)
+{
+  lsm6ds3trWriteReg(LSM6DS3TR_CTRL3_C, LSM6DS3TR_CTRL3_SW_RESET);
+  delay(10);
+
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_CTRL3_C, LSM6DS3TR_CTRL3_BDU | LSM6DS3TR_CTRL3_IF_INC))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_DRDY_PULSE_CFG_G, LSM6DS3TR_DRDY_PULSED))
+    return false;
+  if (!lsm6ds3trWriteReg(LSM6DS3TR_INT1_CTRL, LSM6DS3TR_INT1_DRDY_XL))
+    return false;
+
+  return lsm6ds3trWriteCtrl(lsm6ds3trFindCode(odr_tbl, sizeof(odr_tbl) / sizeof(odr_tbl[0]), ODR_DEF),
+                            lsm6ds3trFindCode(acc_tbl, sizeof(acc_tbl) / sizeof(acc_tbl[0]), ACC_FS_DEF),
+                            lsm6ds3trFindCode(gyro_tbl, sizeof(gyro_tbl) / sizeof(gyro_tbl[0]), GYRO_FS_DEF));
+}
+
+void lsm6ds3trInitISR(void)
+{
+  hal_gpio_config_t gpio_config;
+
+
+  HAL_RCC_GPIOC_EnableClock();
+
+  gpio_config.mode        = HAL_GPIO_MODE_INPUT;
+  gpio_config.pull        = HAL_GPIO_PULL_DOWN; // 칩이 푸시풀로 몬다. 칩이 없을 때 떠 있지 않게
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
+  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
+  gpio_config.alternate   = HAL_GPIO_AF_0;
+  gpio_config.init_state  = HAL_GPIO_PIN_RESET;
+  HAL_GPIO_Init(INT_PORT, INT_PIN, &gpio_config);
+
+  LL_EXTI_SetEXTISource(LL_EXTI_GPIO_PORTC, LL_EXTI_GPIO_LINE13);
+  LL_EXTI_EnableRisingTrig_0_31(LL_EXTI_LINE_13);
+  LL_EXTI_ClearRisingFlag_0_31(LL_EXTI_LINE_13);
+  LL_EXTI_EnableIT_0_31(LL_EXTI_LINE_13);
+
+  // 우선순위 6: FreeRTOS MAX_SYSCALL(5) 아래라 콜백에서 세마포어를 줄 수 있다
+  HAL_CORTEX_NVIC_SetPriority(EXTI13_IRQn, HAL_CORTEX_NVIC_PREEMP_PRIORITY_6, HAL_CORTEX_NVIC_SUB_PRIORITY_0);
+  HAL_CORTEX_NVIC_EnableIRQ(EXTI13_IRQn);
+}
+
+
+#if CLI_USE(HW_LSM6DS3TR)
+void cliCmd(cli_args_t *args)
+{
+  bool    ret = false;
+  uint8_t data;
+
+
+  if (args->argc == 1 && args->isStr(0, "info"))
+  {
+    for (uint32_t i = 0; i < sizeof(knob_tbl) / sizeof(knob_tbl[0]); i++)
+    {
+      const lsm_knob_t *p_knob = &knob_tbl[i];
+
+      if (lsm6ds3trReadReg(p_knob->reg, &data, 1))
+        cliPrintf("%-12s : %d   (0x%02X[%d]) %s\n",
+                  p_knob->p_name,
+                  (data >> p_knob->shift) & ((1 << p_knob->bits) - 1),
+                  p_knob->reg,
+                  p_knob->shift,
+                  p_knob->p_desc);
+      else
+        cliPrintf("%-12s : read fail\n", p_knob->p_name);
+    }
+    ret = true;
+  }
+
+  if (args->argc == 3 && args->isStr(0, "set"))
+  {
+    uint32_t value = args->getData(2);
+
+    for (uint32_t i = 0; i < sizeof(knob_tbl) / sizeof(knob_tbl[0]); i++)
+    {
+      const lsm_knob_t *p_knob = &knob_tbl[i];
+      uint8_t           mask   = ((1 << p_knob->bits) - 1) << p_knob->shift;
+
+      if (!args->isStr(1, p_knob->p_name))
+        continue;
+
+      if (value >= (1U << p_knob->bits))
+        cliPrintf("%s : 0 ~ %d\n", p_knob->p_name, (1 << p_knob->bits) - 1);
+      else if (lsm6ds3trUpdateReg(p_knob->reg, mask, value << p_knob->shift))
+        cliPrintf("%s = %d : OK\n", p_knob->p_name, (int)value);
+      else
+        cliPrintf("%s : Fail\n", p_knob->p_name);
+      ret = true;
+    }
+    if (!ret)
+    {
+      cliPrintf("unknown : %s\n", args->getStr(1));
+      ret = true;
+    }
+  }
+
+  if (args->argc == 3 && args->isStr(0, "read"))
+  {
+    uint8_t reg = args->getData(1);
+    uint8_t len = constrain(args->getData(2), 1, 16);
+
+    for (int i = 0; i < len; i++)
+    {
+      if (!lsm6ds3trReadReg(reg + i, &data, 1))
+      {
+        cliPrintf("read fail\n");
+        break;
+      }
+      cliPrintf("0x%02X : 0x%02X\n", reg + i, data);
+    }
+    ret = true;
+  }
+
+  if (args->argc == 3 && args->isStr(0, "write"))
+  {
+    uint8_t reg = args->getData(1);
+
+    data = args->getData(2);
+    cliPrintf("0x%02X = 0x%02X : %s\n", reg, data, lsm6ds3trWriteReg(reg, data) ? "OK" : "Fail");
+    ret = true;
+  }
+
+  if (!ret)
+  {
+    cliPrintf("lsm6ds3tr info\n");
+    cliPrintf("lsm6ds3tr set   name value\n");
+    cliPrintf("lsm6ds3tr read  reg len\n");
+    cliPrintf("lsm6ds3tr write reg data\n");
+  }
+}
+#endif
+
+#endif

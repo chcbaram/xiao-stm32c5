@@ -5,7 +5,7 @@
 
 | 디렉터리 | 내용 | 버전 | 가져온 범위 |
 |---|---|---|---|
-| `ST/stm32c5xx_drivers/` | STM32C5 HAL2 · LL 드라이버 | 릴리스 노트 참고 (`Release_Notes.md`) | `hal/` · `ll/` 전부, `os_port/no_os/`, 라이선스 · README. `doc/` · `CMakeLists.txt` 는 뺐다 |
+| `ST/stm32c5xx_drivers/` | STM32C5 HAL2 · LL 드라이버 | 릴리스 노트 참고 (`Release_Notes.md`) | `hal/` · `ll/` 전부, `os_port/no_os/`, 라이선스 · README. `doc/` · `CMakeLists.txt` 는 뺐다. `utils/i2c_timing/` 은 31 에 NUCLEO `stm32c5-cube/stm32-c5_cmake/stm32c5xx_drivers/` (커밋 `8f897e4`, HAL 과 같은 판)에서 더했다 — I2C TIMINGR 계산 |
 | `ST/CMSIS/Include/` | CMSIS-Core(M) | 6.x (`cmsis_version.h`) | `cmsis_compiler.h` · `cmsis_gcc.h` · `cmsis_version.h` · `core_cm33.h` · `tz_context.h` · `m-profile/` |
 | `ST/CMSIS/Device/ST/STM32C5xx/Include/` | STM32C5 장치 헤더 | 2.0.0 (`STM32C5_CMSIS_VERSION`) | `stm32c5xx.h` · `stm32c5a3xx.h` · `system_stm32c5xx.h` |
 
@@ -22,7 +22,7 @@ TinyUSB 설정(`tusb_config.h`)과 디스크립터는 lib 가 아니라 `hw/driv
 |---|---|---|
 | `bsp/startup/startup_stm32c5a3xx.c` | NUCLEO `bsp/startup/` | 그대로. 약한 `Reset_Handler` 는 `bsp/handoff.c` 가 대신한다 |
 | `bsp/device/system_stm32c5xx.c` | NUCLEO | 그대로 (VTOR 는 벡터 테이블 심볼로 정해진다) |
-| `bsp/device/stm32c5xx_hal_conf.h` | NUCLEO | ETH 끔 |
+| `bsp/device/stm32c5xx_hal_conf.h` | NUCLEO | ETH 끔, I2C 켬 (31) |
 | `bsp/device/stm32c5xx_it.c` | NUCLEO | `fault.h` 를 `_USE_HW_FAULT` 일 때만 |
 | `bsp/device/syscalls.c` | NUCLEO | `uart` 를 `_USE_HW_UART` 일 때만 |
 | `bsp/device/stm32_external_env.h` | NUCLEO | 그대로 (`HSE_VALUE` 48 MHz — 이 보드와 같다) |
