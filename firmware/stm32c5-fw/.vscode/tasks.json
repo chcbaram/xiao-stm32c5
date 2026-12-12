@@ -31,7 +31,7 @@
     },
     {
       // 빌드 → UF2 (TAG + 앱) → XIAOC5BOOT 에 복사 (로드맵 20~, 42 부터 0x0801_8000)
-      // 드라이브가 없으면 30 초 기다린다: 실행한 뒤 리셋 버튼을 빠르게 두 번 누른다
+      // 드라이브가 없으면 1200 bps 터치로 띄운다 (44). 보드가 응답하지 않으면 30 초 안에 리셋 두 번
       "label": "down-uf2",
       "type": "shell",
       "command": "cmake -S . -B build -G Ninja && cmake --build build --target flash-uf2",

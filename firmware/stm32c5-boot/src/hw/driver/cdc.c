@@ -1,4 +1,5 @@
 #include "cdc.h"
+#include "reset.h"
 
 
 #ifdef _USE_HW_CDC
@@ -103,13 +104,25 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding)
 }
 
 // DTR · RTS 가 바뀔 때. DTR 이 켜지면 = 포트가 열렸다
+// 1200 bps 터치 (44): 1200 bps 로 열었다가 닫으면(DTR 내림) TinyUF2 드라이브로 리셋한다 (Arduino 와 같은 약속)
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 {
   (void)rts;
-  if (itf < CDC_MAX_CH && dtr)
+  if (itf >= CDC_MAX_CH)
+    return;
+
+  if (dtr)
   {
     cdc_open_cnt[itf]++;
   }
+#ifdef _USE_HW_RESET
+  else if (cdc_baud[itf] == 1200)
+  {
+    logPrintf("[  ] cdc %d : 1200 bps touch -> uf2\n", itf);
+    delay(20);              // SET_CONTROL_LINE_STATE 의 응답이 나갈 시간
+    resetToUf2();
+  }
+#endif
 }
 
 

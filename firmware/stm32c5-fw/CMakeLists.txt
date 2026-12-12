@@ -22,6 +22,22 @@ set(FW_TAG_ADDR   0x08018000)
 set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# 보드와 시리얼로 말하는 도구(download.py, mkuf2.py 의 1200 bps 터치)는 pyserial 이 있는 python 으로 (44).
+# find_package 가 고른 python 에 pyserial 이 없으면 PATH 의 python3 들을 차례로 본다.
+set(SERIAL_PYTHON ${Python3_EXECUTABLE})
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import serial" RESULT_VARIABLE _ser_ret OUTPUT_QUIET ERROR_QUIET)
+if(NOT _ser_ret EQUAL 0)
+  find_program(_py_path NAMES python3 PATHS /usr/bin NO_CACHE)
+  foreach(_py ${_py_path} /usr/bin/python3)
+    execute_process(COMMAND ${_py} -c "import serial" RESULT_VARIABLE _ser_ret OUTPUT_QUIET ERROR_QUIET)
+    if(_ser_ret EQUAL 0)
+      set(SERIAL_PYTHON ${_py})
+      break()
+    endif()
+  endforeach()
+endif()
+message(STATUS "python (serial tools): ${SERIAL_PYTHON}")
+
 
 # 지정한 폴더에 있는 파일만 포함한다.
 #
@@ -159,13 +175,13 @@ add_custom_command(TARGET ${EXECUTABLE}
 # UF2 (42~): TAG 페이지 + 앱을 한 UF2 로 만들어 TinyUF2 드라이브 XIAOC5BOOT 에 복사한다.
 #   mkfwtag.py : stm32c5-fw.bin → stm32c5-fw-tag.bin (0x0801_8000 TAG 8 KB + 0x0801_A000 앱)
 #   mkuf2.py   : stm32c5-fw-tag.bin → stm32c5-fw.uf2 (0x0801_8000 부터). 부트로더 자리는 건드리지 않는다
-#   flash-uf2 는 드라이브가 없으면 UF2_WAIT 초 동안 기다린다 (그 사이 리셋 두 번).
+#   flash-uf2 는 드라이브가 없으면 1200 bps 터치로 TinyUF2 에 보내고(44) UF2_WAIT 초 동안 기다린다.
 #
 set(UF2_WAIT 30 CACHE STRING "XIAOC5BOOT 드라이브를 기다릴 초")
 
 add_custom_target(uf2
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkfwtag.py ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR}
-  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+  COMMAND ${SERIAL_PYTHON} ${REPO_ROOT}/tools/mkuf2.py
           ${PRJ_NAME}-tag.bin --addr ${FW_TAG_ADDR} -o ${PRJ_NAME}.uf2
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
@@ -174,7 +190,7 @@ add_custom_target(uf2
 
 add_custom_target(flash-uf2
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkfwtag.py ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR}
-  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+  COMMAND ${SERIAL_PYTHON} ${REPO_ROOT}/tools/mkuf2.py
           ${PRJ_NAME}-tag.bin --addr ${FW_TAG_ADDR} -o ${PRJ_NAME}.uf2 --deploy --wait ${UF2_WAIT}
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
@@ -185,7 +201,7 @@ add_custom_target(flash-uf2
 # USB CDC 1 로 부트로더를 거쳐 기록 (43~). 앱이 돌고 있으면 FW_UPDATE 로 부트로더로 넘긴다.
 # 리셋 버튼이 필요 없다. 부트로더가 TAG 를 쓴다 (bin 은 TAG 없는 것).
 add_custom_target(flash-cdc
-  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/download.py ${PRJ_NAME}.bin
+  COMMAND ${SERIAL_PYTHON} ${REPO_ROOT}/tools/download.py ${PRJ_NAME}.bin
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
   COMMENT "Download ${PRJ_NAME}.bin over USB CDC (bootloader)"

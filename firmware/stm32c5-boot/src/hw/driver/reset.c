@@ -28,6 +28,11 @@
 
 #define RESET_BKP_MAGIC_VALUE   0x58433531U     // "XC51"
 
+// TinyUF2 더블탭 표시 (44). RAM 맨 끝 4 B 에 이 값이 있으면 TinyUF2 가 UF2 드라이브로 머문다.
+// tinyuf2 src/main.c 의 DBL_TAP_MAGIC. 24 에서 TinyUF2 가 이 자리만 쓰는 것을 확인했다 (02 4절)
+#define RESET_UF2_DBL_TAP_ADDR  0x2003FFFCU
+#define RESET_UF2_DBL_TAP_MAGIC 0xF01669EFU
+
 
 #if CLI_USE(HW_RESET)
 static void cliCmd(cli_args_t *args);
@@ -47,6 +52,7 @@ static const char *reset_bit_str[RESET_BIT_MAX] =
     "RESET_BIT_SOFT",
     "RESET_BIT_ETC",
     "RESET_BIT_FAULT",
+    "RESET_BIT_JUMP",
   };
 
 static const char *mode_bit_str[MODE_BIT_MAX] =
@@ -162,6 +168,13 @@ void resetToReset(void)
   resetToResetBy(RESET_BIT_SOFT);
 }
 
+void resetToUf2(void)
+{
+  *(volatile uint32_t *)RESET_UF2_DBL_TAP_ADDR = RESET_UF2_DBL_TAP_MAGIC;
+  __DSB();
+  resetToReset();
+}
+
 void resetToBoot(void)
 {
   resetSetBootMode(1 << MODE_BIT_BOOT);
@@ -249,6 +262,14 @@ void cliCmd(cli_args_t *args)
     }
   }
 
+  if (args->argc == 1 && args->isStr(0, "uf2"))
+  {
+    cliPrintf("reset (TinyUF2 drive)...\n");
+    delay(100);
+    resetToUf2();
+    ret = true;
+  }
+
   if (args->argc == 1 && args->isStr(0, "boot"))
   {
     cliPrintf("reset (boot mode)...\n");
@@ -263,6 +284,7 @@ void cliCmd(cli_args_t *args)
     cliPrintf("reset bkp\n");
     cliPrintf("reset reset\n");
     cliPrintf("reset boot\n");
+    cliPrintf("reset uf2\n");
   }
 }
 #endif

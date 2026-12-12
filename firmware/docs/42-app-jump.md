@@ -116,7 +116,7 @@ ICACHE CR    : 0x00000004             (꺼짐)
 ## 6. 남은 것
 
 - **`handoff.boot_count` 가 부팅마다 2 씩 오른다.** 부트로더와 앱이 같은 NO_INIT 주소(`0x2003_E000`)에 `handoff` 를 두고 둘 다 센다. 앱의 `handoff` 는 이제 TinyUF2 가 아니라 부트로더가 넘긴 상태다. 부팅 횟수는 `reset info` 의 count(백업 레지스터)를 본다.
-- **`boot jump` 로 넘어가면 앱에는 원인이 `RESET_BIT_PIN` 으로 보인다** — 리셋이 아니라 점프라 남은 원인이 없다. 원인 비트에 "부트로더에서 넘어옴" 을 더할지는 44 에서.
+- ~~`boot jump` 로 넘어가면 앱에는 원인이 `RESET_BIT_PIN` 으로 보인다~~ — 44 에서 `RESET_BIT_JUMP` 를 더했다 ([44](44-boot-entry.md) 3절).
 - 앱이 커져 `0x0808_2000`(TinyUF2 앱 슬롯 끝으로 보이는 곳)을 넘으면 UF2 로 못 쓸 수 있다 — 그때는 43 의 USB 다운로드를 쓴다.
 - 부팅 요청 방식 정리(`reset uf2`, 1200 bps 터치)는 44.
 

@@ -5,7 +5,7 @@ PC 쪽 도구. 표준 라이브러리만 쓰고, 시리얼 포트가 필요한 �
 | 도구 | 하는 일 | 로드맵 |
 |---|---|---|
 | `setup_tools.py` | 새 PC 점검 — gcc · cmake · ninja · python 버전 | 12 |
-| `mkuf2.py` | bin → UF2 (family `0x00C5C5C5`), `--deploy` 로 드라이브에 복사. TinyUF2 영역에 걸치면 거부 | 20 ✅ |
+| `mkuf2.py` | bin → UF2 (family `0x00C5C5C5`), `--deploy` 로 드라이브에 복사 — 드라이브가 없으면 1200 bps 터치(44, pyserial). TinyUF2 영역에 걸치면 거부 | 20 ✅ · 44 ✅ |
 | `mkfwtag.py` | 앱 bin 앞에 TAG 페이지(8 KB, CRC-16)를 붙여 `-tag.bin` — `0x0801_8000` 부터 쓴다 | 42 ✅ |
 | `cmdproto.py` | cmd 패킷(`02 FD`) 클라이언트 — 부트 명령, CRC-16, LOG 패킷 건너뛰기 | 43 ✅ |
 | `download.py` | USB CDC 1 로 부트로더에 앱 보내기. 앱이 돌면 `FW_UPDATE` 로 넘긴다. `--info` · `-v` · `--no-jump` | 43 ✅ |

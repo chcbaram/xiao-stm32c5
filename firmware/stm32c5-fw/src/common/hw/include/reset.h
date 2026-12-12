@@ -15,7 +15,8 @@ extern "C" {
 #define RESET_BIT_SOFT        3     // 우리가 resetToReset() 으로
 #define RESET_BIT_ETC         4
 #define RESET_BIT_FAULT       5     // 폴트 · 치명 오류 뒤 우리가 리셋했다
-#define RESET_BIT_MAX         6
+#define RESET_BIT_JUMP        6     // 리셋이 아니라 부트로더에 머물다 점프해 왔다 (boot jump · FW_JUMP, 44)
+#define RESET_BIT_MAX         7
 
 #define MODE_BIT_BOOT         0
 #define MODE_BIT_UPDATE       1
@@ -27,6 +28,7 @@ void     resetLog(void);
 void     resetToBoot(void);
 void     resetToUpdate(void);
 void     resetToReset(void);
+void     resetToUf2(void);                       // TinyUF2 드라이브(XIAOC5BOOT)로 (44)
 void     resetToResetBy(uint32_t reset_bit);     // 다음 부팅에 원인으로 남기고 리셋
 void     resetMarkReason(uint32_t reset_bit);    // 원인만 남긴다 (리셋은 부르는 쪽이)
 uint32_t resetGetBits(void);

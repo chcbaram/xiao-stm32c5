@@ -30,6 +30,22 @@ set(FW_FLASH_ADDR 0x08008000)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# 보드와 시리얼로 말하는 도구(download.py, mkuf2.py 의 1200 bps 터치)는 pyserial 이 있는 python 으로 (44).
+# find_package 가 고른 python 에 pyserial 이 없으면 PATH 의 python3 들을 차례로 본다.
+set(SERIAL_PYTHON ${Python3_EXECUTABLE})
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import serial" RESULT_VARIABLE _ser_ret OUTPUT_QUIET ERROR_QUIET)
+if(NOT _ser_ret EQUAL 0)
+  find_program(_py_path NAMES python3 PATHS /usr/bin NO_CACHE)
+  foreach(_py ${_py_path} /usr/bin/python3)
+    execute_process(COMMAND ${_py} -c "import serial" RESULT_VARIABLE _ser_ret OUTPUT_QUIET ERROR_QUIET)
+    if(_ser_ret EQUAL 0)
+      set(SERIAL_PYTHON ${_py})
+      break()
+    endif()
+  endforeach()
+endif()
+message(STATUS "python (serial tools): ${SERIAL_PYTHON}")
+
 
 # 이 프로젝트의 소스 (lib 는 아래에서 골라 넣는다)
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
@@ -146,7 +162,7 @@ add_custom_command(TARGET ${EXECUTABLE}
 set(UF2_WAIT 30 CACHE STRING "XIAOC5BOOT 드라이브를 기다릴 초")
 
 add_custom_target(uf2
-  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+  COMMAND ${SERIAL_PYTHON} ${REPO_ROOT}/tools/mkuf2.py
           ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
@@ -154,7 +170,7 @@ add_custom_target(uf2
   )
 
 add_custom_target(flash-uf2
-  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/tools/mkuf2.py
+  COMMAND ${SERIAL_PYTHON} ${REPO_ROOT}/tools/mkuf2.py
           ${PRJ_NAME}.bin --addr ${FW_FLASH_ADDR} -o ${PRJ_NAME}.uf2 --deploy --wait ${UF2_WAIT}
   DEPENDS ${EXECUTABLE}
   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}

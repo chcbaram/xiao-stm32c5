@@ -33,6 +33,8 @@ static bool bootModuleInit(void);
 static bool bootRead(uint32_t addr, void *p_data, uint32_t length);
 static const char *bootImgStr(BootImgType_t img);
 
+static bool is_stay = false;     // 판정에서 머물기로 했다 (그 뒤의 점프는 boot jump · FW_JUMP)
+
 
 MODULE_DEF(boot)
 {
@@ -73,6 +75,7 @@ static bool bootModuleInit(void)
   }
 
   // 머문다. 리셋 원인을 이제 기록한다 (점프했다면 앱이 했을 일)
+  is_stay = true;
   resetCommit();
   return true;
 }
@@ -125,6 +128,10 @@ bool bootJumpFirm(void)
   }
 
   logPrintf("[  ] jump : 0x%08X  %s %s\n", (unsigned)ver.firm_addr, ver.name_str, ver.version_str);
+
+  // 머문 뒤의 점프는 리셋이 아니다. 앱이 원인을 PIN 으로 오해하지 않게 JUMP 를 남긴다 (44)
+  if (is_stay)
+    resetMarkReason(RESET_BIT_JUMP);
 
   bspJumpToApp(ver.firm_addr);
   return false;
