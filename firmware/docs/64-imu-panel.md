@@ -1,6 +1,6 @@
 # 64-2. IMU 화면 — 3D 상자 · 보완 · Mahony · 모듈 탭
 
-> **GUI 끝, IMU 축 확인 남음 (2026-12-13).** 실제 보드(V261213R34)와 가상 장치로 확인했다. 펌웨어는 바꾸지 않았다.
+> **끝 (2026-12-13).** IMU 축: USB = +Y, 오른쪽 = +X, 부품 면 = +Z (확인 필요 첫 항목). 실제 보드(V261213R34)와 가상 장치로 확인했다. 펌웨어는 바꾸지 않았다.
 > 앞 단계: [64-imu-stream](64-imu-stream.md) (64-1, 스트림 · 범용 그래프). 필터 설계: [64-imu-attitude](64-imu-attitude.md). 화면 설계: [60](60-gui-architecture.md) 4 · 8절.
 
 ![실제 보드, IMU 탭, Dark](../../software/baram-xiao-c5/docs/images/64-board-imu-panel-dark.png)
@@ -38,7 +38,7 @@
 
 - `panels/mod.rs` — `ModulePanel` trait · 등록표 `make(kind, desc, title)` ([60](60-gui-architecture.md) 4절 코드를 고침). `kind::IMU` 이고 채널 `acc_x` … `gyro_z` 가 다 있으면 `ImuPanel`, 아니면 범용 `StreamPanel`.
 - `panels/stream.rs` — `ui` 를 `header` · `graphs` 로 나눔 (전용 패널이 사이에 끼운다).
-- `panels/attitude_box.rs` — painter 로 직접: 꼭짓점 8 · 면 6 을 q 로 돌림 → 카메라(방위각 · 올려본 각) → 원근 → 뒷면 빼기 → 먼 면부터. 면 밝기 = 빛 각도. XIAO 비율 21 × 17.8 × 3 mm, 윗면 초록 · USB 면 밝은 회색 + "USB", 윗면 점 표시, 몸체 축 X 빨강 · Y 초록 · Z 파랑, 바닥 격자, 비교 필터는 선만. 끌기 = 돌리기, 휠 = 확대, 더블클릭 = 되돌리기. 색은 `theme::box_colors` · `axis_color` · `shade`.
+- `panels/attitude_box.rs` — painter 로 직접: 꼭짓점 8 · 면 6 을 q 로 돌림 → 카메라(방위각 · 올려본 각) → 원근 → 뒷면 빼기 → 먼 면부터. 면 밝기 = 빛 각도. XIAO 비율 (X 17.8 × Y 21 × Z 3 mm, USB = +Y), 윗면 초록 · USB 면 밝은 회색 + "USB", 윗면 점 표시, 몸체 축 X 빨강 · Y 초록 · Z 파랑, 바닥 격자, 비교 필터는 선만. 끌기 = 돌리기, 휠 = 확대, 더블클릭 = 되돌리기. 색은 `theme::box_colors` · `axis_color` · `shade`.
 - `panels/imu.rs` — `ImuPanel`: 그래프에 넣고 같은 패킷을 풀어 표본마다 사용자 보정값 빼기 → `YawAid` → 필터 둘. 간격 = 보드 표본 시각 차(u32 넘침), 첫 표본 · 설명 바뀜 · 0.5 s 넘는 빈 곳이면 `reset(acc)`. 위: 상자 | 숫자 · 버튼 · 칸, 아래: 범용 그래프. [Yaw 0] 은 표시 yaw 에서 뺄 값만 저장(상자 = `from_yaw(−yaw0) · q`). [Calibrate gyro] 는 보드 시각 3 s, 문턱 10 dps.
 - 유령 상자 비교 (사용자 보고: 움직이면 상자와 유령 상자가 벌어진다): `Δ r · p · y` 줄 (주 필터 − 다른 필터, °)과 [유령 yaw 맞추기] (유령의 yaw 를 주 필터에 맞춰 기울기 차이만). 가만히 두면 Δ ≈ r 0.0 · p 0.0 · y 0.6°. 짐작: yaw 는 두 필터 모두 기준이 없고 적분 방식(오일러각 · 쿼터니언)이 달라 큰 움직임마다 차이가 쌓이고 남는다. roll · pitch 는 되돌아오는 시간(보완 α 0.98 ≈ 0.24 s, Mahony Kp 1 ≈ 1 s)이 달라 움직이는 중에만 벌어진다.
 - `panels/info.rs` — 스트림 없는 모듈의 정보 탭 (이름 · 종류 · 인스턴스 · 핀 · flags).
@@ -82,7 +82,7 @@ README 대표 화면을 3D 상자 화면으로 바꿨다 (실제 보드 Dark, �
 
 ## 확인 필요
 
-- [ ] **IMU 축과 보드 방향** — 사용자가 보드를 세워 줘야 함: "USB 쪽을 위로", "왼쪽 옆면을 아래로" 놓고 어느 축이 +1 g 인지 본다 → `attitude_box.rs` 의 `USB_FACE` (지금 +X 라고 둠). 64-imu-attitude 확인 필요 첫 항목
+- [x] **IMU 축과 보드 방향** (2026-12-13, 사용자가 보드를 세워 확인): USB 쪽을 위로 → acc_y = +1 g → **USB = +Y**. 오른쪽을 위로(왼쪽 옆면 아래) → acc_x = +1 g → **오른쪽 = +X**. 부품 면 위 → acc_z ≈ +0.98 g (64-1) → **부품 면 = +Z**. X × Y = Z 로 오른손 좌표계가 맞다. 처음에 상자를 USB = +X 로 그렸던 것을 고쳤다 (`attitude_box.rs`: `USB_FACE` = +Y 면, 긴 변 21 mm 를 Y 로). 고친 뒤 보드를 USB 위로 세워 상자의 USB 면이 위로 오는 것을 캡처로 확인
 - [ ] 움직일 때 상자 · 유령 상자가 어느 축에서 벌어지는지 — Δ 줄로 손으로 확인 (멈춘 뒤 roll · pitch 는 모이고 yaw 만 남는지)
 - [ ] 탭 떼기 (⧉) · 창 닫기 · 붙이기 — 손으로 확인 (캡처는 메인 창만 찍는다)
 - [ ] 상자 끌기 · 휠 · 더블클릭, 슬라이더 손 조작

@@ -8,10 +8,11 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke};
 
 use crate::theme;
 
-/// XIAO 판 크기 (mm): 길이(USB 방향) · 폭 · 두께 (두께는 보기 좋게).
-const SIZE: [f32; 3] = [21.0, 17.8, 3.0];
-/// USB-C 가 있는 쪽: 몸체 +X 라고 둔다 (64-2 3절 6 에서 보드로 확인할 것).
-const USB_FACE: usize = 0;
+/// XIAO 판 크기 (mm, 몸체 X · Y · Z): 폭 · 길이(USB 방향) · 두께 (두께는 보기 좋게).
+const SIZE: [f32; 3] = [17.8, 21.0, 3.0];
+/// USB-C 가 있는 쪽: 몸체 +Y 면 (`FACES[2]`). 보드를 USB 위로 세우면 acc_y = +1 g, 오른쪽을 위로 acc_x = +1 g,
+/// 부품 면 위 acc_z = +1 g (64-2 확인 2026-12-13).
+const USB_FACE: usize = 2;
 /// 카메라 거리 (mm). 클수록 원근이 약하다.
 const CAM_DIST: f32 = 90.0;
 /// 바닥 높이 (mm, 세계 Z) · 격자 반폭 · 간격.
@@ -124,8 +125,8 @@ pub fn draw(ui: &mut egui::Ui, rect: Rect, q: Quat, ghost: Option<Quat>, view: &
             }
         }
         if ax == 2 && sg > 0.0 {
-            // 윗면 표시: USB 반대쪽 모서리 가까이 작은 점 (판 방향을 한눈에)
-            let mark = q.rotate([-SIZE[0] * 0.3, SIZE[1] * 0.3, SIZE[2] / 2.0]);
+            // 윗면 표시: USB 반대쪽 왼쪽 모서리 가까이 작은 점 (판 방향을 한눈에)
+            let mark = q.rotate([-SIZE[0] * 0.3, -SIZE[1] * 0.3, SIZE[2] / 2.0]);
             if let Some(at) = cam.project(mark) {
                 painter.circle_filled(at, 3.0 * view.zoom, bc.edge);
             }

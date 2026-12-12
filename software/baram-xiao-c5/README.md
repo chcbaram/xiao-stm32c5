@@ -13,6 +13,8 @@ XIAO STM32C5 시험용 GUI (Rust · eframe/egui). 겉모습과 구조는 baram-c
 
 IMU 탭: 보드가 보내는 raw 가속도 · 자이로(208 Hz)로 PC 에서 보완 · Mahony 필터를 함께 돌려 주 필터는 3D 상자로, 다른 하나는 유령 상자(노란 선)로 그린다. 오른쪽에 roll · pitch · yaw, yaw 흐름, [Yaw 0] · [자이로 보정] · [필터 다시 시작], α · Kp · Ki. 상자는 마우스로 끌어 돌리고 휠로 확대, 더블클릭으로 되돌린다. 아래는 같은 스트림의 범용 그래프. 자이로 · 온도가 튀는 것은 이 보드의 잡음이다(31 확인 필요).
 
+보드를 USB 쪽이 위로 가게 세운 모습 (acc_y ≈ +1 g → 상자의 USB 면이 위로). IMU 축: USB = +Y, 오른쪽 = +X, 부품 면 = +Z.
+
 ![실제 보드, IMU 탭, Dark](docs/images/64-board-imu-panel-dark.png)
 
 가상 장치의 IMU 탭(천천히 기울고 도는 움직임 + 잡음), Light.
