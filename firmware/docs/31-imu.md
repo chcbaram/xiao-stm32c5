@@ -171,6 +171,25 @@ lsm6ds3tr info    # 칩 고유 설정 13 개
 
   레지스터 설정 차이로는 자이로 노이즈가 없어지지 않는다. ST 예제가 12.5 Hz 로 도는 것은 이 잡음이 잘 드러나지 않는 조건이다.
 
+  **어느 정도 수준인가** (데이터시트 고성능 모드 잡음 밀도 자이로 약 5 mdps/√Hz · 가속도 약 90 µg/√Hz, 대역 = ODR/2 로 셈):
+
+  | 항목 | 조건 | 기대값 | 잰 값 | 배수 |
+  |---|---|---|---|---|
+  | 자이로 | 104 Hz | 약 0.04 dps | 0.5 ~ 1.8 dps | 15 ~ 50 배 |
+  | 자이로 | 833 Hz | 약 0.1 dps | 4.5 ~ 14.7 dps | 45 ~ 150 배 |
+  | 자이로 | 3330 Hz | 약 0.2 dps | 52 ~ 612 dps | 쓸 수 없음 |
+  | 가속도 | 104 Hz | 약 0.65 mg | 0.6 ~ 2.0 mg | 1 ~ 3 배 (거의 정상) |
+  | 가속도 | 833 Hz | 약 1.8 mg | 1.7 ~ 4.0 mg | 1 ~ 2 배 (거의 정상) |
+  | 온도 | — | 0.01 °C 수준 | 2.3 °C | 표본 하나로는 못 씀 |
+
+  쓰임으로 보면: 기울기(roll · pitch)는 가속도가 정상이라 보완 필터로 충분하다. yaw 는 104 Hz z 축이 약 0.25 dps/√Hz 라 잡음만으로 1 분에 약 2° 흐른다(정상 칩은 약 0.04°, 바이어스 흐름은 따로). 833 Hz 이상은 자세 계산에 그대로 쓰기 어렵고, 1.66 kHz 이상은 쓸 수 없다. 온도는 1 초(약 52 번 갱신) 평균이면 약 0.3 °C 라 느린 온도 보정에는 쓸 수 있다. **64 의 기본은 104 ~ 208 Hz + LPF** 로 둔다.
+
+  **인터넷의 비슷한 사례** (2026-12-13 찾음, 원인 · 해결이 확인된 것은 없다):
+  - [LSM6DSL gyro 800Hz noise](https://community.st.com/mems-sensors-48/lsm6dsl-gyro-800hz-noise-41739) (2021) — 가장 비슷하다. ODR 6664 Hz 에서 자이로 일부 축에 800 Hz 톤, ST 평가보드 약 1 dps · 작성자 보드 10 dps 이상. ST 직원: 센서 문제라면 플랫폼마다 다른 게 이상하다. 해결 없이 닫힘. 우리도 3330 Hz 에서 815 Hz 에 몰렸고, **보드에 따라 다르다**는 점이 "보드 안쪽" 의심과 맞는다
+  - [LSM6DS3 very high noise issue](https://community.st.com/mems-sensors-48/lsm6ds3-very-high-noise-issue-101188) (2016) — 기대보다 100 배 이상. **출력 레지스터 대신 FIFO 로 읽으면 훨씬 덜했다**고 한다. 해결 없이 닫힘 → 64 에서 FIFO 읽기와 비교한다
+  - [LSM6DSOX strange noise distribution](https://community.st.com/mems-sensors-48/strange-noise-distribution-for-gyro-data-from-lsm6dsox-119349) (2023) — ±220 근처로 튐, BDU 를 안 켜 바이트가 섞인 것. 우리는 BDU 를 켰고 모양도 달라 해당하지 않는다
+  - [XIAO nRF52840 Sense bad gyroscope data](https://forum.seeedstudio.com/t/seeed-xiao-ble-nrf52840-sense-giving-bad-gyroscope-data/274134) · [Nordic DevZone LSM6DS3TR-C](https://devzone.nordicsemi.com/f/nordic-q-a/95910/slightly-incorrect-and-unstable-sensor-data-using-zephyr-sensor-api-with-accelerometer-gyro-lsm6ds3tr-c/405907) — 같은 칩, 정지 영점 −0.2 ~ −3 dps · 0.1 ~ 0.9 rad/s. 바이어스 이야기이고 표본마다 크게 흔들리는 보고는 아니다
+
   남은 의심: **보드 안쪽** — IMU 전원(DC-DC 리플 · 디커플링) 또는 칩 자체. 배터리로 도는 노트북에서도 재 보면 PC 전원을 완전히 뺄 수 있다. 같은 칩을 쓰는 다른 보드(XIAO nRF52840 Sense 등)와 비교하면 칩 · 보드 문제를 가를 수 있다.
   근거: 회로도상 VDD · VDDIO 가 VOUT_3V3(DC-DC) → 페라이트 FB3 120 Ω → 100 nF 하나뿐이다. 잡음이 높은 주파수에 몰려 있어 ODR 이 낮으면(디지털 필터가 좁으면) 줄어드는 모양과 맞는다. 오실로스코프로 IMU_VDD 를 보거나, 다른 XIAO C5 보드와 비교해야 한다. 칩 불량도 지우지 못했다.
 - [ ] **히터를 켜면 가속도 z 평균이 2219 → 1090 LSB (약 −140 mg) 로 움직인다**. 끈 뒤에도 몇 초 동안 흔들린다(std 376 LSB). 열로 기판 · 패키지가 휘는 것으로 보인다(회로도의 "슬롯으로 잘라라" 배치 주석). 34 · 64b 의 온도 보정에서 다시 본다
