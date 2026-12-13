@@ -15,7 +15,7 @@
 | `ap/modules/boot/boot.c` (앱에 새로, 부트로더와 슬롯 코드가 같다) | 슬롯 판정 · 고르기: `bootGetSlotInfo` · `bootGetFirmInfo` · `bootGetPendingSlot` · `bootGetNewestSlot` · `bootGetNextSeq` · `bootCalcCrc`. 앱만 `bootGetWriteSlot` · `bootCommitSlot`(메타 → TAG). CLI `boot slot` |
 | 부트로더 `boot.c` | `bootUpdateFirm()`(앱보다 새 슬롯) · `bootRestoreFirm()`(앱이 없을 때 가장 새 슬롯) → `bootApplySlot()`: 내장 TAG 지우기 → `bootCopy` → 메타 → TAG → 판정. 앱 영역 판정도 슬롯과 같은 `bootVerifyImage(tag, img)` 하나로 |
 | 부트로더 `ap.c` `bootUp()` | `MODE_BIT_UPDATE` 면 `bootUpdateFirm()`. 점프가 실패하면 `bootRestoreFirm()` 뒤 한 번 더 점프 (h5) |
-| 앱 `cmd_boot.c` | `FW_BEGIN` 이 슬롯을 고르고, `FW_ERASE` 가 머리 + 크기를 지우고, `FW_WRITE` 는 슬롯 `+0x1000` 부터, `FW_END` 가 `bootCommitSlot`. `RESET` 은 이번 부팅에 받은 슬롯이 있을 때만 `resetToUpdate()` |
+| 앱 `cmd_boot.c` | `FW_BEGIN` 이 슬롯을 고르고, `FW_ERASE` 가 헤더 + 크기를 지우고, `FW_WRITE` 는 슬롯 `+0x1000` 부터, `FW_END` 가 `bootCommitSlot`. `RESET` 은 이번 부팅에 받은 슬롯이 있을 때만 `resetToUpdate()` |
 | `hw_def.h` (둘 다) | `FLASH_ADDR_SLOT0 0x9001_0000` · `FLASH_ADDR_SLOT1 0x9011_0000` · `FLASH_SIZE_SLOT 1 MB` · `FLASH_SLOT_MAX 2`. rtc 번호 `RESET_MAGIC 2` · `BOOT_MODE 3` · `RESET_BITS 4` · `RESET_CNT 5` |
 | 없앤 것 | `hw/driver/upd.c` · `upd.h` · `_USE_HW_UPD` · CLI `upd` · `FLASH_ADDR_UPDATE` · `FLASH_ADDR_BACKUP` · 부트로더 예비 경로의 "남은 상태 지우기" |
 | `err_code.h` · `tools/cmdproto.py` | `ERR_BOOT_NO_PENDING 0x0016` (h5 와 같은 값) |
@@ -30,7 +30,7 @@
 - 슬롯이 맞다 = 메타(`magic` · `crc` · `seq != 0`) + TAG(`magic` · `tag_crc` · 범위) + `firm_ver_t`(`firm_size == fw_size`, `firm_addr`) + 이미지 CRC.
 - `seq` 비교는 차이로(`(int32_t)(a - b) > 0`), 0 은 "모름" 으로 예약 — 넘침과 깨진 메타를 막는다 ([40](40-boot-architecture.md) 8절 검토 1).
 - 업데이트 요청은 받은 직후 `RESET` 에서만 — UF2 로 쓴 앱(seq 0) 위에서 옛 슬롯으로 내려가지 않게 (검토 2).
-- 플래시 쓰기 횟수: 한 번 받으면 QSPI 슬롯 머리 지우기 1 · 쓰기 2, 내장 TAG 페이지 지우기 1 · 쓰기 2. 평소 부팅에는 쓰지 않는다.
+- 플래시 쓰기 횟수: 한 번 받으면 QSPI 슬롯 헤더 지우기 1 · 쓰기 2, 내장 TAG 페이지 지우기 1 · 쓰기 2. 평소 부팅에는 쓰지 않는다.
 
 ## 3. 보드에서
 

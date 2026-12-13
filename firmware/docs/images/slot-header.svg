@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 534" width="800" height="534" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="800" height="534" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">슬롯 헤더 — 업데이트를 관리하는 세 표시 (메타 · 확인 · 무효)</text>
+  <text x="20" y="48" class="s">슬롯 헤더에는 이미지가 맞는지(TAG) 말고도, 몇 번째 이미지인지 · 정상으로 떴는지 · 버렸는지를 남긴다.</text>
+  <text x="20" y="66" class="s">부트로더는 따로 기록을 두지 않고, 부팅할 때 이 세 표시와 앱의 seq 만 보고 무엇을 할지 정한다.</text>
+
+  <!-- 슬롯 한 개 전체 -->
+  <text x="20" y="96" class="h">슬롯 한 개 (1 MB)</text>
+  <text x="150" y="96" class="s">슬롯 0 = 0x9001_0000 · 슬롯 1 = 0x9011_0000. 칸 길이는 크기 비율이 아니다</text>
+  <rect x="208" y="108" width="456" height="40" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="220" y="133" class="b" font-size="12" fill="#92400e">이미지 — 최대 904 KB, 내장 0x0801_A000 에 그대로 옮길 내용</text>
+  <rect x="664" y="108" width="110" height="40" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="674" y="133" class="s">남는 칸 0xFF</text>
+  <polygon points="98,148 208,148 774,206 98,206" fill="#e0e7ff" opacity="0.5"/>
+  <line x1="208" y1="148" x2="774" y2="206" stroke="#a5b4fc" stroke-width="1" stroke-dasharray="4 3"/>
+  <rect x="98" y="108" width="110" height="40" rx="3" fill="#e0e7ff" stroke="#6366f1" stroke-width="2"/>
+  <text x="108" y="133" class="b" font-size="12" fill="#4338ca">헤더 4 KB</text>
+  <path d="M153,150 C153,178 338,158 358,202" fill="none" stroke="#6366f1" stroke-width="2.5" marker-end="url(#zarr)"/>
+  <text x="370" y="178" class="b" font-size="12" fill="#4338ca">헤더를 확대하면 ↓</text>
+  <text x="98" y="164" class="m" font-size="10.5" text-anchor="start">+0x000000</text>
+  <text x="208" y="164" class="m" font-size="10.5" text-anchor="middle">+0x001000</text>
+  <text x="664" y="164" class="m" font-size="10.5" text-anchor="middle">+0x0E3000</text>
+  <text x="774" y="164" class="m" font-size="10.5" text-anchor="end">+0x100000</text>
+
+  <text x="20" y="222" class="h">오프셋</text>
+  <text x="106" y="222" class="h">+0x0</text>
+  <text x="276" y="222" class="h">+0x4</text>
+  <text x="446" y="222" class="h">+0x8</text>
+  <text x="616" y="222" class="h">+0xC</text>
+
+  <text x="20" y="250" class="m">0x00</text>
+  <text x="20" y="267" class="b" font-size="12" fill="#2563eb">TAG</text>
+  <rect x="98" y="232" width="676" height="44" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+  <text x="106" y="249" class="b" font-size="12">TAG — 이미지를 다 받았고 맞는지 (일반 TAG, 0x00 ~ 0x1F)</text>
+  <text x="106" y="266" class="s">magic "TAG " · fw_addr · fw_size · fw_crc · tag_crc. 형식은 3절</text>
+
+  <text x="20" y="302" class="m">0x20</text>
+  <text x="20" y="319" class="b" font-size="12" fill="#7c3aed">메타</text>
+  <rect x="98" y="284" width="166" height="44" rx="3" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="106" y="301" class="b" font-size="12">magic "SLOT"</text>
+  <text x="106" y="318" class="m">0x534C4F54</text>
+  <rect x="268" y="284" width="166" height="44" rx="3" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="276" y="301" class="b" font-size="12">seq ★</text>
+  <text x="276" y="318" class="s">받을 때마다 +1</text>
+  <rect x="438" y="284" width="166" height="44" rx="3" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="446" y="301" class="b" font-size="12">flags</text>
+  <text x="446" y="318" class="s">예약 (0xFF)</text>
+  <rect x="608" y="284" width="166" height="44" rx="3" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="616" y="301" class="b" font-size="12">crc</text>
+  <text x="616" y="318" class="s">앞 12 B 의 CRC</text>
+
+  <text x="20" y="354" class="m">0x30</text>
+  <text x="20" y="371" class="b" font-size="12" fill="#16a34a">확인</text>
+  <rect x="98" y="336" width="166" height="44" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="106" y="353" class="b" font-size="12">magic "CNFM"</text>
+  <text x="106" y="370" class="m">0x434E464D</text>
+  <rect x="268" y="336" width="506" height="44" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="276" y="353" class="b" font-size="12">CoNFirM (확인) — 있으면 정상으로 뜬 이미지 → 되돌릴 곳</text>
+  <text x="276" y="370" class="s">없으면: 확인 전 → 부트로더가 부팅 시도를 센다 (나머지 12 B 는 0xFF)</text>
+
+  <text x="20" y="406" class="m">0x40</text>
+  <text x="20" y="423" class="b" font-size="12" fill="#dc2626">무효</text>
+  <rect x="98" y="388" width="166" height="44" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+  <text x="106" y="405" class="b" font-size="12">magic "INVL"</text>
+  <text x="106" y="422" class="m">0x494E564C</text>
+  <rect x="268" y="388" width="506" height="44" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+  <text x="276" y="405" class="b" font-size="12">INVaLid (무효) — 있으면 버린 이미지 → 없는 슬롯으로 본다</text>
+  <text x="276" y="422" class="s">되돌린 뒤 실패한 이미지가 다시 옮겨지지 않게 (나머지 12 B 는 0xFF)</text>
+  <rect x="12" y="278" width="770" height="160" rx="6" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+  <text x="20" y="463" class="m">0x50</text>
+  <rect x="98" y="444" width="676" height="28" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="106" y="463" class="s">0x50 ~ 0xFFF 모두 0xFF — 헤더는 QSPI 섹터 하나 (4 KB)</text>
+  <text x="20" y="501" class="m">0x1000</text>
+  <rect x="98" y="482" width="676" height="28" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="106" y="501" class="s">이미지 — 벡터 · +0x400 firm_ver_t · 코드 (최대 904 KB)</text>
+</svg>

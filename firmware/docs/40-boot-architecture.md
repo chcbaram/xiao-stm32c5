@@ -54,7 +54,7 @@
 | `0x11_0000` | 1 MB | **슬롯 1** (`FLASH_ADDR_SLOT1 0x9011_0000`) | 앱 (받을 때) |
 | `0x21_0000` | ~13.9 MB | 앱 데이터 | 앱 |
 
-- 슬롯 = 머리 4 KB(QSPI 섹터 하나: `+0x00` `firm_tag_t`, `+0x20` `boot_slot_t`) + 이미지(`+0x1000`). 1 MB 는 머리 + 내장 앱 자리(904 KB)보다 크다.
+- 슬롯 = 헤더 4 KB(QSPI 섹터 하나: `+0x00` `firm_tag_t`, `+0x20` `boot_slot_t`) + 이미지(`+0x1000`). 1 MB 는 헤더 + 내장 앱 자리(904 KB)보다 크다.
 - 두 슬롯은 대칭이다. 받을 슬롯은 앱이 고른다(5절). 슬롯을 64 KB 블록 경계에 두어 블록 지우기로 빨리 비운다.
 
 ## 3. TAG 와 앱 정보
@@ -73,17 +73,18 @@ typedef struct
 
 typedef struct
 {
-  uint32_t magic_number;      // "TAG " 0x54414720
-  uint32_t fw_addr;
-  uint32_t fw_size;
-  uint32_t fw_crc;            // 앱 이미지 fw_size 바이트의 CRC-16
-  ...
-} firm_tag_t;                 // 0x0801_8000
+  uint32_t magic_number;      // +0x00 "TAG " 0x54414720
+  uint32_t fw_addr;           // +0x04 앱 자리 0x0801_A000 (슬롯 TAG 도 같은 값)
+  uint32_t fw_size;           // +0x08 앱 이미지 바이트 수
+  uint32_t fw_crc;            // +0x0C 앱 이미지 fw_size 바이트의 CRC-16
+
+  uint32_t tag_crc;           // +0x10 위 16 바이트의 CRC-16
+} firm_tag_t;                 // 20 B. 내장 0x0801_8000, 슬롯 +0x00
 ```
 
 - 판정 순서: TAG magic · tag_crc → `firm_size == fw_size` (옛 TAG 거르기) → 이미지 CRC-16 → `firm_ver_t.firm_addr == 0x0801_A000`.
 - CRC 는 `utilCalcCRC`(poly 0x8005, MSB first, 초기값 0). PC 쪽 `crc16()` 과 같다.
-- 정확한 필드는 42 에서 FRDM 코드를 가져오며 이 문서에 맞춘다.
+- TAG 를 쓰는 곳은 셋이다. 모두 같은 20 B 를 만든다: UF2 · `-tag.bin` 은 PC 의 `mkfwtag.py`, 직접 받기(43)는 부트로더 `bootWriteTag()`, 슬롯은 앱 `bootCommitSlot()`. 바이트 배치는 4절 그림.
 
 ## 4. 슬롯 메타와 요청 — 무엇을 어디에 남기나 (h5)
 
@@ -101,12 +102,55 @@ typedef struct
 - 앱 `seq` 가 0 이면 출처를 모르는 앱이다 (UF2 · 예비 경로로 쓴 앱. 메타가 없다). 이때는 되돌리지 않는다(47) — 엉뚱한 판으로 되돌리는 것이 아무것도 안 하는 것보다 나쁘다 (h5).
 - rtc 백업 레지스터 번호 (`hw_def.h`, 앱과 같다): `RESET_MAGIC 2` · `BOOT_MODE 3` · `RESET_BITS 4` · `RESET_CNT 5` (h5 와 같은 차례), 47 에서 `BOOT_TRY 6` · `FAULT_CNT 7`.
 
+### 슬롯 헤더 바이트 배치
+
+![슬롯 헤더 — 업데이트를 관리하는 세 표시 (메타 · 확인 · 무효)](images/slot-header.svg)
+
+슬롯 맨 앞 4 KB(헤더)와 내장 TAG 페이지 맨 앞은 **같은 배치**다. 그래서 부트로더가 슬롯을 옮길 때 TAG 와 메타를 같은 오프셋에 그대로 복사하고, 판정 코드(`bootReadHead` · `bootVerifyImage`)도 주소만 바꿔 둘 다에 쓴다.
+
+| 오프셋 | 크기 | 블록 | 내용 | 쓰는 쪽 (슬롯) | 쓰는 쪽 (내장 TAG 페이지) |
+|---|---|---|---|---|---|
+| `0x00` | 20 B | TAG | `firm_tag_t` — magic `"TAG "` · `fw_addr` · `fw_size` · `fw_crc` · `tag_crc` | 앱 `bootCommitSlot()`, **맨 마지막** | 부트로더 `bootApplySlot()` 맨 마지막 · `bootWriteTag()` (43) · `mkfwtag.py` (UF2) |
+| `0x14` | 12 B | — | 비움 (`0xFF`) | — | — |
+| `0x20` | 16 B | 메타 | `boot_slot_t` — magic `"SLOT"` · `seq` · `flags`(예약 `0xFFFFFFFF`) · `crc`(앞 12 B) | 앱 `bootCommitSlot()`, TAG 바로 앞 | 부트로더가 옮길 때 슬롯에서 복사. UF2 · 43 은 쓰지 않는다 → `0xFF` → 앱 seq 0 |
+| `0x30` | 16 B | 확인 | `"CNFM"` + `0xFF` × 12 | 앱 `bootConfirmFirm()` (47) | 쓰지 않는다 |
+| `0x40` | 16 B | 무효 | `"INVL"` + `0xFF` × 12 | 부트로더 `bootRollbackFirm()` (47) | 쓰지 않는다 |
+| `0x50` ~ `0xFFF` | | | 비움 (`0xFF`) | | |
+| `0x1000` | ≤ 904 KB | 이미지 | 앱 이미지. 내장 `0x0801_A000` 에 그대로 옮길 내용 | 앱 `FW_WRITE` | (내장은 `0x0801_A000`) |
+
+**왜 블록마다 16 B 줄을 따로 쓰나.** 내장 플래시는 16 B(쿼드워드) 단위로만 쓰고, 한 번 쓴 16 B 는 지우기 전에 다시 쓸 수 없다. TAG 가 20 B 라서 `0x10` 줄까지 차지하므로 메타는 다음 줄 `0x20` 에서 시작한다. QSPI 는 바이트 단위로 쓸 수 있지만 내장과 배치를 같게 두려고 같은 오프셋을 쓴다. 확인 · 무효 표시도 각자 줄을 가져서, 슬롯을 지우지 않고 `0xFF` 칸에 한 번만 쓸 수 있다(NOR 는 1 → 0 만 쓴다).
+
+**쓰는 순서가 곧 안전장치다.** 슬롯에 받을 때는 헤더를 지우고(`FW_ERASE` — TAG 가 먼저 없어진다) → 이미지 → 메타 → **TAG** 순으로 쓴다. 옮길 때는 내장 TAG 페이지를 지우고 → 이미지 → 메타 → **TAG**. 어느 쪽이든 도중에 끊기면 TAG 가 없어서 그 이미지를 아무도 쓰지 않는다.
+
+**읽어서 믿는 조건** (`bootReadHead` → `bootVerifyImage`). 하나라도 틀리면 그 슬롯은 "맞지 않는 슬롯" 이다.
+
+1. TAG: magic `"TAG "`, `tag_crc` 가 앞 16 B 와 맞다, `fw_addr == 0x0801_A000`, `0 < fw_size ≤ 904 KB`
+2. 메타: magic `"SLOT"`, `seq != 0`, `crc` 가 앞 12 B 와 맞다
+3. `0x40` 에 `"INVL"` 이 없다
+4. 이미지 `+0x400` 의 `firm_ver_t` 가 맞고(`firm_size == fw_size`), 이미지 CRC-16 이 `fw_crc` 와 같다
+
+`0x30` 의 `"CNFM"` 은 판정에 들지 않는다. 있으면 `confirmed` 로 읽을 뿐이다.
+
+**세 표시가 업데이트 동안 어떻게 쓰이고 읽히나.** 앱은 받기를 끝내며 메타(`seq`)를 쓰고, 새 앱이 정상으로 살아남으면 `CNFM` 을 쓴다. 부트로더는 부팅마다 `CNFM` 이 없으면 시도를 세고, 한도를 넘으면 이전 슬롯으로 되돌리며 실패한 슬롯에 `INVL` 을 쓴다. 자세한 판정 순서는 6 · 8절과 [47](47-confirm-rollback.md).
+
+![업데이트 순서도 — 슬롯의 세 표시를 누가 언제 쓰고 읽나](images/slot-lifecycle.svg)
+
+**CLI 로 직접 보기.** 같은 첫 줄을 두 명령이 다르게 찍는다. `qspi read` 는 바이트 순서로, `flash read` 는 uint32 로 묶어서 찍는다(리틀 엔디언이라 `"TAG "` = `0x54414720` 이 `20 47 41 54` 로 보인다).
+
+```text
+boot slot                      # 판정 결과: firm · slot0 · slot1 의 seq · 크기 · CRC · confirmed
+qspi read 0x10000 80           # 슬롯 0 헤더 0x00 ~ 0x4F (슬롯 1 은 0x110000)
+  0x010000 : 20 47 41 54 00 A0 01 08 ...    ← "TAG " · fw_addr 0x0801A000
+flash read 0x08018000 48       # 내장 TAG 페이지 0x00 ~ 0x2F
+  0x08018000 : 54414720 0801A000 ...
+```
+
 ### 고르기 규칙 (`boot.c`, 부트로더 · 앱 같은 코드)
 
 | 함수 | 고르는 것 |
 |---|---|
 | `bootGetWriteSlot()` (앱) | 맞지 않는(빈 · 버린) 슬롯 → 남길 슬롯이 아닌 것 중 `seq` 가 가장 오래된 슬롯. **남길 슬롯: 지금 앱이 든 슬롯 · 가장 새 확인된 슬롯** (47). 둘뿐이면 -1 → `ERR_BOOT_NO_SLOT` |
-| `bootGetFirmSlot()` | 지금 앱과 같은 이미지(크기 · CRC · seq)가 든 슬롯. 머리만 보므로 부팅마다 불러도 빠르다 (47) |
+| `bootGetFirmSlot()` | 지금 앱과 같은 이미지(크기 · CRC · seq)가 든 슬롯. 헤더만 보므로 부팅마다 불러도 빠르다 (47) |
 | `bootGetPendingSlot()` | 지금 앱과 다르고 앱보다 `seq` 가 큰 슬롯 중 가장 새것 (앱 seq 가 0 이면 앱과 다른 슬롯 모두) |
 | `bootGetNewestSlot()` | 맞는 슬롯 중 가장 새것 — 앱이 없을 때 살리기 (`bootRestoreFirm`) |
 | `bootGetRollbackSlot()` | 앱보다 `seq` 가 작은 슬롯 중 확인된 것 먼저, 그다음 가장 새것. 앱 seq 가 0 이면 -1 (47) |
@@ -124,7 +168,7 @@ typedef struct
 | 순서 | 누가 | 하는 일 |
 |---|---|---|
 | 1 | PC (`download.py` · GUI) | 앱의 CDC 1 에 `FW_BEGIN` (크기 · 판) |
-| 2 | 앱 | `bootGetWriteSlot()` 으로 슬롯을 고른다. `FW_ERASE` 에서 머리 + 크기만큼 지운다 (TAG 가 없어진다) |
+| 2 | 앱 | `bootGetWriteSlot()` 으로 슬롯을 고른다. `FW_ERASE` 에서 헤더 + 크기만큼 지운다 (TAG 가 없어진다) |
 | 3 | PC → 앱 | `FW_WRITE` 를 이어서 슬롯 `+0x1000` 부터. 앱은 계속 돈다 |
 | 4 | 앱 | `FW_END`: 슬롯의 `firm_ver_t` 확인 → CRC → 메타(`seq = next`) → **TAG** (`bootCommitSlot`) |
 | 5 | PC → 앱 | `RESET`. 앱은 이번 부팅에 받은 슬롯이 있으면 `MODE_BIT_UPDATE` 를 남기고 리셋한다 |
@@ -234,6 +278,7 @@ h5 의 흐름을 따른다: 부트로더가 점프 직전에 `BOOT_TRY` 를 올�
 - [ ] 내장 904 KB 를 지우고 쓰는 시간 (8 KB 페이지 113 개) — 25 에서 재고 워치독 주기와 맞춘다
 - [x] TinyUF2 가 IWDG 를 갱신하는지 — 따질 필요가 없다. 리셋이 IWDG 를 끈다 (`IWDG_SW = 1`, [47](47-confirm-rollback.md) 4절)
 - [x] TinyUF2 가 넘겨줄 때의 클럭 · USB 상태 — 20 · 22 (앱은 어느 상태로 들어와도 스스로 정리한다, 42 에서 부트로더 → 앱으로도 확인)
+- [ ] 4절 "슬롯 헤더 바이트 배치" 의 CLI 덤프 예시(`qspi read 0x10000 80` · `flash read 0x08018000 48`)는 코드에서 계산한 모양이다. 보드에서 찍어 확인하지 못했다 (2026-12-13, baram-term 이 떠 있지 않았다). `0x14~0x1F` 가 `0xFF` 인지도 같이 본다
 - [ ] USB VID/PID 를 무엇으로 할지 — Seeed 의 `0x2886` 을 그대로 쓸지, 시험용 PID 를 쓸지 (공개 배포 전에는 정해야 한다)
 - [ ] 같은 뱅크 지우기 중 USB 응답 (예비 경로) — 25 · 43
 - [ ] 앱에서 TinyUF2 로 바로 들어가는 방법 (`reset uf2`) — 더블탭 표시 위치는 RAM 맨 끝 `0x2003_FFFC` 로 보인다 ([24](24-reset-fault.md) 3절). 값과 동작은 44

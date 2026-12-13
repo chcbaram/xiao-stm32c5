@@ -9,7 +9,7 @@
 
 ## 0. 한눈에
 
-- 패킷 하나 = `02 FD` + 머리 7 B + DATA + 체크섬 1 B. PC 가 **CMD** 를 보내면 보드가 같은 번호로 **RESP** 한다.
+- 패킷 하나 = `02 FD` + 헤더 7 B + DATA + 체크섬 1 B. PC 가 **CMD** 를 보내면 보드가 같은 번호로 **RESP** 한다.
 - 보드는 연결 직후 **`DEV_INFO`** 로 자기 이름 · 판 · 기능 비트를, **`MOD_LIST`** 로 모듈 목록을 알린다.
 - 모듈마다 **스트림**(연속 데이터)과 **파라미터**(설정 값)를 **설명과 함께** 내놓는다. GUI 는 설명만 보고 그래프와 입력 칸을 만든다.
 - 연속 데이터는 응답 없이 **STREAM** 패킷으로 흘린다. 순번으로 놓친 것을 센다.
@@ -165,13 +165,15 @@ PC 는 뒤에 더 붙은 바이트를 무시한다. 판을 올리지 않고 필�
 | 8 | 28 × ch_count | ch | 채널마다: name 12 B · unit 8 B (UTF-8, 0 으로 채움) · scale f32 · offset f32 |
 
 - 화면 값 = **(원시 값 + offset) × scale**. offset 은 원시 단위. 예: IMU ±4 g, `i16` → scale = 0.000122 g, offset 0. 온도(LSM6DS3TR-C) → scale = 1/256 °C, offset = 6400 (= 25 °C × 256). offset 은 64 에서 더했다 (배율만으로 온도를 못 나타내서, 2026-12-13).
-- 주기나 범위가 바뀌면(파라미터로) 보드가 `MOD_EVENT` `DESC_CHANGED` 를 보내고, GUI 는 STREAM_DESC 를 다시 읽는다.
+- 주기나 범위가 바뀌면(파라미터로) 보드가 `MOD_EVENT` `DESC_CHANGED` 를 보내고, GUI 는 STREAM_DESC 를 다시 읽는다. **지금은 `DESC_CHANGED` 가 없다**: GUI 가 `PARAM_SET` 응답 뒤에 스트림 설명을 다 다시 읽는다 ([65](65-param.md), 2026-12-13 확인).
 
 ### STREAM_START (0x0111) · STREAM_STOP (0x0112)
 
 요청: `u8 id`. 응답 DATA 없음. 연결이 끊기면 보드는 모든 스트림을 멈춘다.
 
 ### STREAM 패킷 (TYPE=0x07, CMD = 스트림 번호)
+
+![스트림 — 센서 표본이 묶음 버퍼 · STREAM 패킷을 거쳐 GUI 그래프가 되기까지](images/stream-flow.svg)
 
 | off | 크기 | 필드 | 뜻 |
 |---|---|---|---|

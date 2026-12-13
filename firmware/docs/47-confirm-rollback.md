@@ -15,7 +15,7 @@
 
 | 곳 | 무엇 |
 |---|---|
-| 슬롯 머리 (`boot.h`) | `+0x30` 확인 표시 `"CNFM"`, `+0x40` 무효 표시 `"INVL"`. 지운 칸(0xFF)에 16 B 를 한 번 쓴다 — 슬롯을 지우지 않고 쓸 수 있다 (NOR 는 1 → 0 만) |
+| 슬롯 헤더 (`boot.h`) | `+0x30` 확인 표시 `"CNFM"`, `+0x40` 무효 표시 `"INVL"`. 지운 칸(0xFF)에 16 B 를 한 번 쓴다 — 슬롯을 지우지 않고 쓸 수 있다 (NOR 는 1 → 0 만) |
 | 공용 (부트로더 · 앱 같은 코드) | `bootReadHead` (TAG · 메타 · 표시만, CRC 안 봄, 무효면 false), `bootGetFirmSlot` (앱과 같은 이미지가 든 슬롯), `bootIsFirmConfirmed` (슬롯에 없는 앱은 확인된 것), `bootGetRollbackSlot` (앱보다 오래된 슬롯, 확인된 것 먼저, 앱 seq 를 모르면 -1). `bootGetFirmInfo` 는 메타가 없으면 같은 이미지 슬롯의 seq 를 쓴다 |
 | rtc 백업 레지스터 | `BOOT_TRY` 6, `FAULT_CNT` 7. `reset` 의 `resetGetBootTry` · `resetSetBootTry` · `resetGetFaultCount` · `resetIncFaultCount` · `resetConfirmBoot` (둘 다 0). `fault.c` 가 폴트 때 `resetIncFaultCount()` |
 | 부트로더 `bootUp` | 업데이트 다음에: 앱이 확인 전이면 `BOOT_TRY` +1, `HW_BOOT_TRY_MAX`(3)를 넘으면 `bootRollbackFirm()`. 그다음 `FAULT_CNT >= HW_BOOT_FAULT_MAX`(3)면 머문다("fault loop"). 머물 때 두 횟수를 지운다 |

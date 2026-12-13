@@ -5,7 +5,9 @@
 >
 > 출처: baram-can-studio `docs/20-architecture.md` · `40-ui-design.md` · `60-external-control.md` · `crates/app/src/theme.rs` · `backend/mod.rs` · `dev.rs`, baram-term `docs/firmware-cli.md` · `baram-term-spec.md` (키 매핑 · VT100 범위 · 터미널 기능).
 
-![확장 구조](images/gui-extension.svg)
+![baram-xiao-c5 가 보통의 보드 시험 GUI 와 다른 점](images/gui-key-features.svg)
+
+이 GUI 의 핵심은 여섯 가지다. 그중 1 · 2 (보드가 스스로 설명하고, 기능을 더해도 GUI 코드를 고치지 않는다)가 펌웨어와 GUI 를 잇는 뼈대이고 4절에서 자세히 다룬다. 3 은 [22](22-usb-cli-log.md), 6 은 [61](61-device-protocol.md), 4 는 6절 백엔드, 5 는 [61](61-device-protocol.md) 7절 STREAM 헤더 · 9절 CAN 을 본다.
 
 ---
 
@@ -36,42 +38,110 @@ baram-can-studio 와 같은 세 층이다.
 
 ## 3. 화면 배치
 
-```text
-┌ File  Device  View  Help ──────────────────────────────────────────────────────┐
-├ [Connect] [Disconnect] │ XIAO-STM32C5 V261212R1 │ [Record] [Clear] │ 1 kHz  │
-├ DEVICE ─────────────────┬ IMU ────────────────────────────────────────────────┤
-│ ● XIAO-STM32C5  fw      │  ACC  x ▁▂▃▅▇▅▃  y ▁▁▂▂▃  z ▇▇▇▇▇   ±4g  833 Hz   │
-│   uid 3A1F...           │  GYR  x ▁▂▁▂▁    y ▁▁▁▁▁  z ▁▂▃▂▁   ±500dps        │
-├ MODULES ────────────────┤  ROLL 12.3  PITCH -4.1   TEMP 31.2 C               │
-│ ■ IMU         LSM6DS3   ├─────────────────────────────────────────────────────┤
-│ ■ LED · BUTTON          │  (선택한 모듈의 패널 — 탭으로 여러 개)               │
-│ ■ BATTERY               │                                                     │
-│ □ GPIO D0..D10          │                                                     │
-│ □ ADC A0..A3            │                                                     │
-├ PARAMS (IMU) ───────────┤                                                     │
-│ ODR        [833 Hz  v]  │                                                     │
-│ ACC range  [±4g     v]  │                                                     │
-│ Heater     [==   ] 30%  │                                                     │
-├ TERMINAL (CDC 0) ──────┴─────────────────────── [Find] [Clear] [▲ max] [×] ┤
-│ cli# imu info                                                                 │
-│ [OK] LSM6DS3TR-C  id 0x6A  odr 833 Hz                                         │
-│ cli# _                                                                        │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ fw V261212R1 │ CLI ● │ IMU 833 Hz  lost 0 │ RX 12.3 KB/s │   [Term ▲] [Log ▲] │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+![GUI 화면 배치 — 번호별 설명은 아래 표](images/gui-layout.png)
 
-- 왼쪽 위: **장치**. 붙은 보드 하나 (여러 대는 나중에, baram-can-studio 의 채널 구조를 그대로 쓸 수 있게 `DevId` 를 처음부터 둔다).
-- 왼쪽 가운데: **모듈 목록**. 보드가 `MOD_LIST` 로 알려 준 것. 체크하면 가운데에 그 모듈의 패널이 탭으로 열린다.
-- 왼쪽 아래: 선택한 모듈의 **파라미터**. 보드가 알려 준 설명(`PARAM_DESC`)으로 칸을 자동으로 만든다.
-- 가운데: 모듈 **패널**. IMU 처럼 전용 패널이 있는 모듈은 전용으로, 없으면 범용 패널로 (4절).
-- 아래: **터미널** (CDC 0 의 CLI, 7절). VSCode 의 아래 터미널처럼 높이를 끌어 바꾸고, 최대화 · 접기 · 별도 창으로 뗄 수 있다.
-- 맨 아래: 상태 줄, 접어 둔 로그 (보드 LOG 패킷 + 앱 로그). 로그는 CDC 1 이라 터미널과 섞이지 않는다.
+가상 장치에 붙여 IMU 스트림을 켜고, 터미널에서 `imu info` 를 친 화면이다 (Dark · 한국어, 2026-12-13). `BARAM_XIAO_C5_SCREENSHOT_CONNECT=virtual` · `_STREAM=1` · `_OPEN=IMU` · `_TYPE='imu info;'` 로 찍었다 (10절).
+
+| 번호 | 영역 | 무엇을 보여 주나 · 어디서 오나 |
+|---|---|---|
+| 1 | 메뉴 | 파일 · 장치 · 보기 · 도움말. 테마 · 언어 바꾸기, 정보 창 |
+| 2 | 연결 줄 | 포트 고르기 (`VIRTUAL` = 가상 장치) · 장치 찾기 · 연결/끊기. 연결 상태와 장치 이름 · 판 · 모드(`APP` / 부트로더) |
+| 3 | 장치 | 연결한 보드의 정보 — 상태, 데이터 출처(가상 · 실제), 이름 · 판, 앱 이미지 TAG(크기 · CRC), 규격 판과 기능 비트(`FW_UPDATE` · `STREAM` · `PARAM` …). 보드의 `DEV_INFO` 답 (4절 확장 구조 ①) |
+| 4 | 모듈 목록 | 보드가 `MOD_LIST` 로 알려 준 모듈 (SYSTEM · LED · BUTTON · IMU · CAN …). 누르면 오른쪽에 그 모듈 탭이 열린다. 앞의 원: 흐린 빈 원 = 꺼짐, 초록 빈 원 = 켜짐, 초록 꽉 찬 원 = 스트림 도는 중 |
+| 5 | 모듈 탭 · 스트림 조작 | 연 모듈마다 탭 하나 (IMU · CAN). 탭 줄 오른쪽 ⧉ 로 별도 창으로 떼고, × 로 닫으면 그 모듈의 스트림도 끈다. 아래 줄은 스트림 켜기/끄기 · 보이는 시간(2 · 5 · 10 s) · 일시정지, 받는 주기 · 표본 수 · 놓친 수 |
+| 6 | 전용 패널 | 모듈 종류에 전용 패널이 있으면 그 화면 (여기는 IMU — 3D 자세 상자, 자세 값, 필터 조작, 8절). 오른쪽 조작 칸 맨 아래에 보드 파라미터 칸("보드 설정", 접혀 있다, [65](65-param.md))이 있다 — 이 캡처에서는 스크롤 아래라 보이지 않는다 |
+| 7 | 범용 그래프 | `STREAM_DESC` 의 채널대로 그린 그래프와 현재 값. 전용 패널이 없는 모듈은 이것만 보인다 (4절 1 단계) |
+| 8 | 터미널 · 로그 | **터미널** = CDC 0 의 CLI 를 GUI 안에서 VT100 으로 (7절). **로그** = CDC 1 의 LOG 패킷 + 앱 로그 (줄마다 `[OK]` · `[E_]` · `[W_]` 색, [22](22-usb-cli-log.md)). 둘은 다른 포트라 섞이지 않는다 |
+| 9 | 상태 줄 | 연결 상태 · 받는 속도 · 로그 줄 수 · CLI 포트 열림 |
+
+- 화면은 보드 종류로 나누지 않는다. 3 · 4 · 5 · 6 · 7 은 모두 보드가 알려 준 것(기능 비트 · 모듈 종류 · 설명)으로 그린다 (4절).
 - 화면 문구는 영문 · 한국어 둘 다 (`i18n.rs`, baram-can-studio 와 같은 방식). 단위 · 상태 글자는 영문.
 
-## 4. 확장 구조 — 세 단계
+## 4. 확장 구조 — 보드가 자기를 설명하고 GUI 가 따라 그린다
 
-확장 핀에 기능을 더하는 일이 가장 잦을 것이다. 매번 GUI 코드를 고치지 않아도 되도록 **보드가 자기를 설명**하게 하고, GUI 는 그 설명으로 화면을 만든다. 더 좋은 화면이 필요할 때만 Rust 코드를 쓴다.
+보통의 시험 GUI 는 센서가 하나 늘 때마다 펌웨어에 명령을 더하고, GUI 에 화면 코드를 더하고, 둘의 번호를 맞추고, GUI 를 다시 배포한다. 확장 핀에 기능을 더하는 일이 이 보드에서 가장 잦을 것이므로 이 순서를 끊었다. **보드가 자기를 설명**하고 (어떤 모듈이 있고, 어떤 값을 어떤 단위로 보내고, 무엇을 바꿀 수 있는지), GUI 는 **그 설명만 읽어 화면을 만든다**. 더 좋은 화면이 필요할 때만 Rust 코드를 쓴다.
+
+### 세 층
+
+![확장 구조의 세 층 — 펌웨어 dev · CDC 1 명령 · GUI 등록표](images/ext-layers.svg)
+
+| 층 | 하는 일 | 코드 |
+|---|---|---|
+| 펌웨어 기능 모듈 | 자기를 **표에 등록**만 한다. init 에서 `devAdd()`, 표본이 생기면 `devStreamPush()` | `ap/modules/board/imu/imu_m.c` … |
+| 펌웨어 dev | 장치 모듈 표 · 스트림 묶음 버퍼 · 파라미터 표를 들고 있을 뿐, 아무도 부르지 않는다 | `ap/modules/common/dev/` ([63](63-dev-module.md)) |
+| 펌웨어 cmd_dev | CDC 1 에서 명령을 받으면 dev 를 읽어 답하고, 찬 스트림 묶음을 STREAM 패킷으로 보낸다 | `ap/modules/common/cmd/process/cmd_dev.c` |
+| 프로토콜 | 02 FD 패킷 위의 명령 네 묶음 + STREAM 패킷 | [61](61-device-protocol.md) |
+| GUI proto | 패킷 ↔ 구조체. 펌웨어 헤더와 같은 번호, `no_std` 라 보드에서도 빌드된다 | `crates/proto` |
+| GUI core · 백엔드 | 연결하면 설명을 읽어 모듈 표를 만들고, 화면 스레드와는 메시지로만 주고받는다 | `crates/core`, `app/src/backend` |
+| GUI 등록표 | 모듈 종류(`kind`) → 패널. 모르는 종류는 범용 패널 | `app/src/panels/mod.rs` |
+
+부르는 방향이 한쪽(기능 모듈 → dev ← cmd_dev)이라 기능 모듈은 패킷 형식을 모른다. IMU 모듈을 고쳐도 프로토콜 코드는 그대로다.
+
+### 펌웨어 쪽 — 표에 적는 것이 전부
+
+IMU 모듈이 실제로 적는 내용이다 (`imu_m.c`, 줄임).
+
+```c
+static dev_ch_t imu_ch[] = {           // 채널: 이름 · 단위 · 배율 · 오프셋
+  {"acc_x", "g", 0, 0}, ... {"gyro_z", "dps", 0, 0}, {"temp", "°C", 0, 0}};
+
+static dev_stream_t imu_stream = {.sample_type = DEV_SAMPLE_I16,
+                                  .ch_count    = IMU_CH_COUNT,
+                                  .p_ch        = imu_ch};
+
+static const dev_param_t imu_param[] = {  // 종류 · 이름 · 단위 · 범위 · 선택지 · get/set
+  {DEV_PARAM_ENUM, 0, 0, "ODR", "Hz", 0, 7, 1, "12|26|52|104|208|416|833|1660", imuParamGetOdr, imuParamSetOdr},
+  {DEV_PARAM_ENUM, 0, 0, "Acc range", "g", 0, 3, 1, "2|4|8|16", ...},
+  {DEV_PARAM_ENUM, 0, 0, "Gyro range", "dps", 0, 4, 1, "125|250|500|1000|2000", ...}};
+
+static dev_mod_t imu_dev = {.kind = DEV_KIND_IMU, .name = "IMU", ...};
+
+// imuModuleInit():  flags · 스트림 · 파라미터를 채우고  devAdd(&imu_dev);
+// 표본마다:          devStreamPush(&imu_stream, sample, time_us);
+```
+
+배율(`scale`)은 파라미터로 센서 범위를 바꾸면 모듈이 그 자리에서 고치고, GUI 는 `STREAM_DESC` 를 다시 읽는다. GUI 는 화면 값 = (raw + offset) × scale 로 계산하므로 범위를 바꿔도 GUI 가 알 필요가 없다.
+
+이 표의 글자가 화면까지 어떻게 가는지 IMU 로 따라가 보면 아래와 같다. 펌웨어가 적은 `"acc_x"` · `"g"` 가 STREAM_DESC 에 그대로 실려 그래프 제목과 단위가 되고, `DEV_PARAM_ENUM` 과 `"12|26|…|1660"` 이 PARAM_DESC 를 거쳐 콤보가 된다. GUI 코드에는 `"IMU"` · `"ODR"` · `"acc_x"` 라는 글자가 없다.
+
+![설명 하나가 화면이 되기까지 — IMU 의 STREAM_DESC · PARAM_DESC 가 그래프와 콤보가 되는 과정](images/desc-to-ui.svg)
+
+콤보를 바꾸면 GUI 가 `PARAM_SET` 을 보내고, 응답을 받은 뒤 스트림 설명을 다시 읽는다. 보드는 `set` 함수 안에서 센서를 바꾸고 `rate_hz` · `scale` 을 고쳐 두므로, 다시 읽은 설명으로 그래프 주기 · 배율이 따라간다 ([65](65-param.md)). CLI(`imu odr`)로 바꾸면 GUI 는 스트림을 다시 켤 때 안다 — 61 의 `MOD_EVENT DESC_CHANGED` 는 아직 없다.
+
+### 프로토콜 — 네 묶음
+
+![확장 구조 — 연결부터 화면까지 다섯 번의 주고받기와 세 단계](images/gui-extension.svg)
+
+| 묶음 | 명령 (번호) | 무엇을 | GUI 가 만드는 것 |
+|---|---|---|---|
+| 알아보기 | `DEV_INFO` (0x0100) · `MOD_LIST` (0x0101) | 보드 · 펌웨어 판 · 기능 비트, 모듈 표 (종류 · 이름 · 쓰는 핀 · 가진 것) | 장치 칸, MODULES 목록 |
+| 스트림 | `STREAM_DESC` (0x0110) · `STREAM_START` · `STREAM_STOP` | 채널 이름 · 단위 · 형 · 배율 · 주기. 켜면 STREAM 패킷(TYPE 0x07)이 흐른다 | 채널별 그래프 · 현재 값 · 통계 · CSV |
+| 파라미터 | `PARAM_DESC` (0x0120) · `PARAM_GET` · `PARAM_SET` | 이름 · 종류(ON/OFF · 정수 · 실수 · 선택 · 실행) · 범위 · 선택지 | 체크 · 숫자 칸 · 콤보 · 버튼 |
+| 모듈 전용 | `MOD_CMD` (0x0200) · `MOD_EVENT` (0x0130) · CAN (0x0300~) | 설명으로 담기 어려운 것 (자이로 보정, CAN 프레임 …) | 전용 패널이 쓴다 |
+
+STREAM 패킷은 표본마다 보내지 않고 묶는다. 헤더 11 B (seq · 첫 표본 시각 µs · 간격 µs · 개수) 뒤에 표본이 이어지고, 가득 차거나 10 ms 가 지나면 보낸다. 시각이 보드 시계라 USB 가 묶어 보내도 그래프의 시간축이 흔들리지 않는다. 바이트 배치는 [61](61-device-protocol.md) 4~9절.
+
+![스트림 — 센서 표본이 묶음 버퍼 · STREAM 패킷을 거쳐 GUI 그래프가 되기까지](images/stream-flow.svg)
+
+- ① 흐름: 기능 모듈은 `devStreamPush()` 로 표본과 그 시각만 넘긴다. dev 는 스트림마다 버퍼 둘을 번갈아 쓴다 — 하나를 채우는 동안 다른 하나가 나간다. 넘기는 때는 가득 찼을 때 · 10 ms 가 지났을 때 · 표본 간격이 공칭의 1.5 배를 넘었을 때 (표본을 놓쳤다).
+- ② 패킷: 헤더 11 B 뒤에 표본이 채널 순서대로 붙는다. IMU 7 채널 `i16` 이면 표본 하나 14 B, 1 KB 패킷에 72 표본까지.
+- ③ 시간축: 한 패킷 안의 표본은 늘 고른 간격이라 `t0_us` · `dt_us` 둘로 모든 표본의 시각이 나온다. 놓친 표본 앞에서 패킷을 끊으므로 빈 곳은 패킷 사이의 시각으로 보인다 (`gaps`). 보낼 쪽이 밀려 버린 패킷은 `seq` 가 건너뛴 것으로 안다 (`missed`). 둘 다 GUI 패널 위 상태 줄(missed · gaps)에 보인다.
+
+### GUI 쪽 — 등록표 한 줄
+
+```rust
+pub fn make(mod_kind: u16, desc: StreamDesc, title: String) -> Box<dyn ModulePanel> {
+    let g = StreamPanel::new(desc, title);          // 범용 그래프는 늘 만든다
+    match mod_kind {
+        kind::IMU if imu::ImuPanel::fits(&desc) => Box::new(imu::ImuPanel::new(g)),
+        _ => Box::new(g),                           // 모르는 종류 = 범용 패널
+    }
+}
+```
+
+전용 패널도 범용 그래프를 안에 두고 그리는 방법만 더한다. 그래서 전용 패널이 아직 없는 모듈도 범용 패널로 먼저 볼 수 있다. CAN 은 스트림이 아니라 버스라서 모듈 목록에 `kind::CAN` 이 있으면 CAN-FD 탭을 연다 (9절).
+
+### 세 단계
 
 | 단계 | 펌웨어가 할 일 | GUI 가 할 일 | 얻는 화면 |
 |---|---|---|---|
@@ -80,7 +150,8 @@ baram-can-studio 와 같은 세 층이다.
 | **3. 전용 패널** | 필요하면 모듈 전용 명령 (`MOD_CMD`, [61](61-device-protocol.md) 8절) | `ModulePanel` trait 을 구현한 파일 하나 + 등록 한 줄 | 무엇이든 (IMU 자세 그림, 핀 배치도, I2C 장치 표 …) |
 
 - 1 · 2 단계만으로 "확장 핀에 센서를 붙이고 값을 보는" 일은 GUI 를 다시 빌드하지 않고 된다. 예: A0 에 조도 센서 → 펌웨어에 ADC 모듈 스트림 하나 → GUI 범용 패널에 그래프가 뜬다.
-- 3 단계 전용 패널도 1 · 2 단계 위에 얹는다. 데이터는 같은 스트림으로 받고, 전용 패널은 그리는 방법만 다르다. 그래서 전용 패널이 아직 없는 모듈도 범용 패널로 먼저 볼 수 있다.
+- IMU 는 세 단계를 다 쓴다: 1 단계 그래프(가속도 · 자이로 · 온도), 2 단계 Board settings 칸(ODR · Acc range · Gyro range — 위 `imu_param` 표 그대로), 3 단계 3D 자세 상자(`ImuPanel`, 8절).
+- 화면은 보드 종류로 나누지 않는다. `DEV_INFO` 기능 비트와 모듈 `kind` 만 본다. 그래서 가상 장치에도, 핀 배치가 다른 보드에도 같은 GUI 가 붙는다.
 
 ### `ModulePanel` trait (앱 안)
 
@@ -135,7 +206,7 @@ baram-can-studio 와 같은 틀이다.
 | 수신 (백엔드가 띄움) | CDC 1 을 읽어 패킷으로 자른다. RESP 는 작업 스레드로, STREAM 은 **공유 시계열 버퍼에 바로**, LOG · EVENT 는 `Event` 로 |
 
 - 스트림은 화면과 상관없이 쌓인다(창이 가려져도). 화면은 보이는 구간만 그린다.
-- 시각은 보드가 찍은 µs (`STREAM` 패킷 머리)를 쓴다. 놓친 패킷은 순번으로 세어 상태 줄에 `lost` 로 보인다.
+- 시각은 보드가 찍은 µs (`STREAM` 패킷 헤더)를 쓴다. 놓친 패킷은 순번으로 세어 상태 줄에 `lost` 로 보인다.
 - 자동 다시 연결: 보드가 리셋하면(펌웨어 업데이트 · `reset`) 1 초마다 다시 붙어 본다. 붙으면 열려 있던 스트림을 다시 켠다.
 
 ## 6. 백엔드

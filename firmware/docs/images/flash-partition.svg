@@ -54,12 +54,12 @@
   <rect x="560" y="114" width="250" height="90" rx="4" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
   <text x="826" y="134" class="m">0x9001_0000</text>
   <text x="685" y="152" class="b" text-anchor="middle" fill="#c2410c">슬롯 0  1 MB</text>
-  <text x="685" y="172" class="s" text-anchor="middle">머리 4 KB + 이미지</text>
+  <text x="685" y="172" class="s" text-anchor="middle">헤더 4 KB + 이미지</text>
 
   <rect x="560" y="204" width="250" height="90" rx="4" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
   <text x="826" y="224" class="m">0x9011_0000</text>
   <text x="685" y="242" class="b" text-anchor="middle" fill="#c2410c">슬롯 1  1 MB</text>
-  <text x="685" y="262" class="s" text-anchor="middle">머리 4 KB + 이미지</text>
+  <text x="685" y="262" class="s" text-anchor="middle">헤더 4 KB + 이미지</text>
 
   <rect x="560" y="294" width="250" height="106" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
   <text x="826" y="314" class="m">0x9021_0000</text>

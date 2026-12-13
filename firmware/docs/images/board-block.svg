@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1110 760" width="1110" height="760" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1110" height="760" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">XIAO STM32C5 내부 블록도 — 회로도 v1.0 에서 읽은 연결과 MCU 핀</text>
+  <text x="20" y="48" class="s">주황 = 전원 · 파랑 = 3V3 버스 장치 · 초록 = LED · 버튼 · 회색 = 클럭 · 커넥터 · 패드 · 보라 = MCU. 화살표는 신호 방향</text>
+
+  <!-- MCU -->
+  <rect x="350" y="64" width="440" height="386" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+  <text x="570" y="84" class="b" fill="#5b21b6" text-anchor="middle">STM32C5A3CGU6 (UFQFPN48)</text>
+  <text x="570" y="101" class="s" text-anchor="middle">Cortex-M33 144 MHz · 플래시 1 MB · SRAM 256 KB</text>
+
+  <rect x="50" y="112" width="220" height="40" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+  <text x="60" y="129" class="b" fill="#334155">USB-C</text>
+  <text x="60" y="145" class="s">27 Ω 직렬 + ESD</text>
+  <line x1="272" y1="132" x2="348" y2="132" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="310" y="127" class="lbl" text-anchor="middle">USB FS</text>
+  <text x="362" y="129" class="m">USB PA11 DN · PA12 DP</text>
+  <text x="362" y="145" class="m">CDC 0 = CLI · CDC 1 = 로그</text>
+
+  <rect x="50" y="160" width="220" height="40" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="60" y="177" class="b" fill="#92400e">배터리 측정 U12</text>
+  <text x="60" y="193" class="s">TPS22916 · 분압 → VBAT / 2</text>
+  <line x1="272" y1="180" x2="348" y2="180" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="310" y="175" class="lbl" text-anchor="middle">EN · ADC</text>
+  <text x="362" y="177" class="m">PA15 BAT_EN</text>
+  <text x="362" y="193" class="m">PA4 BAT_READ (ADC)</text>
+
+  <rect x="50" y="208" width="220" height="40" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="60" y="225" class="b" fill="#92400e">IMU 히터</text>
+  <text x="60" y="241" class="s">MOSFET · 430 Ω × 10 · VSYS</text>
+  <line x1="350" y1="228" x2="272" y2="228" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="310" y="223" class="lbl" text-anchor="middle">PWM</text>
+  <text x="362" y="233" class="m">PA8 (약 0.58 W)</text>
+
+  <rect x="50" y="256" width="220" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="60" y="273" class="b" fill="#15803d">K1 리셋 버튼</text>
+  <text x="60" y="289" class="s">100 kΩ 풀업 · 누르면 Low</text>
+  <line x1="270" y1="276" x2="348" y2="276" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="362" y="281" class="m">NRST</text>
+
+  <rect x="50" y="304" width="220" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="60" y="321" class="b" fill="#15803d">K2 BOOT 버튼</text>
+  <text x="60" y="337" class="s">100 kΩ 풀다운 · 누르면 High</text>
+  <line x1="270" y1="324" x2="348" y2="324" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="362" y="321" class="m">PH2-BOOT0</text>
+  <text x="362" y="337" class="m">부팅 뒤 사용자 버튼</text>
+
+  <rect x="50" y="352" width="220" height="40" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1"/>
+  <text x="60" y="369" class="b" fill="#374151">HSE 크리스털 48 MHz</text>
+  <text x="60" y="385" class="s">X2 · USB 48 MHz 원천</text>
+  <line x1="270" y1="372" x2="348" y2="372" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="362" y="377" class="m">PH0 · PH1</text>
+
+  <rect x="50" y="400" width="220" height="40" rx="4" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1"/>
+  <text x="60" y="417" class="b" fill="#374151">LSE 크리스털 32.768 kHz</text>
+  <text x="60" y="433" class="s">X1 · RTC</text>
+  <line x1="270" y1="420" x2="348" y2="420" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="362" y="425" class="m">PC14 · PC15</text>
+
+  <rect x="870" y="112" width="220" height="40" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+  <text x="880" y="129" class="b" fill="#1e40af">QSPI 플래시 16 MB</text>
+  <text x="880" y="145" class="s">PY25Q128HA · WP# · HOLD# 풀업</text>
+  <line x1="868" y1="132" x2="792" y2="132" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="830" y="127" class="lbl" text-anchor="middle">QSPI</text>
+  <text x="778" y="129" class="m" text-anchor="end">XSPI1 PB10 CS · PB2 CLK</text>
+  <text x="778" y="145" class="m" text-anchor="end">IO0~3 PB1 · PA5 · PA7 · PA6</text>
+
+  <rect x="870" y="160" width="220" height="40" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+  <text x="880" y="177" class="b" fill="#1e40af">IMU 6축</text>
+  <text x="880" y="193" class="s">LSM6DS3TR-C · 주소 0x6A</text>
+  <line x1="868" y1="180" x2="792" y2="180" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="830" y="175" class="lbl" text-anchor="middle">I2C</text>
+  <text x="778" y="177" class="m" text-anchor="end">I2C2 PB4 SDA · PB3 SCL</text>
+  <text x="778" y="193" class="m" text-anchor="end">INT1 PC13</text>
+
+  <rect x="870" y="208" width="220" height="40" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+  <text x="880" y="225" class="b" fill="#1e40af">CAN 트랜시버</text>
+  <text x="880" y="241" class="s">TCAN3403 · JP1 120 Ω 종단</text>
+  <line x1="868" y1="228" x2="792" y2="228" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="830" y="223" class="lbl" text-anchor="middle">CAN-FD</text>
+  <text x="778" y="225" class="m" text-anchor="end">FDCAN2 PB5 RX · PB13 TX</text>
+  <text x="778" y="241" class="m" text-anchor="end">STB PB14 (High = 대기)</text>
+
+  <rect x="870" y="256" width="220" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="880" y="273" class="b" fill="#15803d">USER_LED (녹색)</text>
+  <text x="880" y="289" class="s">Low 에서 켜진다</text>
+  <line x1="790" y1="276" x2="868" y2="276" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="830" y="271" class="lbl" text-anchor="middle">GPIO</text>
+  <text x="778" y="281" class="m" text-anchor="end">PB12</text>
+
+  <rect x="870" y="304" width="220" height="40" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+  <text x="880" y="321" class="b" fill="#334155">XIAO 핀 D0~D10</text>
+  <text x="880" y="337" class="s">ADC · I2C1 · USART1 · SPI</text>
+  <line x1="868" y1="324" x2="792" y2="324" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="778" y="321" class="m" text-anchor="end">PA0~3 · PB7 · PB6 · PA9 · PA10</text>
+  <text x="778" y="337" class="m" text-anchor="end">PE2 · PB0 · PB15</text>
+
+  <rect x="870" y="352" width="220" height="40" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+  <text x="880" y="369" class="b" fill="#334155">뒷면 패드 D11~D15</text>
+  <text x="880" y="385" class="s">FDCAN1 (트랜시버 없음) · CAN</text>
+  <line x1="868" y1="372" x2="792" y2="372" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="778" y="369" class="m" text-anchor="end">FDCAN1 PB8 RX · PB9 TX</text>
+  <text x="778" y="385" class="m" text-anchor="end">D13~D15 = FDCAN2 · STB</text>
+
+  <rect x="870" y="400" width="220" height="40" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+  <text x="880" y="417" class="b" fill="#334155">SWD 테스트 패드</text>
+  <text x="880" y="433" class="s">TP1 · TP11 · 디버거 없이 간다</text>
+  <line x1="868" y1="420" x2="792" y2="420" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="778" y="425" class="m" text-anchor="end">SWD PA13 DIO · PA14 CLK</text>
+
+  <!-- 전원 -->
+  <text x="50" y="484" class="h">전원</text>
+  <rect x="50" y="496" width="130" height="44" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="60" y="513" class="b" fill="#92400e">부하 스위치 U6</text>
+  <text x="60" y="529" class="s">TPS22916</text>
+  <rect x="220" y="496" width="130" height="44" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="230" y="513" class="b" fill="#92400e">전원 MUX U8</text>
+  <text x="230" y="529" class="s">TPS2116</text>
+  <rect x="390" y="496" width="130" height="44" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="400" y="513" class="b" fill="#92400e">DC-DC U1</text>
+  <text x="400" y="529" class="s">TPS628438</text>
+  <rect x="560" y="496" width="130" height="44" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+  <text x="570" y="513" class="b" fill="#5b21b6">3V3 레일</text>
+  <text x="570" y="529" class="s">최대 600 mA</text>
+  <rect x="50" y="576" width="130" height="44" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="60" y="593" class="b" fill="#92400e">충전 U2</text>
+  <text x="60" y="609" class="s">SGM40567 4.2 V</text>
+  <rect x="220" y="576" width="130" height="44" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="230" y="593" class="b" fill="#92400e">배터리 3.7 V</text>
+  <text x="230" y="609" class="s">BAT+ · BAT- 패드</text>
+  <rect x="50" y="656" width="150" height="40" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="60" y="681.0" class="b" fill="#15803d">CHARGE_LED (빨강)</text>
+  <polyline points="50,132 30,132 30,518 48,518" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="180" y1="518" x2="218" y2="518" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="200" y="513" class="lbl" text-anchor="middle">VBUS</text>
+  <line x1="350" y1="518" x2="388" y2="518" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="370" y="513" class="lbl" text-anchor="middle">VSYS</text>
+  <line x1="520" y1="518" x2="558" y2="518" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="625" y1="496" x2="625" y2="452" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="631" y="472" class="lbl">VDD</text>
+  <line x1="110" y1="540" x2="110" y2="574" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="180" y1="598" x2="218" y2="598" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="285" y1="576" x2="285" y2="542" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="291" y="564" class="lbl">VBAT</text>
+  <line x1="110" y1="620" x2="110" y2="654" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 메모 -->
+  <rect x="720" y="496" width="370" height="152" rx="4" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="732" y="518" class="h">전원 메모</text>
+  <text x="732" y="537" class="s">U8: VBUS 4.33 V 이상이면 VBUS, 아니면 VBAT → VSYS</text>
+  <text x="732" y="556" class="s">3V3: MCU VDD · QSPI 플래시 · IMU · CAN 트랜시버</text>
+  <text x="732" y="575" class="s">VSYS: DC-DC 와 IMU 히터. 히터는 3V3 를 쓰지 않는다</text>
+  <text x="732" y="594" class="s">배터리 측정: PA15 로 U12 를 켜고 PA4 로 VBAT / 2</text>
+  <text x="732" y="613" class="s">충전 LED 는 U2 가 직접 켠다. MCU 와 무관</text>
+  <text x="732" y="632" class="s">USB-시리얼 · 디버거 칩 없음. SWD 는 테스트 패드뿐</text>
+
+  <text x="20" y="744" class="s">출처: hardware/Seeed-Studio-XIAO-STM32C5-v1.0.pdf 3~6쪽 · 핀 표는 01-board.md 2절</text>
+</svg>

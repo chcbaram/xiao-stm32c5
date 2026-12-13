@@ -9,7 +9,7 @@
   <rect x="0" y="0" width="960" height="480" fill="#fbfbfd"/>
 
   <text x="20" y="28" class="ttl">슬롯 하나의 모양과 쓰는 순서</text>
-  <text x="20" y="48" class="s">슬롯 0 (0x9001_0000) · 슬롯 1 (0x9011_0000) 모두 같다. 머리는 QSPI 섹터 하나 (4 KB)</text>
+  <text x="20" y="48" class="s">슬롯 0 (0x9001_0000) · 슬롯 1 (0x9011_0000) 모두 같다. 헤더는 QSPI 섹터 하나 (4 KB)</text>
 
   <rect x="30" y="70" width="440" height="36" rx="4" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
   <text x="42" y="93" class="m">+0x00</text>
@@ -46,7 +46,7 @@
   <circle cx="532" cy="104" r="10" fill="#6b7280"/>
   <text x="532" y="108" class="n" text-anchor="middle">1</text>
   <text x="552" y="108" class="b" fill="#374151">FW_ERASE</text>
-  <text x="552" y="126" class="s">머리 + 이미지 크기만큼 지운다. TAG 가 먼저 없어진다</text>
+  <text x="552" y="126" class="s">헤더 + 이미지 크기만큼 지운다. TAG 가 먼저 없어진다</text>
 
   <circle cx="532" cy="152" r="10" fill="#6b7280"/>
   <text x="532" y="156" class="n" text-anchor="middle">2</text>

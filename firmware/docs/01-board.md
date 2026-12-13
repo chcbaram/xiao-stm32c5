@@ -5,6 +5,10 @@
 >
 > 출처: `hardware/Seeed-Studio-XIAO-STM32C5-v1.0.pdf` (블록도 3쪽, 전원 4쪽, MCU · 헤더 5쪽, 버튼 · IMU · 플래시 6쪽), https://wiki.seeedstudio.com/xiao_stm32c5_getting_started/
 
+![XIAO STM32C5 내부 블록도 — 전원 경로와 MCU 에 붙은 장치 · 핀](images/board-block.svg)
+
+회로도 3쪽 블록도에 4~6쪽의 핀 번호를 얹어 다시 그렸다. MCU 를 가운데 두고 왼쪽에 USB · 전원 쪽 장치 · 버튼 · 클럭, 오른쪽에 버스 장치 · LED · 핀을 둔다. 각 장치의 MCU 핀은 MCU 상자 안 같은 줄에 적었다. 전원 경로는 아래에 있다. 핀의 자세한 내용은 2절 표가 기준이다.
+
 ---
 
 ## 1. 한눈에

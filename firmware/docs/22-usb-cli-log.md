@@ -3,6 +3,10 @@
 > TinyUSB 로 USB 장치 하나에 CDC 두 채널을 열었다. **CDC 0 = CLI 전용, CDC 1 = 로그(LOG 패킷)**. 이제 디버거 대신 CLI 와 로그로 보드를 본다. 20 에서 남긴 `handoff` 기록을 읽고, TinyUF2 가 덮는 RAM 범위를 쟀다(2026-12-12).
 > 관련: [61-device-protocol.md](61-device-protocol.md) 1 · 2절 · [12-project-skeleton.md](12-project-skeleton.md) 2절 · [02-memory-map.md](02-memory-map.md) 4절
 
+![USB 컴포짓 CDC × 2 — CLI 와 로그 · 데이터를 다른 길로](images/usb-cdc.svg)
+
+지금(2026-12-13) 모습이다. 22 를 만들 때 CDC 1 에는 LOG 만 다녔다. 그 뒤 cmd(43 · 46 다운로드, 63 장치 명령, 64 스트림)와 can(66b)이 같은 채널에 패킷을 더했다. CDC 1 의 받기는 cmd 스레드 하나만 하고, 보내기는 log · cmd · can 이 `uartLock` 으로 패킷 단위로 나눠 쓴다.
+
 ---
 
 ## 1. 구성
@@ -36,18 +40,72 @@
 | 인터페이스 | itf 0 · 1 `XIAO-C5 CLI` (EP 0x81 · 0x02 · 0x82), itf 2 · 3 `XIAO-C5 DATA` (EP 0x83 · 0x04 · 0x84) |
 | macOS 포트 | `/dev/cu.usbmodem<위치>1` = CLI, `…3` = DATA. macOS 는 pyserial 에 인터페이스 이름을 주지 않으므로 `cdc_log.py` 는 같은 VID:PID 중 번호가 큰 쪽을 DATA 로 고른다 |
 
-### 로그의 길
+### 로그의 길 — 내부 구조
 
-```text
-logPrintf() ─┬─ boot 버퍼 2 KB   (CLI `log boot`)
-             ├─ list 링 4 KB     (CLI `log list`)
-             └─ 보낼 버퍼 4 KB ── 로그 스레드를 깨운다 ── CDC 1 이 열려 있으면 LOG 패킷(02 FD, TYPE 0x03)
-```
+![로그의 내부 구조 — logPrintf 는 버퍼에 넣기만 하고, 보내기는 log 스레드가 한다](images/log-path.svg)
 
-- `logPrintf` 는 버퍼에 넣고 깨우기만 한다. 부르는 쪽은 USB 를 기다리지 않는다.
-- CDC 1 이 닫혀 있으면 보낼 버퍼에 남는다. 열리면 부팅 로그부터 나간다. 넘치면 오래된 것을 버리고 `pend.drop` 에 센다.
-- 로그 스레드는 100 ms 마다 한 번 스스로 깬다(포트가 나중에 열린 경우).
-- CDC 0(CLI)에는 로그를 내보내지 않는다.
+**예전 프로젝트와 달라진 점.** NUCLEO-C5A3ZG 의 `logPrintf` 는 그 자리에서 `uartWrite` 로 바로 보낸다. 실제 UART 라면 괜찮지만 USB CDC 에서는 PC 가 포트를 열지 않았거나 늦게 읽으면, 로그를 찍은 스레드가 USB 를 기다리거나 로그가 버려진다. 그래서 **넣기와 보내기를 나눴다**: `logPrintf` 는 버퍼에 넣고 log 스레드를 깨우기만 하고, 보내기는 log 스레드가 CDC 1 이 열려 있을 때만 한다. 로그는 CLI 포트(CDC 0)가 아니라 CDC 1 로 LOG 패킷에 담아 보낸다. 그래서 baram-term 에는 명령과 응답만 보인다.
+
+#### 버퍼 셋
+
+같은 글자가 세 버퍼에 들어간다. 쓰임이 다르다.
+
+| 버퍼 | 크기 (`hw_def.h`) | 무엇을 | 언제까지 넣나 | 차면 | 보는 법 |
+|---|---|---|---|---|---|
+| boot | 2 KB `HW_LOG_BOOT_BUF_MAX` | 줄 번호(`%04X` + 탭)를 붙인 글자 | `apInit` 끝의 `logBoot(false)` 까지 — 부팅 로그 | 맨 앞부터 다시 쓴다 | CDC 0 `log boot` |
+| list | 4 KB `HW_LOG_LIST_BUF_MAX` | 줄 번호를 붙인 글자 | 계속 — 최근 로그 | 맨 앞부터 다시 쓴다 | CDC 0 `log list` |
+| pend | 4 KB `HW_LOG_PEND_BUF_MAX` (qbuffer) | 찍은 글자 그대로 | 계속 (`logDisable()` 이면 멈춘다) | **오래된 바이트부터 버리고** `pend.drop` 에 센다. 줄 중간에서 잘릴 수 있다 | CDC 1 LOG 패킷 → GUI · `cdc_log.py` |
+
+boot · list 는 CDC 1 이 열렸는지와 상관없이 늘 쓴다. 그래서 GUI 없이 baram-term 하나로도 부팅 로그를 볼 수 있다.
+
+#### `logPrintf()` 가 하는 일 (부르는 스레드에서)
+
+1. 뮤텍스를 잡는다 (여러 스레드가 동시에 찍어도 줄이 섞이지 않게).
+2. `vsnprintf` 로 256 B 버퍼에 글자를 만든다. 255 자를 넘으면 자른다.
+3. boot(부팅 중일 때만) → list → pend 순으로 넣는다.
+4. 뮤텍스를 놓고, 세마포어로 log 스레드를 깨운다.
+
+USB 를 건드리지 않으므로 빨리 끝나고, 부르는 쪽은 막히지 않는다. 뮤텍스를 쓰므로 인터럽트 안에서는 부르지 않는다.
+
+#### log 스레드가 하는 일 (`log_m.c` → `logUpdate()`)
+
+1. `logWait(100)` — 깨우는 신호를 기다린다. 신호가 없어도 100 ms 마다 깬다. 로그가 없던 사이에 포트가 열린 경우를 위해서다.
+2. CDC 1 이 열려 있는지 본다 (DTR, `cdcIsConnect`). 닫혀 있으면 아무것도 꺼내지 않는다. pend 에 그대로 남는다.
+3. 뮤텍스를 잡고 pend 에서 **최대 256 B** 를 꺼낸 뒤 바로 놓는다. USB 로 쓰는 동안에는 잡지 않으므로, 그동안에도 다른 스레드가 `logPrintf` 를 할 수 있다.
+4. LOG 패킷(`02 FD | 03 | CMD 0 | ERR 0 | LEN | 글자 | 체크섬`, [61](61-device-protocol.md))을 만든다. `uartLock` 을 잡고 CDC 1 에 쓴다. 같은 채널에 cmd 응답 · STREAM · CAN 패킷도 나가므로 패킷 단위로 잡는다.
+5. pend 가 빌 때까지 3 · 4 를 되풀이한다.
+
+스레드 우선순위는 BelowNormal(스택 1.5 KB)이다. 로그를 보내는 일이 cli · cmd 보다 앞서지 않는다.
+
+#### PC 쪽
+
+- 256 B 씩 자르므로 한 줄이 두 패킷에 걸칠 수 있다. GUI 는 받은 글자를 모아 두었다가 `\n` 에서 한 줄로 만든다. 줄 앞의 `[OK]` · `[E_]` · `[W_]` 로 색을 정한다 (`core/src/log.rs`). 그래서 펌웨어 로그는 이 꼬리표로 시작한다.
+- GUI 없이 볼 때: `python3 tools/cdc_log.py` — LOG 패킷만 풀어 글자로 찍는다.
+
+### 부팅 로그가 PC 에 닿기까지
+
+![부팅 로그가 PC 에 닿기까지 — USB 가 열리기 전의 로그는 pend 에 쌓아 둔다](images/log-timeline.svg)
+
+`hwInit` 첫머리에서 `logInit` · `cdcInit` · `logOpen` 을 부른다. 이 순서라서 USB 가 붙기 전에 찍은 배너와 init 로그도 잃지 않는다. 다만 pend 는 4 KB 라서, 포트를 오래 열지 않은 채 로그가 많이 나오면 앞쪽이 잘린다. 그때는 CDC 0 에서 `log boot` 로 부팅 로그를 본다.
+
+### 부트로더와 다른 점
+
+| | 앱 | 부트로더 (41) |
+|---|---|---|
+| 도는 곳 | log 스레드 (`logWait` → `logUpdate`) | log 모듈의 `update` (RTOS 없음, 한 루프) |
+| 잠금 · 깨우기 | 뮤텍스 · 세마포어 | 없음 (`_USE_HW_RTOS` 가 없으면 매크로가 비어 있다) |
+| `logOpen` | `hwInit` 에서 | log 모듈 init 에서 (usb 모듈 뒤, 42) |
+| 포트가 열린 직후 | 바로 보낸다 | **50 ms 기다린 뒤** 보낸다. pyserial 은 열면서 DTR 을 올린 뒤 받기 버퍼를 비운다. 바로 보내면 쌓인 부팅 로그가 PC 에서 버려졌다 (41 에서 잼) |
+
+### 확인용 명령 (CDC 0)
+
+| 명령 | 보이는 것 |
+|---|---|
+| `log info` | boot · list 의 줄 수와 길이, `pend.available` (지금 쌓인 양 / 4096), `pend.drop` (버린 바이트), `pkt.sent` (보낸 LOG 패킷 수) |
+| `log boot` | 부팅 로그 (줄 번호 붙음) |
+| `log list` | 최근 로그 (줄 번호 붙음) |
+
+GUI 를 열기 전에 `log info` 를 보면, pend 에 쌓인 양과 보낸 패킷 수가 0 인 것으로 "아직 보내지 않았다" 를 확인할 수 있다.
 
 ## 2. 확인한 것 (2026-12-12, V261212R6)
 
@@ -111,3 +169,4 @@ logPrintf() ─┬─ boot 버퍼 2 KB   (CLI `log boot`)
 - [ ] 호스트가 USB 를 suspend/resume 할 때 (PC 잠자기) 다시 붙는지
 - [ ] CDC 0 · 1 을 동시에 크게 쓸 때 서로 막지 않는지 — 63 에서 패킷과 같이
 - [ ] VID:PID 를 무엇으로 할지 — 공개 배포 전
+- [ ] 앱의 log 스레드는 CDC 1 이 열리자마자 보낸다. 부트로더처럼 50 ms 를 기다리지 않는다. pyserial 로 열 때 앞쪽 부팅 로그가 PC 에서 버려지는지 확인하지 못했다 (2026-12-13, 코드를 읽다 발견). GUI 의 로그 창에서 배너가 빠지는지 보면 된다

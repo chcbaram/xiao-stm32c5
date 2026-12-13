@@ -1,86 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 580" width="1000" height="580" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
   <style>
     .b   { font-size: 13px; font-weight: 600; }
     .s   { font-size: 11.5px; fill: #6b7280; }
     .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
     .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
   </style>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
     </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
   </defs>
-  <rect x="0" y="0" width="960" height="500" fill="#fbfbfd"/>
+  <rect x="0" y="0" width="1000" height="580" fill="#fbfbfd"/>
 
-  <text x="20" y="28" class="ttl">baram-xiao-c5 확장 구조 — 보드가 자기를 설명한다</text>
-  <text x="20" y="48" class="s">확장 핀에 기능을 더할 때 1 · 2 단계는 GUI 코드를 고치지 않는다 · 3 단계만 패널 파일 하나</text>
+  <text x="20" y="28" class="ttl">baram-xiao-c5 확장 구조 — GUI 는 보드에게 묻고, 답으로 화면을 만든다</text>
+  <text x="20" y="48" class="s">보드가 자기 모듈과 데이터 모양을 설명하므로, 기능을 더해도 1 · 2 단계는 GUI 코드를 고치지 않는다</text>
+  <text x="20" y="80" class="h">연결하면 — 묻고 답하기 (USB CDC 1 패킷, 61)</text>
+  <rect x="20" y="92" width="160" height="30" rx="5" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+  <text x="100" y="112" class="b" font-size="12.5" fill="#5b21b6" text-anchor="middle">보드 (펌웨어 dev 모듈)</text>
+  <rect x="250" y="92" width="160" height="30" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="330" y="112" class="b" font-size="12.5" fill="#1d4ed8" text-anchor="middle">GUI</text>
+  <line x1="100" y1="122" x2="100" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="330" y1="122" x2="330" y2="500" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="328" y1="150" x2="102" y2="150" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="215" y="144" class="m" text-anchor="middle">DEV_INFO</text>
+  <line x1="102" y1="176" x2="328" y2="176" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="215" y="170" class="s" text-anchor="middle">이름 · 판 · 기능 비트</text>
+  <rect x="352" y="136" width="228" height="48" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="362" y="154" class="b" font-size="12" fill="#1d4ed8">① 연결하면</text>
+  <text x="362" y="172" class="s">기능 비트로 쓸 탭을 정한다</text>
+  <line x1="328" y1="224" x2="102" y2="224" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="215" y="218" class="m" text-anchor="middle">MOD_LIST</text>
+  <line x1="102" y1="250" x2="328" y2="250" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="215" y="244" class="s" text-anchor="middle">모듈: 종류 · 이름 · 쓰는 핀</text>
+  <rect x="352" y="210" width="228" height="48" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="362" y="228" class="b" font-size="12" fill="#1d4ed8">② 모듈 목록 · 핀 배치도</text>
+  <text x="362" y="246" class="s">같은 핀을 둘이 쓰면 경고</text>
+  <line x1="328" y1="298" x2="102" y2="298" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="215" y="292" class="m" text-anchor="middle">STREAM_DESC · PARAM_DESC</text>
+  <line x1="102" y1="324" x2="328" y2="324" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="215" y="318" class="s" text-anchor="middle">채널 · 단위 · 배율 · 범위</text>
+  <rect x="352" y="284" width="228" height="48" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="362" y="302" class="b" font-size="12" fill="#1d4ed8">③ 모듈을 누르면 탭</text>
+  <text x="362" y="320" class="s">설명대로 그래프 · 파라미터 칸</text>
+  <line x1="328" y1="372" x2="102" y2="372" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="215" y="366" class="m" text-anchor="middle">STREAM_START</text>
+  <line x1="102" y1="398" x2="328" y2="398" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <line x1="102" y1="406" x2="328" y2="406" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="215" y="392" class="s" text-anchor="middle">STREAM (0x07) 계속</text>
+  <rect x="352" y="358" width="228" height="48" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="362" y="376" class="b" font-size="12" fill="#1d4ed8">④ 데이터가 흐른다</text>
+  <text x="362" y="394" class="s">그래프 · 현재 값 · CSV</text>
+  <line x1="328" y1="446" x2="102" y2="446" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="215" y="440" class="m" text-anchor="middle">PARAM_SET · MOD_CMD</text>
+  <line x1="102" y1="472" x2="328" y2="472" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+  <text x="215" y="466" class="s" text-anchor="middle">RESP · MOD_EVENT</text>
+  <rect x="352" y="432" width="228" height="48" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="362" y="450" class="b" font-size="12" fill="#1d4ed8">⑤ 바꾸고 · 시킨다</text>
+  <text x="362" y="468" class="s">파라미터 칸 · 전용 패널</text>
+  <text x="20" y="518" class="s">실선 = GUI 가 묻는다 · 점선 = 보드가 답한다</text>
+  <text x="628" y="80" class="h">기능 하나를 더할 때 — 어디까지 쓰면 무엇이 생기나</text>
 
-  <text x="30" y="80" class="b" fill="#374151">펌웨어 (stm32c5-fw)</text>
-  <text x="380" y="80" class="b" fill="#374151">USB CDC 1 (패킷)</text>
-  <text x="680" y="80" class="b" fill="#374151">GUI (baram-xiao-c5)</text>
+  <rect x="628" y="92" width="352" height="108" rx="6" fill="#ffffff" stroke="#16a34a" stroke-width="1.4"/>
+  <text x="640" y="114" class="b" font-size="13" fill="#15803d">1 단계 · 스트림</text>
+  <rect x="876" y="100" width="92" height="22" rx="11" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="922" y="115" class="b" font-size="11" fill="#15803d" text-anchor="middle">GUI 코드 0</text>
+  <text x="640" y="138" class="s">펌웨어: devAdd() 로 모듈 등록 +</text>
+  <text x="640" y="156" class="s">STREAM_DESC (채널 · 단위 · 배율 · 주기)</text>
+  <text x="640" y="186" class="b" font-size="12">→ 범용 패널: 그래프 · 값 · 통계 · CSV</text>
+  <line x1="804" y1="202" x2="804" y2="224" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="812" y="217" class="lbl">더 필요하면</text>
 
-  <rect x="30" y="94" width="280" height="100" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="44" y="116" class="b" fill="#5b21b6">모듈 등록</text>
-  <text x="44" y="138" class="s">종류 · 인스턴스 · 이름 · 쓰는 핀</text>
-  <text x="44" y="158" class="m">IMU · BATTERY · GPIO · ADC</text>
-  <text x="44" y="178" class="m">0x0100~ 확장 보드</text>
+  <rect x="628" y="226" width="352" height="108" rx="6" fill="#ffffff" stroke="#16a34a" stroke-width="1.4"/>
+  <text x="640" y="248" class="b" font-size="13" fill="#15803d">2 단계 · 파라미터</text>
+  <rect x="876" y="234" width="92" height="22" rx="11" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="922" y="249" class="b" font-size="11" fill="#15803d" text-anchor="middle">GUI 코드 0</text>
+  <text x="640" y="272" class="s">펌웨어: PARAM_DESC (이름 · 종류 · 범위)</text>
+  <text x="640" y="290" class="s">+ get / set 함수</text>
+  <text x="640" y="320" class="b" font-size="12">→ 파라미터 칸: 켜기 · 숫자 · 슬라이더 · 선택</text>
+  <line x1="804" y1="336" x2="804" y2="358" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="812" y="351" class="lbl">더 필요하면</text>
 
-  <rect x="30" y="210" width="280" height="64" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
-  <text x="44" y="232" class="b" fill="#15803d">1. 스트림 설명</text>
-  <text x="44" y="254" class="s">채널 이름 · 단위 · 형 · 배율 · 주기</text>
-
-  <rect x="30" y="290" width="280" height="64" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
-  <text x="44" y="312" class="b" fill="#0369a1">2. 파라미터 설명</text>
-  <text x="44" y="334" class="s">이름 · 종류 · 범위 · 선택지 · get/set</text>
-
-  <rect x="30" y="370" width="280" height="64" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
-  <text x="44" y="392" class="b" fill="#b45309">3. 전용 명령 (선택)</text>
-  <text x="44" y="414" class="s">모듈마다 op · payload</text>
-
-  <rect x="380" y="94" width="230" height="100" rx="6" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
-  <text x="394" y="118" class="m">DEV_INFO   0x0100</text>
-  <text x="394" y="138" class="m">MOD_LIST   0x0101</text>
-  <text x="394" y="158" class="s">이름 · 판 · 기능 비트</text>
-  <text x="394" y="178" class="s">모듈 목록 · 쓰는 핀</text>
-
-  <rect x="380" y="210" width="230" height="64" rx="6" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
-  <text x="394" y="232" class="m">STREAM_DESC · START</text>
-  <text x="394" y="254" class="m">TYPE 0x07 STREAM</text>
-
-  <rect x="380" y="290" width="230" height="64" rx="6" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
-  <text x="394" y="312" class="m">PARAM_DESC · GET</text>
-  <text x="394" y="334" class="m">PARAM_SET</text>
-
-  <rect x="380" y="370" width="230" height="64" rx="6" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
-  <text x="394" y="392" class="m">MOD_CMD    0x0200</text>
-  <text x="394" y="414" class="m">MOD_EVENT  0x0130</text>
-
-  <rect x="680" y="94" width="250" height="100" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="694" y="116" class="b" fill="#5b21b6">모듈 목록 · 핀 배치도</text>
-  <text x="694" y="138" class="s">체크하면 패널이 탭으로 열린다</text>
-  <text x="694" y="158" class="s">같은 핀을 둘이 쓰면 경고</text>
-
-  <rect x="680" y="210" width="250" height="64" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
-  <text x="694" y="232" class="b" fill="#15803d">범용 패널 (자동)</text>
-  <text x="694" y="254" class="s">그래프 · 현재 값 · 통계 · CSV</text>
-
-  <rect x="680" y="290" width="250" height="64" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
-  <text x="694" y="312" class="b" fill="#0369a1">파라미터 칸 (자동)</text>
-  <text x="694" y="334" class="s">켜기 · 숫자 · 슬라이더 · 선택 · 실행</text>
-
-  <rect x="680" y="370" width="250" height="64" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
-  <text x="694" y="392" class="b" fill="#b45309">전용 패널 ModulePanel</text>
-  <text x="694" y="414" class="s">IMU 자세 그림 등 · 파일 하나 + 등록</text>
-
-  <line x1="310" y1="144" x2="378" y2="144" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="610" y1="144" x2="678" y2="144" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="310" y1="242" x2="378" y2="242" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="610" y1="242" x2="678" y2="242" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="310" y1="322" x2="378" y2="322" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="610" y1="322" x2="678" y2="322" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="310" y1="402" x2="378" y2="402" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-  <line x1="610" y1="402" x2="678" y2="402" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
-
-  <text x="30" y="468" class="s">등록표에 없는 모듈 종류는 늘 범용 패널이 맡는다. 전용 패널도 같은 스트림 · 파라미터 위에 얹는다.</text>
-  <text x="30" y="486" class="s">CDC 0 은 CLI 전용이라 이 그림에 없다 (GUI 안의 VT100 터미널 패널이 쓴다).</text>
+  <rect x="628" y="360" width="352" height="108" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.4"/>
+  <text x="640" y="382" class="b" font-size="13" fill="#92400e">3 단계 · 전용 패널 (선택)</text>
+  <rect x="876" y="368" width="92" height="22" rx="11" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="922" y="383" class="b" font-size="11" fill="#92400e" text-anchor="middle">GUI 파일 하나</text>
+  <text x="640" y="406" class="s">펌웨어: 필요하면 MOD_CMD</text>
+  <text x="640" y="424" class="s">GUI: panels/&lt;이름&gt;.rs + 등록표 한 줄</text>
+  <text x="640" y="454" class="b" font-size="12">→ 예: IMU 자세 상자 · CAN 탭</text>
+  <text x="628" y="490" class="s">3 단계도 1 · 2 단계 위에 얹는다 — 전용 패널이 없는</text>
+  <text x="628" y="508" class="s">모듈도 범용 패널로 먼저 볼 수 있다.</text>
+  <line x1="20" y1="528" x2="980" y2="528" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="20" y="548" class="s">• 화면은 보드 종류로 나누지 않는다. 기능 비트와 모듈 종류만 본다 — 등록표에 없는 종류는 늘 범용 패널.</text>
+  <text x="20" y="568" class="s">• 이 패킷은 모두 CDC 1 로 다닌다. CDC 0 은 CLI 전용이라 여기에 없다 (GUI 안의 VT100 터미널 패널이 쓴다).</text>
 </svg>

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="470" fill="#fbfbfd"/>
+  <text x="20" y="30" class="ttl">baram-xiao-c5 가 보통의 보드 시험 GUI 와 다른 점</text>
+  <text x="20" y="50" class="s">카드마다 회색 줄 = 보통의 방식, 색 박스 = 이 GUI 의 핵심</text>
+  <rect x="20" y="70" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="44" cy="96" r="12" fill="#7c3aed"/>
+  <text x="44" y="101" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <text x="64" y="101" class="b" font-size="14.5" fill="#1f2937">화면을 보드가 정한다</text>
+  <text x="36" y="132" class="s" fill="#9ca3af">보통은 — 보드 · 센서마다 화면 코드를 짠다</text>
+  <rect x="32" y="148" width="276" height="86" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="44" y="180" class="b" font-size="12.5" fill="#5b21b6">보드가 자기를 설명한다 (DEV_INFO · 목록)</text>
+  <text x="44" y="206" class="b" font-size="12.5" fill="#5b21b6">GUI 는 그 설명으로 화면을 만든다</text>
+  <rect x="350" y="70" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="374" cy="96" r="12" fill="#7c3aed"/>
+  <text x="374" y="101" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <text x="394" y="101" class="b" font-size="14.5" fill="#1f2937">기능을 더해도 GUI 코드 0</text>
+  <text x="366" y="132" class="s" fill="#9ca3af">보통은 — 센서 하나 = GUI 고치고 다시 배포</text>
+  <rect x="362" y="148" width="276" height="86" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="374" y="180" class="b" font-size="12.5" fill="#5b21b6">스트림 → 그래프, 파라미터 → 입력 칸 자동</text>
+  <text x="374" y="206" class="b" font-size="12.5" fill="#5b21b6">전용 화면이 필요할 때만 파일 하나</text>
+  <rect x="680" y="70" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="704" cy="96" r="12" fill="#16a34a"/>
+  <text x="704" y="101" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <text x="724" y="101" class="b" font-size="14.5" fill="#1f2937">USB-C 하나에 두 길</text>
+  <text x="696" y="132" class="s" fill="#9ca3af">보통은 — 시리얼 터미널을 따로 띄운다</text>
+  <rect x="692" y="148" width="276" height="86" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="704" y="180" class="b" font-size="12.5" fill="#15803d">CDC 0 = CLI 터미널 (GUI 안 VT100)</text>
+  <text x="704" y="206" class="b" font-size="12.5" fill="#15803d">CDC 1 = 로그 · 데이터 패킷, 서로 안 섞인다</text>
+  <rect x="20" y="266" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="44" cy="292" r="12" fill="#2563eb"/>
+  <text x="44" y="297" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <text x="64" y="297" class="b" font-size="14.5" fill="#1f2937">보드 없이도 같은 화면</text>
+  <text x="36" y="328" class="s" fill="#9ca3af">보통은 — 보드가 있어야 GUI 를 시험한다</text>
+  <rect x="32" y="344" width="276" height="86" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="44" y="376" class="b" font-size="12.5" fill="#1d4ed8">가상 장치가 같은 프로토콜로 답한다</text>
+  <text x="44" y="402" class="b" font-size="12.5" fill="#1d4ed8">정답 있는 IMU 시뮬레이터 · 가짜 CAN ECU</text>
+  <rect x="350" y="266" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="374" cy="292" r="12" fill="#d97706"/>
+  <text x="374" y="297" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <text x="394" y="297" class="b" font-size="14.5" fill="#1f2937">시각은 보드 시계</text>
+  <text x="366" y="328" class="s" fill="#9ca3af">보통은 — PC 가 받은 시각으로 그린다</text>
+  <rect x="362" y="344" width="276" height="86" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="374" y="376" class="b" font-size="12.5" fill="#92400e">스트림 · CAN 에 보드 µs 시각을 싣는다</text>
+  <text x="374" y="402" class="b" font-size="12.5" fill="#92400e">USB 지연 · 묶음 전송에 흔들리지 않는다</text>
+  <rect x="680" y="266" width="300" height="178" rx="8" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+  <circle cx="704" cy="292" r="12" fill="#64748b"/>
+  <text x="704" y="297" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+  <text x="724" y="297" class="b" font-size="14.5" fill="#1f2937">규격은 한 벌</text>
+  <text x="696" y="328" class="s" fill="#9ca3af">보통은 — 펌웨어와 GUI 가 번호를 따로 관리</text>
+  <rect x="692" y="344" width="276" height="86" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="704" y="376" class="b" font-size="12.5" fill="#334155">proto 크레이트 (no_std) = 패킷 규격 하나</text>
+  <text x="704" y="402" class="b" font-size="12.5" fill="#334155">펌웨어 헤더 · 문서 61 과 시험으로 묶는다</text>
+</svg>

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 568" width="1000" height="568" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="568" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">USB 컴포짓 CDC × 2 — CLI 와 로그 · 데이터를 다른 길로</text>
+  <text x="20" y="48" class="s">USB 장치 하나에 시리얼 포트 두 개. 사람이 치는 CLI 는 CDC 0, 로그와 프로그램이 주고받는 패킷은 CDC 1 로 나눠 서로 섞이지 않는다</text>
+  <rect x="12" y="92" width="976" height="100" rx="8" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1"/>
+  <rect x="12" y="204" width="976" height="242" rx="8" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="472" y="110" class="h" fill="#15803d">CDC 0 — CLI 전용 · 사람이 읽는 글자</text>
+  <text x="472" y="222" class="h" fill="#1d4ed8">CDC 1 — 로그 · 데이터 · 02 FD 패킷 (61)</text>
+  <text x="20" y="80" class="h">PC</text>
+  <text x="236" y="80" class="h">USB</text>
+  <text x="334" y="80" class="h">보드 — hw</text>
+  <text x="694" y="80" class="h">보드 — ap 모듈 (스레드)</text>
+  <rect x="236" y="120" width="72" height="314" rx="5" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+  <text x="246" y="139" class="b" font-size="12.5" fill="#111827">USB-C</text>
+  <text x="246" y="157" class="s">장치</text>
+  <text x="246" y="174" class="s">1 개</text>
+  <rect x="334" y="120" width="112" height="314" rx="5" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.2"/>
+  <text x="344" y="139" class="b" font-size="12.5" fill="#5b21b6">TinyUSB</text>
+  <text x="344" y="157" class="s">usb 모듈</text>
+  <text x="344" y="174" class="s">tud_task</text>
+  <rect x="20" y="120" width="190" height="56" rx="5" fill="#ffffff" stroke="#16a34a" stroke-width="1.2"/>
+  <text x="30" y="139" class="b" font-size="12.5" fill="#111827">baram-term</text>
+  <text x="30" y="157" class="s">사람이 CLI 를 친다</text>
+  <rect x="472" y="120" width="150" height="56" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+  <text x="482" y="139" class="b" font-size="12.5" fill="#15803d">CDC 0</text>
+  <text x="482" y="157" class="s">XIAO-C5 CLI</text>
+  <rect x="694" y="120" width="286" height="56" rx="5" fill="#ffffff" stroke="#16a34a" stroke-width="1.2"/>
+  <text x="704" y="139" class="b" font-size="12.5" fill="#111827">cli 모듈 · cli 스레드</text>
+  <text x="704" y="157" class="s">명령을 실행하고 글자로 답한다</text>
+  <line x1="212" y1="148" x2="234" y2="148" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="310" y1="148" x2="332" y2="148" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="448" y1="148" x2="470" y2="148" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="624" y1="148" x2="692" y2="148" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="658" y="142" class="lbl" text-anchor="middle">글자</text>
+  <rect x="20" y="234" width="190" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="30" y="253" class="b" font-size="12.5" fill="#111827">baram-xiao-c5 (GUI)</text>
+  <text x="30" y="271" class="s">명령 · 스트림 · 로그 창</text>
+  <line x1="212" y1="262" x2="234" y2="262" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <rect x="20" y="300" width="190" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="30" y="319" class="b" font-size="12.5" fill="#111827">tools/download.py</text>
+  <text x="30" y="337" class="s">FW_* 로 펌웨어 받기 (46)</text>
+  <line x1="212" y1="328" x2="234" y2="328" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <rect x="20" y="366" width="190" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="30" y="385" class="b" font-size="12.5" fill="#111827">tools/cdc_log.py</text>
+  <text x="30" y="403" class="s">LOG 만 글자로 풀어 본다</text>
+  <line x1="212" y1="394" x2="234" y2="394" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="20" y="438" class="s">포트는 한 번에 한 프로그램만 연다</text>
+  <line x1="310" y1="328" x2="332" y2="328" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="448" y1="328" x2="470" y2="328" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <rect x="472" y="234" width="150" height="188" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="482" y="253" class="b" font-size="12.5" fill="#1d4ed8">CDC 1</text>
+  <text x="482" y="271" class="s">XIAO-C5 DATA</text>
+  <text x="482" y="304" class="s">받기: cmd 스레드만</text>
+  <text x="482" y="322" class="s">보내기: 셋이 나눠 쓴다</text>
+  <text x="482" y="340" class="s">(uartLock — 패킷 단위)</text>
+  <rect x="694" y="234" width="286" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="704" y="253" class="b" font-size="12.5" fill="#111827">log 모듈 · log 스레드</text>
+  <text x="704" y="271" class="s">logPrintf → 버퍼 → LOG 패킷</text>
+  <line x1="692" y1="262" x2="624" y2="262" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="658" y="256" class="lbl" text-anchor="middle">LOG</text>
+  <rect x="694" y="300" width="286" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="704" y="319" class="b" font-size="12.5" fill="#111827">cmd 모듈 · cmd 스레드</text>
+  <text x="704" y="337" class="s">CMD 처리 (cmd_dev · cmd_boot)</text>
+  <line x1="624" y1="328" x2="692" y2="328" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <text x="658" y="322" class="lbl" text-anchor="middle">CMD · RESP</text>
+  <rect x="694" y="366" width="286" height="56" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="704" y="385" class="b" font-size="12.5" fill="#111827">can 모듈 · can 스레드</text>
+  <text x="704" y="403" class="s">받은 CAN 프레임 → CAN 패킷</text>
+  <line x1="692" y1="394" x2="624" y2="394" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="658" y="388" class="lbl" text-anchor="middle">CAN</text>
+  <text x="704" y="438" class="s">cmd 는 STREAM · EVENT 도 보낸다 (64 · 63)</text>
+  <text x="20" y="480" class="s">• CDC 0 에는 로그를 섞지 않는다. baram-term 화면에는 명령과 응답만 보인다.</text>
+  <text x="20" y="502" class="s">• 로그는 CDC 1 이 열리기 전에도 버퍼에 쌓아 두고, 열리면 부팅 로그부터 보낸다. CDC 0 에서는 log boot · log list 로 본다.</text>
+  <text x="20" y="524" class="s">• CDC 1 은 받기를 한 곳(cmd)에서만 하므로, PC 가 보낸 패킷이 다른 스레드로 새지 않는다.</text>
+  <text x="20" y="546" class="s">• 부트로더도 같은 두 채널을 연다 (41 · 43). macOS 포트 이름: usbmodem…1 = CLI, usbmodem…3 = DATA.</text>
+</svg>

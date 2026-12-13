@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" width="1000" height="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="500" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">확장 구조의 세 층 — 펌웨어의 장치 모듈 표 · CDC 1 패킷 · GUI 의 등록표</text>
+  <text x="20" y="48" class="s">기능 모듈은 자기를 표에 등록만 하고, 묻고 답하는 일은 cmd 가, 화면 고르기는 GUI 가 한다</text>
+  <text x="20" y="80" class="h">펌웨어 (stm32c5-fw)</text>
+  <text x="356" y="80" class="h">프로토콜 (USB CDC 1, 02 FD 패킷)</text>
+  <text x="680" y="80" class="h">GUI (baram-xiao-c5, Rust)</text>
+  <rect x="20" y="92" width="300" height="70" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="32" y="112" class="b" font-size="12.5" fill="#5b21b6">기능 모듈 (ap/modules/board)</text>
+  <rect x="32" y="128" width="50" height="22" rx="4" fill="#ffffff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="57" y="143" class="b" font-size="11.5" fill="#5b21b6" text-anchor="middle">imu</text>
+  <rect x="88" y="128" width="50" height="22" rx="4" fill="#ffffff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="113" y="143" class="b" font-size="11.5" fill="#5b21b6" text-anchor="middle">can</text>
+  <rect x="144" y="128" width="50" height="22" rx="4" fill="#ffffff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="169" y="143" class="b" font-size="11.5" fill="#5b21b6" text-anchor="middle">led</text>
+  <rect x="200" y="128" width="50" height="22" rx="4" fill="#ffffff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="225" y="143" class="b" font-size="11.5" fill="#5b21b6" text-anchor="middle">button</text>
+  <rect x="256" y="128" width="50" height="22" rx="4" fill="#ffffff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="281" y="143" class="b" font-size="11.5" fill="#5b21b6" text-anchor="middle">system</text>
+  <rect x="20" y="204" width="300" height="92" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="32" y="224" class="b" font-size="12.5" fill="#5b21b6">dev — 장치 모듈 표 (common/dev)</text>
+  <text x="32" y="242" class="s">모듈: 종류(kind) · 이름 · 쓰는 핀</text>
+  <text x="32" y="259" class="s">스트림 설명 + 묶음 버퍼</text>
+  <text x="32" y="276" class="s">파라미터 표 + get / set 함수</text>
+  <rect x="20" y="340" width="300" height="58" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="32" y="360" class="b" font-size="12.5" fill="#5b21b6">cmd 스레드 · cmd_dev</text>
+  <text x="32" y="378" class="s">명령을 받으면 dev 를 읽어 답한다</text>
+  <line x1="110" y1="164" x2="110" y2="202" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="118" y="182" class="lbl">init 에서 devAdd()</text>
+  <text x="118" y="197" class="lbl">표본마다 devStreamPush()</text>
+  <line x1="110" y1="338" x2="110" y2="298" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="118" y="322" class="lbl">devGetMod() · devGetParam() …</text>
+  <rect x="356" y="92" width="288" height="306" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.3"/>
+  <text x="368" y="112" class="b" font-size="12.5" fill="#334155">CDC 1 의 명령 묶음 (61)</text>
+  <rect x="368" y="122" width="264" height="46" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="378" y="140" class="b" font-size="12">알아보기</text>
+  <text x="622" y="140" class="m" font-size="10.5" text-anchor="end">0x0100~</text>
+  <text x="378" y="158" class="m" font-size="10.5">DEV_INFO · MOD_LIST</text>
+  <rect x="368" y="176" width="264" height="46" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="378" y="194" class="b" font-size="12">스트림</text>
+  <text x="622" y="194" class="m" font-size="10.5" text-anchor="end">0x0110~</text>
+  <text x="378" y="212" class="m" font-size="10.5">STREAM_DESC · START · STOP</text>
+  <rect x="368" y="230" width="264" height="46" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="378" y="248" class="b" font-size="12">파라미터</text>
+  <text x="622" y="248" class="m" font-size="10.5" text-anchor="end">0x0120~</text>
+  <text x="378" y="266" class="m" font-size="10.5">PARAM_DESC · GET · SET</text>
+  <rect x="368" y="284" width="264" height="46" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="378" y="302" class="b" font-size="12">모듈 전용</text>
+  <text x="622" y="302" class="m" font-size="10.5" text-anchor="end">0x0200~</text>
+  <text x="378" y="320" class="m" font-size="10.5">MOD_CMD · MOD_EVENT · CAN</text>
+  <text x="368" y="350" class="s">데이터는 STREAM 패킷 (TYPE 0x07) 으로 흐른다</text>
+  <rect x="680" y="92" width="300" height="112" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="692" y="112" class="b" font-size="12.5" fill="#1d4ed8">panels::make(kind) — 등록표</text>
+  <rect x="692" y="120" width="132" height="22" rx="4" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="758" y="135" class="b" font-size="11.5" fill="#1d4ed8" text-anchor="middle">StreamPanel (범용)</text>
+  <rect x="834" y="120" width="134" height="22" rx="4" fill="#ffffff" stroke="#d97706" stroke-width="1"/>
+  <text x="901" y="135" class="b" font-size="11.5" fill="#92400e" text-anchor="middle">ImuPanel (kind IMU)</text>
+  <rect x="692" y="150" width="132" height="22" rx="4" fill="#ffffff" stroke="#2563eb" stroke-width="1"/>
+  <text x="758" y="165" class="b" font-size="11.5" fill="#1d4ed8" text-anchor="middle">파라미터 칸</text>
+  <rect x="834" y="150" width="134" height="22" rx="4" fill="#ffffff" stroke="#d97706" stroke-width="1"/>
+  <text x="901" y="165" class="b" font-size="11.5" fill="#92400e" text-anchor="middle">CanPanel (kind CAN)</text>
+  <text x="692" y="194" class="s">모르는 종류는 늘 범용 패널</text>
+  <rect x="680" y="240" width="300" height="58" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="692" y="260" class="b" font-size="12.5" fill="#1d4ed8">core · 백엔드 스레드</text>
+  <text x="692" y="278" class="s">연결하면 설명을 읽어 모듈 표를 만든다</text>
+  <rect x="680" y="340" width="300" height="58" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="692" y="360" class="b" font-size="12.5" fill="#1d4ed8">proto 크레이트 (no_std)</text>
+  <text x="692" y="378" class="s">패킷 ↔ 구조체. 번호를 펌웨어와 맞춘다</text>
+  <line x1="770" y1="338" x2="770" y2="300" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="770" y1="238" x2="770" y2="206" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="322" y1="369" x2="354" y2="369" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="646" y1="369" x2="678" y2="369" stroke="#6b7280" stroke-width="1.5" marker-start="url(#arrs)" marker-end="url(#arr)"/>
+  <line x1="20" y1="412" x2="980" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="20" y="430" class="s">• 부르는 방향은 한쪽이다: 기능 모듈 → dev ← cmd_dev. dev 는 아무도 부르지 않는다. 그래서 스트림 · 파라미터만 쓰는 모듈은 패킷을 모른다.</text>
+  <text x="20" y="450" class="s">• GUI 는 보드 이름으로 화면을 나누지 않는다. 기능 비트(DEV_INFO)와 모듈 종류(kind)만 본다 — 같은 GUI 가 가상 장치와 다른 보드에도 붙는다.</text>
+  <text x="20" y="470" class="s">• 번호는 세 곳에 같이 적는다: 펌웨어 dev.h · GUI proto · 문서 61. proto 시험이 둘을 묶는다.</text>
+</svg>

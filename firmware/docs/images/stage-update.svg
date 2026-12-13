@@ -37,7 +37,7 @@
 
   <line x1="130" y1="186" x2="418" y2="186" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
   <text x="145" y="180" class="m">FW_ERASE</text>
-  <text x="432" y="190" class="s">슬롯 머리 + 크기만큼 지우기</text>
+  <text x="432" y="190" class="s">슬롯 헤더 + 크기만큼 지우기</text>
 
   <line x1="130" y1="226" x2="418" y2="226" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
   <text x="145" y="220" class="m">FW_WRITE × N</text>

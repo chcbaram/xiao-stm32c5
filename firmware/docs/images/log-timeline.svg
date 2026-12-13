@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 318" width="1000" height="318" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif">
+  <style>
+    .b   { font-size: 13px; font-weight: 600; }
+    .s   { font-size: 11.5px; fill: #6b7280; }
+    .m   { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4b5563; }
+    .ttl { font-size: 15px; font-weight: 700; fill: #374151; }
+    .h   { font-size: 12px; font-weight: 700; fill: #374151; }
+    .lbl { font-size: 11px; fill: #6b7280; }
+    .mb  { font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; fill: #5b21b6; }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="zarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+    </marker>
+    <marker id="arrs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="318" fill="#fbfbfd"/>
+
+  <text x="20" y="28" class="ttl">부팅 로그가 PC 에 닿기까지 — USB 가 열리기 전의 로그는 pend 에 쌓아 둔다</text>
+  <text x="20" y="48" class="s">앱 기준. 막대는 pend 큐 (4 KB) 에 쌓인 양, 칩은 그때의 boot 버퍼 · CDC 1 상태</text>
+
+  <rect x="20" y="70" width="178" height="150" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1.2"/>
+  <text x="30" y="90" class="b" font-size="12.5">① hwInit</text>
+  <text x="30" y="110" class="s">logInit · logOpen</text>
+  <text x="30" y="127" class="s">USB 는 아직 안 붙었다</text>
+  <text x="30" y="144" class="s">배너 · init 로그가 쌓인다</text>
+  <rect x="30" y="164" width="76" height="20" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="68" y="178" class="s" font-size="11" fill="#15803d" text-anchor="middle">boot 기록</text>
+  <rect x="112" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="150" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">CDC 1 닫힘</text>
+  <text x="30" y="206" class="s" font-size="11">pend</text>
+  <rect x="66" y="194" width="122" height="16" rx="3" fill="#f9fafb" stroke="#bfdbfe" stroke-width="1"/>
+  <rect x="66" y="194" width="36" height="16" rx="3" fill="#93c5fd" stroke="none"/>
+  <line x1="200" y1="145" x2="213" y2="145" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="215" y="70" width="178" height="150" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1.2"/>
+  <text x="225" y="90" class="b" font-size="12.5">② apInit 끝</text>
+  <text x="225" y="110" class="s">모듈 init · 스레드 시작</text>
+  <text x="225" y="127" class="s">logBoot(false)</text>
+  <text x="225" y="144" class="s">boot 버퍼는 여기까지</text>
+  <rect x="225" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="263" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">boot 닫힘</text>
+  <rect x="307" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="345" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">CDC 1 닫힘</text>
+  <text x="225" y="206" class="s" font-size="11">pend</text>
+  <rect x="261" y="194" width="122" height="16" rx="3" fill="#f9fafb" stroke="#bfdbfe" stroke-width="1"/>
+  <rect x="261" y="194" width="67" height="16" rx="3" fill="#93c5fd" stroke="none"/>
+  <line x1="395" y1="145" x2="408" y2="145" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="410" y="70" width="178" height="150" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1.2"/>
+  <text x="420" y="90" class="b" font-size="12.5">③ log 스레드가 돈다</text>
+  <text x="420" y="110" class="s">100 ms 마다 깬다</text>
+  <text x="420" y="127" class="s">CDC 1 이 닫혀 있으면</text>
+  <text x="420" y="144" class="s">꺼내지 않고 둔다</text>
+  <rect x="420" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="458" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">boot 닫힘</text>
+  <rect x="502" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="540" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">CDC 1 닫힘</text>
+  <text x="420" y="206" class="s" font-size="11">pend</text>
+  <rect x="456" y="194" width="122" height="16" rx="3" fill="#f9fafb" stroke="#bfdbfe" stroke-width="1"/>
+  <rect x="456" y="194" width="85" height="16" rx="3" fill="#93c5fd" stroke="none"/>
+  <line x1="590" y1="145" x2="603" y2="145" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="605" y="70" width="178" height="150" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1.2"/>
+  <text x="615" y="90" class="b" font-size="12.5">④ PC 가 CDC 1 을 연다</text>
+  <text x="615" y="110" class="s">GUI · cdc_log.py (DTR)</text>
+  <text x="615" y="127" class="s">쌓인 pend 를 256 B 씩</text>
+  <text x="615" y="144" class="s">LOG 패킷으로 다 보낸다</text>
+  <rect x="615" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="653" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">boot 닫힘</text>
+  <rect x="697" y="164" width="76" height="20" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="735" y="178" class="s" font-size="11" fill="#15803d" text-anchor="middle">CDC 1 열림</text>
+  <text x="615" y="206" class="s" font-size="11">pend</text>
+  <rect x="651" y="194" width="122" height="16" rx="3" fill="#f9fafb" stroke="#bfdbfe" stroke-width="1"/>
+  <line x1="785" y1="145" x2="798" y2="145" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="800" y="70" width="178" height="150" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1.2"/>
+  <text x="810" y="90" class="b" font-size="12.5">⑤ 그 뒤</text>
+  <text x="810" y="110" class="s">logPrintf 마다 깨워서</text>
+  <text x="810" y="127" class="s">바로 보낸다</text>
+  <text x="810" y="144" class="s">포트를 닫으면 다시 쌓인다</text>
+  <rect x="810" y="164" width="76" height="20" rx="3" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1"/>
+  <text x="848" y="178" class="s" font-size="11" fill="#9ca3af" text-anchor="middle">boot 닫힘</text>
+  <rect x="892" y="164" width="76" height="20" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="930" y="178" class="s" font-size="11" fill="#15803d" text-anchor="middle">CDC 1 열림</text>
+  <text x="810" y="206" class="s" font-size="11">pend</text>
+  <rect x="846" y="194" width="122" height="16" rx="3" fill="#f9fafb" stroke="#bfdbfe" stroke-width="1"/>
+  <rect x="846" y="194" width="7" height="16" rx="3" fill="#93c5fd" stroke="none"/>
+  <text x="20" y="250" class="s">• pend 가 4 KB 를 넘으면 오래된 것부터 버린다 (pend.drop). USB 를 오래 안 열면 앞쪽 로그가 잘린다 — 그때는 CDC 0 에서 log boot (부팅 로그) · log list (최근 로그) 로 본다.</text>
+  <text x="20" y="272" class="s">• boot 버퍼는 ② 에서 닫히고 다시 쓰지 않는다. list 버퍼는 계속 쓰고, 차면 맨 앞부터 다시 쓴다. 둘 다 CDC 1 이 열렸는지와 상관없다.</text>
+  <text x="20" y="294" class="s">• 부트로더 (RTOS 없음) 는 같은 일을 log 모듈의 update 에서 한다. CDC 1 이 열리고 50 ms 뒤부터 보낸다 — pyserial 이 열면서 받기 버퍼를 비우기 때문 (41).</text>
+</svg>
